@@ -1,0 +1,273 @@
+# 🧭 CONTEXT — Musicotekor / Musicothèque
+
+> Document de référence pour reprendre le projet à tout moment (humain ou IA).
+> Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
+> Dernière mise à jour : **28/12/2026** — après la Mission 2 (version 1.0.0).
+
+---
+
+## 1. 🎯 Vision et contraintes non négociables
+
+**Musicothèque** est une application musicale **locale et hors ligne** pour **Debian Linux** qui indexe et lit une collection audio répartie sur disques internes, disques externes et montages.
+
+| # | Contrainte | Conséquence concrète |
+|---|---|---|
+| 1 | 🔐 **Lecture seule absolue sur les fichiers audio** | Jamais de déplacement, copie, renommage, suppression ni écriture de tags/pochettes. Ouverture en `rb` uniquement. Aucune route d'écriture fichier. Toute donnée nouvelle (favoris, notes, pochettes en cache, tags corrigés…) va **dans la base ou en XDG**, jamais à côté des fichiers musicaux. |
+| 2 | 🏠 **Local uniquement** | Backend sur `127.0.0.1:8765`, dev Vite sur `127.0.0.1:5173`. Pas d'exposition réseau. |
+| 3 | 🌐 **100 % hors ligne** | Aucune police, image, pochette ou script téléchargé. Pas de télémétrie, pas de cloud. |
+| 4 | 🐧 **Debian Linux** comme cible | Conventions XDG, inotify, paquets `apt`, moteurs audio Debian, fichier `.desktop`. |
+| 5 | 💽 **Disques amovibles** | Une piste sur un disque absent est marquée `missing` (avec `missing_since`), **jamais supprimée** ; elle redevient `present` à la reconnexion. |
+| 6 | 🇫🇷 **Langue** | Interface, messages d'erreur API et documentation en français. Code et identifiants en anglais. |
+| 7 | 🚫 **Pas de données fictives** | Aucune donnée de démonstration ; les tests génèrent leurs fichiers audio avec `ffmpeg`. |
+
+---
+
+## 2. 🕰️ Historique du dépôt
+
+| Commit | Contenu |
+|---|---|
+| `9fd24e4` | *Initial commit* — README générique Google AI Studio. |
+| `b3e95d4` | **Mission 1** — backend FastAPI, base, scanner, watcher, lecteur, API, 13 tests ; squelette Vite/React AI Studio à la racine. |
+| `3f9a447` | **Mission 2** — favoris (migration 002), pochettes intégrées, file d'attente hydratée, service du frontend compilé, frontend React complet, application desktop PySide6, scripts d'installation/lancement, 3 tests d'intégration. |
+| *(ce commit)* | Documentation : README racine (badges & icônes), `CONTEXT.md`, `CHANGELOG.md`. |
+
+- 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
+- 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
+- ⚠️ Des commits peuvent arriver depuis AI Studio : **toujours faire `git pull --rebase` avant de travailler/pousser**.
+
+---
+
+## 3. ✅ Ce qui a été fait
+
+Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.0` (`backend/__init__.py`), frontend `1.0.0` (`frontend/package.json`).
+
+### 3.1 🏗️ Mission 1 — Backend (`Musicotheque/backend/`)
+
+| Module | Rôle |
+|---|---|
+| `main.py` | App FastAPI, câblage des services, middleware `Host`/`Origin`, `GET /api/health`, WebSocket `/ws`, cycle de vie, choix du moteur (`MUSICOTHEQUE_AUDIO_ENGINE` > config), **service SPA de `frontend/dist`** (Mission 2), `uvicorn.run`. |
+| `api/dependencies.py` | Conteneur de services partagé. |
+| `api/websocket.py` | Hub WebSocket ; `broadcast_threadsafe` pour les threads scanner/watcher/lecteur. |
+| `api/routes/library.py` | Pistes (recherche titre/fichier/artiste/album/genre, filtres, tri, pagination), favoris, artistes, albums + détail + pochette, genres, stats, doublons, streaming HTTP Range (206/416). |
+| `api/routes/scanner.py` | Scanner (start/stop/status/history) + CRUD emplacements. |
+| `api/routes/player.py` | Lecteur, file d'attente hydratée (`tracks`), suppression par index, moteurs. |
+| `api/routes/playlists.py` | CRUD playlists, ajout/retrait, réorganisation. |
+| `api/routes/settings.py` | Lecture / mise à jour persistante des paramètres. |
+| `core/scanner.py` | Parcours récursif, filtre d'extensions, exclusions, cachés exclus, **symlinks non suivis**, erreurs de permission gérées, **annulable**. |
+| `core/metadata.py` | `extract_metadata` (Mutagen, lecture seule, tolérant aux tags absents) + `extract_embedded_cover` (FLAC pictures, MP3 `APIC`, MP4 `covr`, OGG/Opus `metadata_block_picture`). |
+| `core/indexer.py` | Indexation **incrémentale** (taille + mtime), **reconstruction complète**, déduplication artistes/albums/genres par clés normalisées, manquants, déplacements, statut des emplacements, historique. |
+| `core/watcher.py` | watchdog : debounce, **stabilité d'écriture**, create/modify/move/delete, resync périodique, santé des emplacements (déconnexion/reconnexion), redémarrage avec backoff, détection **limite inotify**. |
+| `core/duplicate_detector.py` | Doublons par métadonnées ou **SHA-256** exact à la demande (persisté dans `tracks.content_hash`). |
+| `core/library_manager.py` | Façade : sync config ↔ base, scans en thread, requêtes, sérialisation, stats (dont favoris/playlists), `record_play`, `set_track_favorite`, `get_tracks_by_ids`, `get_album_detail`, `get_album_cover`, événements. |
+| `database/` | SQLite **WAL** + clés étrangères ; modèles SQLAlchemy 2.x ; `migrator.py` + `001_initial.py` + `002_favorites.py`. |
+| `player/audio_player.py` | `AudioEngine` abstrait + `AudioPlayer` (play/pause/stop/next/previous/seek/volume/shuffle/repeat, changement de moteur à chaud, fin de piste, callbacks). |
+| `player/playback_queue.py` | File : navigation, aléatoire, répétition `off`/`one`/`all`, `remove_at`. |
+| `player/engine_factory.py` | `vlc`, `qt`, `mpv` (IPC), `ffplay`, `null` ; détection et sélection auto. |
+| `utils/` | `paths.py` (XDG + overrides), `config.py` (écriture atomique), `security.py` (emplacements interdits, confinement, `Origin`/`Host`), `logger.py` (rotatif). |
+
+### 3.2 🗄️ Base de données (9 tables)
+
+| Table | Contenu clé |
+|---|---|
+| `artists` | `name`, `normalized_name` (unique) |
+| `albums` | `title`, `normalized_title`, `artist_id`, `year` — unique (`normalized_title`, `artist_id`) |
+| `genres` | `name`, `normalized_name` (unique) |
+| `scan_locations` | `path` (unique), `label`, `enabled`, `watch_enabled`, `status`, `mount_point`, `device_id`… |
+| `tracks` | chemin, nom, format, taille, mtime, `content_hash`, titre, artiste, artiste d'album, album, genre, année, n° piste/disque, durée, bitrate, fréquence, canaux, `metadata_error`, `availability`, **`is_favorite`** (002), `play_count`, `last_played_at`, `indexed_at`, `updated_at`, `missing_since` |
+| `playlists` | `name` (unique), `description` |
+| `playlist_tracks` | `playlist_id`, `track_id`, `position` — unique (`playlist_id`, `position`) |
+| `scan_history` | type, statut, dates, compteurs, résumé d'erreurs |
+| `application_settings` | `key`, `value_json`, `description` |
+
+Migrations : **001** schéma initial + index ; **002** colonne `tracks.is_favorite` + index `ix_tracks_is_favorite` (idempotente via `PRAGMA table_info`).
+
+### 3.3 🎨 Mission 2 — Frontend (`Musicotheque/frontend/`)
+
+React 19 · TypeScript 5 · Vite 6 · Tailwind 4 · lucide-react. Dev sur `127.0.0.1:5173` avec proxy `/api` et `/ws` → `127.0.0.1:8765`. Build → `frontend/dist` servi par le backend.
+
+| Élément | Fichier | Rôle |
+|---|---|---|
+| Shell | `App.tsx` | Navigation, état global, synchronisation WebSocket, thème sombre/clair (persisté en `localStorage`) |
+| Services | `services/api.ts`, `services/websocket.ts` | Client REST centralisé ; WebSocket avec reconnexion auto |
+| Types | `types/musicotheque.ts` | Types alignés sur les réponses FastAPI |
+| Utilitaires | `utils/format.ts` | Formatage durées, tailles, dates |
+| Composants | `Sidebar`, `PlayerBar`, `QueueDrawer`, `TrackTable`, `AlbumArtwork`, `GlobalSearchBar`, `PlaylistPickerModal`, `ToastContainer` | Barre latérale, lecteur permanent, file d'attente, tableau de pistes + menu contextuel, pochette avec repli, recherche `Ctrl+K`, choix de playlist, notifications |
+| Vues | `HomeView`, `AllMusicView`, `ArtistsView`, `AlbumsView`, `GenresView`, `PlaylistsView`, `FavoritesView`, `SettingsView` | Accueil (stats, derniers ajouts, récemment écoutés, playlists récentes), toute la musique, artistes, albums, genres, playlists, favoris, paramètres (emplacements, scan, historique, moteur audio, options) |
+
+✅ `npm run build` (`tsc --noEmit && vite build`) réussit : ~351 kB JS (96 kB gzip), 42 kB CSS.
+
+### 3.4 🖥️ Mission 2 — Desktop (`Musicotheque/desktop/main.py`)
+
+- Démarre le backend en sous-processus (ou réutilise une instance active), attend `/api/health`, ouvre une fenêtre **PySide6 + Qt WebEngine**, arrête proprement le backend à la fermeture.
+- Navigation WebEngine **limitée au serveur local** (`acceptNavigationRequest`).
+- Menus natifs : `Fichier → Ajouter un dossier musical…` (`QFileDialog` → `POST /api/locations`), `Affichage → Actualiser / Plein écran / Zoom`.
+- **Repli navigateur** automatique si PySide6/WebEngine absent.
+- Options CLI : `--host`, `--port` (env `MUSICOTHEQUE_HOST` / `MUSICOTHEQUE_PORT`), `--browser`, `--backend-only`, `--no-spawn`, `--timeout`.
+- `desktop/requirements.txt` : `PySide6>=6.7.0`.
+
+### 3.5 🛠️ Scripts (`Musicotheque/scripts/`)
+
+| Script | Rôle |
+|---|---|
+| `install.sh` | `.venv`, dépendances backend, `npm install && npm run build` ; options `--with-desktop`, `--with-vlc`, `--all`, `--install-desktop-entry` |
+| `launch.sh` | `python -m desktop.main "$@"` |
+| `run_backend.sh` | `python -m backend.main` |
+| `run_tests.sh` | `pytest -v tests/` |
+| `musicotheque.desktop` | Modèle de raccourci (`@MUSICOTHEQUE_ROOT@` remplacé par `install.sh`) |
+
+### 3.6 🔌 API & temps réel
+
+- REST complète (liste dans le [README](README.md#-api-rest--websocket)) ; OpenAPI sur `/docs`.
+- Ajouts Mission 2 : `GET /api/library/favorites`, `POST /api/library/tracks/{id}/favorite`, `GET /api/library/albums/{id}`, `GET /api/library/albums/{id}/cover`, `DELETE /api/player/queue/{index}`, filtres `favorite_only` / `played_only`, tri `last_played_at`, recherche par genre, `album_count` sur les artistes, `total_favorites` / `total_playlists` dans les stats, file d'attente avec `tracks`.
+- WebSocket : `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`location_added`, `location_updated`, `scan_completed`, `unavailable`, `reconnected`, `favorite_updated`).
+
+### 3.7 ⚙️ Configuration (`config/config.json` → `~/.config/musicotheque/`)
+
+- `locations`, `supported_extensions` (9 formats), `excluded_directories`, `exclude_hidden_files: true`, `follow_symlinks: false`.
+- `watcher` : debounce 1 s, stabilité 0,4 s × 2 (timeout 30 s), resync 300 s, check déconnexion 10 s, 5 redémarrages max, backoff 5 s.
+- `player` : `preferred_engine: auto`, volume 80, `repeat_mode: off`, `shuffle: false`, `restore_queue: false`.
+- `server` : `127.0.0.1:8765`, `allowed_origins` (5173, 3000, 8765 sur `127.0.0.1` et `localhost`).
+- `general` : `fr`, log `INFO`, pagination 50 / max 500.
+
+### 3.8 🔒 Sécurité implémentée
+
+Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements système refusés · confinement `realpath` (audio, pochettes, `frontend/dist`, routes `api/`, `ws`, `docs`, `openapi.json`, `redoc` exclues du fallback SPA) · lecture seule `rb` · SQL paramétré · WebEngine restreint au local · pochette servie avec `X-Content-Type-Options: nosniff`.
+
+### 3.9 🧪 Tests — état vérifié le 28/12/2026
+
+Environnement propre, Python 3.13.5, `pip install -r backend/requirements.txt`, ffmpeg présent :
+
+- Sans `frontend/dist` : **15 passed, 1 skipped**.
+- Avec `frontend/dist` compilé : **16 passed**.
+- ⚠️ 1 avertissement : `StarletteDeprecationWarning` (httpx avec `starlette.testclient`).
+
+| Fichier | Tests |
+|---|---|
+| `test_scanner_and_metadata.py` (4) | formats/exclusions/cachés/symlinks · permissions · annulation · métadonnées lecture seule |
+| `test_database_and_indexer.py` (3) | migrations idempotentes · indexation initiale/incrémentale/reconstruction/manquants · doublons |
+| `test_watcher_and_drives.py` (3) | create/modify/move/delete · stabilité · déconnexion/reconnexion |
+| `test_player_and_api.py` (3) | file/aléatoire/répétition · contrôles & changement de moteur · API & sécurité |
+| `test_mission2_integration.py` (3) | favoris/artistes/genres/pochette/file hydratée · service `dist` + anti-traversal · utilitaires du lanceur |
+
+### 3.10 📝 Documentation
+
+`README.md` (racine, vitrine) · `CONTEXT.md` (ce fichier) · `CHANGELOG.md` · `Musicotheque/README.md` (technique : architecture, installation, lancement, moteurs, XDG/sauvegarde, API, sécurité, tests, dépannage).
+
+---
+
+## 4. 🧠 Décisions techniques à respecter
+
+1. **FastAPI + SQLite WAL + SQLAlchemy 2.x**, pas de serveur de base externe.
+2. **Migrations** : nouveau fichier `NNN_nom.py` (`VERSION`, `NAME`, `upgrade(conn)`), **idempotent**, ajouté à `MIGRATION_MODULES` dans `migrator.py`. Ne jamais modifier une migration existante.
+3. **Indexation incrémentale** sur (`file_size`, `file_mtime`) ; SHA-256 uniquement à la demande.
+4. **Disponibilité** `present` / `missing` (+ `inaccessible`, `disconnected` acceptés par l'API) ; aucune suppression automatique.
+5. **Moteur audio abstrait** : nouveau moteur = nouvelle classe dans `engine_factory.py`.
+6. **Lecture côté serveur** : le son sort de la machine via le moteur ; le frontend **pilote** le lecteur, il ne joue pas l'audio lui-même (le flux `/stream` existe mais n'est pas utilisé par l'UI).
+7. **Événements** : tout changement visible passe par le WebSocket.
+8. **Pochettes** : uniquement intégrées aux fichiers, lues à la volée (5 premières pistes présentes de l'album), sans cache disque pour l'instant.
+9. **Le frontend vit dans `Musicotheque/frontend/`** ; la racine n'est qu'une enveloppe AI Studio.
+10. **Ports** : backend 8765, Vite 5173, preview 4173 — tous sur `127.0.0.1`.
+
+---
+
+## 5. ⚠️ Points d'attention / dette connue
+
+| # | Sujet | Détail |
+|---|---|---|
+| 1 | 🧹 Enveloppe AI Studio à la racine | `package.json` « react-example » avec `@google/genai`, `express`, `dotenv` inutilisés ; script `dev` sur `0.0.0.0:3000` (contraire à la politique loopback) ; `metadata.json` déclare encore `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` et le titre « Backend (Mission 1) » ; `.env.example` avec `GEMINI_API_KEY`. Décider : garder pour AI Studio ou supprimer. |
+| 2 | 🗑️ `.pytest_cache` versionné | `Musicotheque/.pytest_cache/` est suivi par Git alors qu'il est ignoré → `git rm -r --cached`. Compléter le `.gitignore` racine (Python, `.venv`, caches). |
+| 3 | 📄 READMEs obsolètes | `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md` disent encore « accueillera… lors de la mission 2 ». |
+| 4 | 📄 Écarts doc ↔ code | `Musicotheque/README.md` cite les paramètres `sort`/`order` pour `/api/library/tracks` alors que l'API utilise `sort_by`/`sort_dir` ; il annonce des raccourcis `Espace`/`←`/`→` alors que seuls `Ctrl+K` et `Échap` sont gérés globalement. Il mentionnait aussi un dossier `data/` inexistant (Mission 1). |
+| 5 | ⏸️ `player.restore_queue` | Présent dans la config, **non implémenté**. |
+| 6 | 🧬 Doublons sans interface | `api.ts` expose l'appel mais aucune vue ne l'utilise. |
+| 7 | 🖼️ Pochettes non mises en cache | Extraction Mutagen à chaque requête (cache HTTP 1 h seulement) ; pas de `cover.jpg`/`folder.jpg`. |
+| 8 | 🔊 Moteurs réels non testés | Seul `null` tourne en CI ; `vlc`/`qt`/`mpv`/`ffplay` non couverts. |
+| 9 | 🧪 Pas de tests frontend | Ni Vitest ni tests E2E ; seule la compilation TypeScript est vérifiée. |
+| 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
+| 11 | 📏 Bornes de versions | `websockets<16`, `pytest<9`, `watchdog<7`, etc. à revoir. |
+| 12 | 🔐 Pas d'authentification | Tout processus local peut appeler l'API ; acceptable en mono-utilisateur, à réévaluer. |
+| 13 | 📜 Pas de licence | Les fichiers AI Studio portent un en-tête Apache-2.0 : à confirmer et ajouter `LICENSE`. |
+| 14 | 🔁 Pas de CI | Aucun workflow GitHub Actions. |
+
+---
+
+## 6. 🚧 Ce qu'il reste à faire
+
+### 6.1 🧹 Nettoyage & hygiène (priorité haute)
+
+- [ ] Retirer `Musicotheque/.pytest_cache/` de l'index ; compléter le `.gitignore` racine.
+- [ ] Mettre à jour `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md`.
+- [ ] Corriger `Musicotheque/README.md` (`sort_by`/`sort_dir`, raccourcis clavier réels).
+- [ ] Décider du sort de l'enveloppe AI Studio (racine) ; si conservée : `dev` sur `127.0.0.1`, retirer `@google/genai`/`express`/`dotenv`, corriger `metadata.json`.
+- [ ] Ajouter `LICENSE`.
+- [ ] `pyproject.toml` (métadonnées, `ruff`, `mypy`), `pre-commit`, `eslint`/`prettier` côté frontend.
+- [ ] CI GitHub Actions : lint Python + pytest (avec `ffmpeg`) + `npm run build` + test du service `dist`.
+- [ ] Corriger la dépréciation `httpx`/`TestClient`.
+
+### 6.2 🔧 Fonctionnalités manquantes (backend + interface)
+
+- [ ] 🧬 **Vue Doublons** (modes métadonnées / exact, avertissement sur la durée du mode exact, tri par groupe).
+- [ ] ⏸️ **`restore_queue`** : persister file, index, position et réglages ; restaurer au démarrage.
+- [ ] ⌨️ **Raccourcis clavier globaux** : `Espace` lecture/pause, `←/→` seek, `Ctrl+←/→` piste préc./suiv., `↑/↓` volume, `M` muet (hors champs de saisie).
+- [ ] 📊 Vues « Les plus écoutés » (via `play_count`) et historique d'écoute dédié.
+- [ ] 💽 Affichage plus visible des pistes / emplacements indisponibles et action « Rescanner cet emplacement ».
+- [ ] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique).
+- [ ] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord).
+- [ ] 🎧 Option de lecture dans le navigateur via `/stream` (utile en mode `--browser` sur une autre sortie audio).
+
+### 6.3 🖼️ Pochettes & métadonnées
+
+- [ ] Cache de pochettes miniatures en XDG (`~/.cache/musicotheque/covers/`), invalidé par mtime.
+- [ ] Prise en charge de `cover.jpg` / `folder.jpg` / `front.jpg` du dossier de l'album (lecture seule).
+- [ ] Pochettes pour les artistes (dérivées des albums).
+- [ ] Paroles `.lrc` / tags de paroles en lecture seule.
+- [ ] ReplayGain (lecture des tags) et normalisation côté lecteur.
+
+### 6.4 🖥️ Intégration desktop Debian
+
+- [ ] 🎛️ **MPRIS** (D-Bus) : touches multimédia, applets GNOME/KDE, écran de verrouillage.
+- [ ] 🔔 Icône de zone de notification (`QSystemTrayIcon`) avec menu lecture/pause/suivant/quitter ; option « réduire dans la zone de notification ».
+- [ ] 💬 Notifications système au changement de piste.
+- [ ] 🖼️ Icône propre à l'application (remplacer `audio-x-generic`).
+- [ ] 🔒 Instance unique (empêcher deux fenêtres / deux backends).
+- [ ] ⏭️ Gapless / crossfade selon le moteur.
+
+### 6.5 🔎 Performance & recherche
+
+- [ ] Recherche plein texte **SQLite FTS5** (titre, artiste, album, genre, fichier).
+- [ ] Virtualisation des longues listes dans `TrackTable` (bibliothèques > 50 000 pistes).
+- [ ] Tests de charge du scan et du watcher sur grosses bibliothèques.
+
+### 6.6 🧪 Qualité
+
+- [ ] Tests frontend (Vitest + Testing Library) et E2E (Playwright) contre un backend `null`.
+- [ ] Tests des moteurs réels, marqués `skip` s'ils sont absents.
+- [ ] Tests WebSocket (ordre et contenu des événements).
+- [ ] Tests de la migration 002 sur une base 001 existante (montée de version réelle).
+- [ ] Accessibilité (navigation clavier, ARIA, contrastes des deux thèmes).
+
+### 6.7 📦 Packaging & distribution
+
+- [ ] Paquet **`.deb`** (dépendances `apt`, frontend précompilé, entrée de menu, icône).
+- [ ] Service **systemd utilisateur** optionnel pour le backend.
+- [ ] Fichier `sysctl` inotify optionnel.
+- [ ] Documentation utilisateur finale (premier lancement, ajout d'emplacements, sauvegarde/restauration, dépannage).
+- [ ] Gestion de version unique (backend + frontend) et tags Git (`v1.0.0`…).
+
+### 6.8 ✨ Idées pour plus tard
+
+Égaliseur · listes intelligentes (règles) · notes/étoiles · statistiques d'écoute avancées · interface multilingue (en) · thèmes supplémentaires · radios/flux · Last.fm (opt-in, contraire au « hors ligne » par défaut) · jeton d'accès local si l'API doit être protégée des autres processus.
+
+---
+
+## 7. ▶️ Reprendre le travail rapidement
+
+```bash
+git pull --rebase
+cd Musicotheque
+./scripts/install.sh --all
+./scripts/run_tests.sh       # attendu : 16 passed (frontend compilé)
+./scripts/launch.sh          # fenêtre desktop, ou --browser
+```
+
+**Prochaine étape recommandée :** §6.1 (nettoyage + CI) pour sécuriser la base, puis §6.2 (vue Doublons, `restore_queue`, raccourcis clavier) et §6.4 (MPRIS, zone de notification).
