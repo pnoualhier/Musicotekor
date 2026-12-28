@@ -1,0 +1,15 @@
+[
+  "tests/test_database_and_indexer.py::test_duplicate_detection_metadata_and_exact",
+  "tests/test_database_and_indexer.py::test_initial_incremental_full_rebuild_and_missing",
+  "tests/test_database_and_indexer.py::test_sqlite_tables_and_idempotent_migrations",
+  "tests/test_player_and_api.py::test_api_end_to_end_and_security",
+  "tests/test_player_and_api.py::test_audio_player_controls_and_engine_swap",
+  "tests/test_player_and_api.py::test_playback_queue_navigation_shuffle_repeat",
+  "tests/test_scanner_and_metadata.py::test_metadata_extraction_is_readonly_and_handles_missing_tags",
+  "tests/test_scanner_and_metadata.py::test_scanner_cancellation",
+  "tests/test_scanner_and_metadata.py::test_scanner_formats_exclusions_hidden_and_symlinks",
+  "tests/test_scanner_and_metadata.py::test_scanner_permission_error_is_handled",
+  "tests/test_watcher_and_drives.py::test_external_drive_disconnect_and_reconnect",
+  "tests/test_watcher_and_drives.py::test_wait_for_file_stable",
+  "tests/test_watcher_and_drives.py::test_watcher_create_modify_move_and_delete"
+]

@@ -1,0 +1,6 @@
+{
+  "name": "Musicothèque — Backend (Mission 1)",
+  "description": "Fondations techniques et backend Python FastAPI local pour l'indexation et la lecture musicale sous Debian Linux.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

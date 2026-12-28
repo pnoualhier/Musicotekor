@@ -1,0 +1,64 @@
+{
+  "locations": [],
+  "supported_extensions": [
+    ".mp3",
+    ".flac",
+    ".ogg",
+    ".oga",
+    ".wav",
+    ".m4a",
+    ".aac",
+    ".opus",
+    ".wma"
+  ],
+  "excluded_directories": [
+    ".git",
+    ".svn",
+    ".hg",
+    ".Trash",
+    ".Trash-1000",
+    "__pycache__",
+    "node_modules",
+    "lost+found",
+    "$RECYCLE.BIN",
+    "System Volume Information"
+  ],
+  "exclude_hidden_files": true,
+  "follow_symlinks": false,
+  "watcher": {
+    "enabled": true,
+    "debounce_seconds": 1.0,
+    "file_stability_interval_seconds": 0.4,
+    "file_stability_checks": 2,
+    "file_stability_timeout_seconds": 30.0,
+    "resync_interval_seconds": 300,
+    "disconnect_check_interval_seconds": 10,
+    "restart_max_retries": 5,
+    "restart_backoff_seconds": 5.0
+  },
+  "player": {
+    "preferred_engine": "auto",
+    "volume": 80,
+    "repeat_mode": "off",
+    "shuffle": false,
+    "restore_queue": false
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "allowed_origins": [
+      "http://127.0.0.1:5173",
+      "http://localhost:5173",
+      "http://127.0.0.1:3000",
+      "http://localhost:3000",
+      "http://127.0.0.1:8765",
+      "http://localhost:8765"
+    ]
+  },
+  "general": {
+    "language": "fr",
+    "log_level": "INFO",
+    "page_size_default": 50,
+    "page_size_max": 500
+  }
+}

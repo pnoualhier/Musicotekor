@@ -1,0 +1,732 @@
+"""High-level coordinator for library locations, scanning, indexing, watching, and queries."""
+
+from __future__ import annotations
+
+import threading
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy.orm import joinedload
+
+from ..database.database import DatabaseManager
+from ..database.models import (
+    Album,
+    ApplicationSetting,
+    Artist,
+    FileAvailability,
+    Genre,
+    ScanHistory,
+    ScanLocation,
+    Track,
+    utcnow,
+)
+from ..utils.config import ConfigManager
+from ..utils.logger import get_logger
+from ..utils.security import (
+    SecurityValidationError,
+    find_mount_point,
+    get_device_id,
+    is_path_in_allowed_locations,
+    validate_scan_location_path,
+)
+from .duplicate_detector import DuplicateDetector
+from .indexer import IndexSummary, LibraryIndexer, assess_location_status
+from .scanner import MusicScanner
+from .watcher import LibraryWatcher
+
+logger = get_logger("core.library_manager")
+
+ALLOWED_TRACK_SORT_COLUMNS = {
+    "title": Track.title,
+    "filename": Track.filename,
+    "year": Track.year,
+    "duration_seconds": Track.duration_seconds,
+    "file_format": Track.file_format,
+    "file_size": Track.file_size,
+    "indexed_at": Track.indexed_at,
+    "track_number": Track.track_number,
+    "play_count": Track.play_count,
+}
+
+
+def serialize_track(track: Track) -> dict[str, Any]:
+    return {
+        "id": track.id,
+        "location_id": track.location_id,
+        "file_path": track.file_path,
+        "filename": track.filename,
+        "file_format": track.file_format,
+        "file_size": track.file_size,
+        "file_mtime": track.file_mtime,
+        "title": track.title,
+        "artist_id": track.artist_id,
+        "artist": track.artist.name if track.artist else None,
+        "album_artist_id": track.album_artist_id,
+        "album_artist": track.album_artist.name if track.album_artist else None,
+        "album_id": track.album_id,
+        "album": track.album.title if track.album else None,
+        "genre_id": track.genre_id,
+        "genre": track.genre.name if track.genre else None,
+        "year": track.year,
+        "track_number": track.track_number,
+        "disc_number": track.disc_number,
+        "duration_seconds": track.duration_seconds,
+        "bitrate_kbps": track.bitrate_kbps,
+        "sample_rate_hz": track.sample_rate_hz,
+        "channels": track.channels,
+        "metadata_error": track.metadata_error,
+        "availability": track.availability,
+        "play_count": track.play_count,
+        "last_played_at": track.last_played_at.isoformat() if track.last_played_at else None,
+        "indexed_at": track.indexed_at.isoformat() if track.indexed_at else None,
+        "updated_at": track.updated_at.isoformat() if track.updated_at else None,
+        "missing_since": track.missing_since.isoformat() if track.missing_since else None,
+    }
+
+
+def serialize_location(loc: ScanLocation, track_counts: dict[int, int] | None = None) -> dict[str, Any]:
+    return {
+        "id": loc.id,
+        "path": loc.path,
+        "label": loc.label,
+        "enabled": loc.enabled,
+        "watch_enabled": loc.watch_enabled,
+        "status": loc.status,
+        "mount_point": loc.mount_point,
+        "device_id": loc.device_id,
+        "is_removable": loc.is_removable,
+        "last_error": loc.last_error,
+        "last_scanned_at": loc.last_scanned_at.isoformat() if loc.last_scanned_at else None,
+        "last_seen_at": loc.last_seen_at.isoformat() if loc.last_seen_at else None,
+        "created_at": loc.created_at.isoformat() if loc.created_at else None,
+        "updated_at": loc.updated_at.isoformat() if loc.updated_at else None,
+        "track_count": (track_counts or {}).get(loc.id, 0),
+    }
+
+
+class LibraryManager:
+    """Facade combining SQLite storage, scanner, indexer, watcher, duplicates, and settings."""
+
+    def __init__(
+        self,
+        config: ConfigManager,
+        db: DatabaseManager,
+        event_callback: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> None:
+        self.config = config
+        self.db = db
+        self._event_callback = event_callback
+        self.indexer = LibraryIndexer(db)
+        self.duplicates = DuplicateDetector(db)
+
+        self._scan_lock = threading.RLock()
+        self._scan_thread: threading.Thread | None = None
+        self._cancel_event = threading.Event()
+        self._scan_state: dict[str, Any] = {
+            "running": False,
+            "scan_type": None,
+            "phase": "idle",
+            "location_id": None,
+            "locations_total": 0,
+            "locations_completed": 0,
+            "discovered": 0,
+            "processed": 0,
+            "added": 0,
+            "updated": 0,
+            "unchanged": 0,
+            "missing": 0,
+            "errors_count": 0,
+            "current_path": "",
+            "started_at": None,
+            "finished_at": None,
+        }
+
+        self.watcher = LibraryWatcher(
+            db=db,
+            indexer=self.indexer,
+            config_getter=self.config.get_all,
+            event_callback=self._emit,
+            resync_callback=self._watcher_resync_callback,
+        )
+
+    def _emit(self, event_name: str, payload: dict[str, Any]) -> None:
+        if self._event_callback is not None:
+            try:
+                self._event_callback(event_name, payload)
+            except Exception as exc:
+                logger.debug("Erreur émission événement %s : %s", event_name, exc)
+
+    def _watcher_resync_callback(self, location_id: int, reason: str) -> None:
+        logger.info("Resynchronisation demandée par le watcher (location=%d, raison=%s).", location_id, reason)
+        self.start_scan(location_ids=[location_id], full_rebuild=False)
+
+    def startup(self, *, start_watcher: bool = True) -> None:
+        """Synchronize configured locations from config.json into SQLite and restore watchers."""
+        self.db.initialize()
+        self._sync_config_locations_to_db()
+        if start_watcher:
+            self.watcher.start()
+
+    def shutdown(self) -> None:
+        """Gracefully cancel any running scan and stop watchers."""
+        self.stop_scan()
+        self.watcher.stop()
+        self.db.dispose()
+
+    def _sync_config_locations_to_db(self) -> None:
+        configured = self.config.get("locations", []) or []
+        for entry in configured:
+            raw_path = entry.get("path") if isinstance(entry, dict) else str(entry)
+            if not raw_path:
+                continue
+            try:
+                self.add_location(
+                    raw_path,
+                    label=entry.get("label") if isinstance(entry, dict) else None,
+                    watch_enabled=bool(entry.get("watch_enabled", True)) if isinstance(entry, dict) else True,
+                    is_removable=bool(entry.get("is_removable", False)) if isinstance(entry, dict) else False,
+                    persist_config=False,
+                    start_watch=False,
+                )
+            except SecurityValidationError as exc:
+                logger.warning("Emplacement ignoré depuis config.json (%s) : %s", raw_path, exc)
+            except ValueError:
+                # Already exists in DB.
+                continue
+
+    def _persist_locations_to_config(self) -> None:
+        with self.db.session() as session:
+            locs = session.execute(select(ScanLocation).order_by(ScanLocation.id)).scalars().all()
+            payload = [
+                {
+                    "path": loc.path,
+                    "label": loc.label,
+                    "enabled": loc.enabled,
+                    "watch_enabled": loc.watch_enabled,
+                    "is_removable": loc.is_removable,
+                }
+                for loc in locs
+            ]
+        self.config.update({"locations": payload})
+
+    def build_scanner(self) -> MusicScanner:
+        cfg = self.config.get_all()
+        return MusicScanner(
+            supported_extensions=cfg.get("supported_extensions", []),
+            excluded_directories=cfg.get("excluded_directories", []),
+            exclude_hidden=bool(cfg.get("exclude_hidden_files", True)),
+            follow_symlinks=bool(cfg.get("follow_symlinks", False)),
+        )
+
+    # ------------------------------------------------------------------
+    # Locations CRUD & security allowlist
+    # ------------------------------------------------------------------
+
+    def get_allowed_location_paths(self) -> list[str]:
+        with self.db.session() as session:
+            return list(
+                session.execute(
+                    select(ScanLocation.path).where(ScanLocation.enabled.is_(True))
+                ).scalars().all()
+            )
+
+    def is_track_path_authorized(self, file_path: str) -> bool:
+        return is_path_in_allowed_locations(file_path, self.get_allowed_location_paths())
+
+    def list_locations(self) -> list[dict[str, Any]]:
+        with self.db.session() as session:
+            locs = session.execute(select(ScanLocation).order_by(ScanLocation.id)).scalars().all()
+            counts_rows = session.execute(
+                select(Track.location_id, func.count(Track.id)).group_by(Track.location_id)
+            ).all()
+            counts = {int(loc_id): int(cnt) for loc_id, cnt in counts_rows}
+            return [serialize_location(loc, counts) for loc in locs]
+
+    def add_location(
+        self,
+        raw_path: str,
+        *,
+        label: str | None = None,
+        watch_enabled: bool = True,
+        is_removable: bool = False,
+        persist_config: bool = True,
+        start_watch: bool = True,
+    ) -> dict[str, Any]:
+        resolved = validate_scan_location_path(raw_path)
+        resolved_str = str(resolved)
+        auto_removable = is_removable or resolved_str.startswith(("/media/", "/mnt/", "/run/media/"))
+
+        with self.db.session(write=True) as session:
+            existing = session.execute(
+                select(ScanLocation).where(ScanLocation.path == resolved_str)
+            ).scalar_one_or_none()
+            if existing is not None:
+                raise ValueError(f"L'emplacement '{resolved_str}' est déjà configuré.")
+
+            loc = ScanLocation(
+                path=resolved_str,
+                label=(label.strip() if label else resolved.name or resolved_str),
+                enabled=True,
+                watch_enabled=watch_enabled,
+                is_removable=auto_removable,
+                mount_point=find_mount_point(resolved),
+                device_id=get_device_id(resolved),
+            )
+            status, error_msg, dev_id = assess_location_status(loc)
+            loc.status = status
+            loc.last_error = error_msg
+            loc.device_id = dev_id
+            if status == FileAvailability.PRESENT.value:
+                loc.last_seen_at = utcnow()
+            session.add(loc)
+            session.flush()
+            result = serialize_location(loc, {loc.id: 0})
+            loc_id = loc.id
+
+        if persist_config:
+            self._persist_locations_to_config()
+        if start_watch and watch_enabled:
+            self.watcher.watch_location(loc_id)
+        self._emit("library_notification", {"action": "location_added", "location": result})
+        return result
+
+    def update_location(self, location_id: int, patch: dict[str, Any]) -> dict[str, Any] | None:
+        with self.db.session(write=True) as session:
+            loc = session.get(ScanLocation, location_id)
+            if loc is None:
+                return None
+            if "label" in patch and patch["label"] is not None:
+                loc.label = str(patch["label"]).strip() or loc.path
+            if "enabled" in patch and patch["enabled"] is not None:
+                loc.enabled = bool(patch["enabled"])
+            if "watch_enabled" in patch and patch["watch_enabled"] is not None:
+                loc.watch_enabled = bool(patch["watch_enabled"])
+            if "is_removable" in patch and patch["is_removable"] is not None:
+                loc.is_removable = bool(patch["is_removable"])
+            loc.updated_at = utcnow()
+            enabled = loc.enabled
+            watch_enabled = loc.watch_enabled
+            count = session.execute(
+                select(func.count(Track.id)).where(Track.location_id == location_id)
+            ).scalar_one()
+            result = serialize_location(loc, {location_id: int(count)})
+
+        self._persist_locations_to_config()
+        if enabled and watch_enabled:
+            self.watcher.watch_location(location_id)
+        else:
+            self.watcher.unwatch_location(location_id)
+        self._emit("library_notification", {"action": "location_updated", "location": result})
+        return result
+
+    def delete_location(self, location_id: int) -> bool:
+        """Remove a location and its index rows only. Never deletes files on disk."""
+        self.watcher.unwatch_location(location_id)
+        with self.db.session(write=True) as session:
+            loc = session.get(ScanLocation, location_id)
+            if loc is None:
+                return False
+            removed_path = loc.path
+            session.delete(loc)
+        self._persist_locations_to_config()
+        self._emit(
+            "library_notification",
+            {"action": "location_removed", "location_id": location_id, "path": removed_path},
+        )
+        return True
+
+    # ------------------------------------------------------------------
+    # Scanning orchestration (async thread + cancellation + history)
+    # ------------------------------------------------------------------
+
+    def get_scan_status(self) -> dict[str, Any]:
+        with self._scan_lock:
+            return dict(self._scan_state)
+
+    def start_scan(
+        self,
+        *,
+        location_ids: list[int] | None = None,
+        full_rebuild: bool = False,
+        blocking: bool = False,
+    ) -> dict[str, Any]:
+        """Start an incremental or full-rebuild scan across selected or all enabled locations."""
+        with self._scan_lock:
+            if self._scan_state["running"]:
+                return {"started": False, "reason": "Un scan est déjà en cours.", "status": dict(self._scan_state)}
+
+            with self.db.session() as session:
+                stmt = select(ScanLocation.id).where(ScanLocation.enabled.is_(True))
+                if location_ids:
+                    stmt = stmt.where(ScanLocation.id.in_(location_ids))
+                target_ids = list(session.execute(stmt.order_by(ScanLocation.id)).scalars().all())
+
+            if not target_ids:
+                return {"started": False, "reason": "Aucun emplacement actif à analyser.", "status": dict(self._scan_state)}
+
+            self._cancel_event.clear()
+            scan_type = "full_rebuild" if full_rebuild else "incremental"
+            self._scan_state = {
+                "running": True,
+                "scan_type": scan_type,
+                "phase": "starting",
+                "location_id": target_ids[0],
+                "locations_total": len(target_ids),
+                "locations_completed": 0,
+                "discovered": 0,
+                "processed": 0,
+                "added": 0,
+                "updated": 0,
+                "unchanged": 0,
+                "missing": 0,
+                "errors_count": 0,
+                "current_path": "",
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "finished_at": None,
+            }
+
+            if blocking:
+                self._run_scan_worker(target_ids, full_rebuild=full_rebuild)
+                return {"started": True, "status": dict(self._scan_state)}
+
+            self._scan_thread = threading.Thread(
+                target=self._run_scan_worker,
+                args=(target_ids, full_rebuild),
+                name="musicotheque-scanner",
+                daemon=True,
+            )
+            self._scan_thread.start()
+            return {"started": True, "status": dict(self._scan_state)}
+
+    def stop_scan(self) -> dict[str, Any]:
+        with self._scan_lock:
+            if not self._scan_state["running"]:
+                return {"stopped": False, "reason": "Aucun scan en cours."}
+            self._cancel_event.set()
+            thread = self._scan_thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=5.0)
+        return {"stopped": True, "status": self.get_scan_status()}
+
+    def _run_scan_worker(self, target_ids: list[int], full_rebuild: bool) -> list[IndexSummary]:
+        scanner = self.build_scanner()
+        summaries: list[IndexSummary] = []
+
+        try:
+            for idx, loc_id in enumerate(target_ids):
+                if self._cancel_event.is_set():
+                    break
+
+                with self._scan_lock:
+                    self._scan_state["location_id"] = loc_id
+                    self._scan_state["locations_completed"] = idx
+                    self._scan_state["phase"] = "scanning"
+
+                def _progress(info: dict[str, Any]) -> None:
+                    with self._scan_lock:
+                        self._scan_state["phase"] = info.get("phase", "scanning")
+                        self._scan_state["current_path"] = info.get("current_path", "")
+                        if "discovered" in info:
+                            self._scan_state["discovered"] = int(info["discovered"])
+                        if "processed" in info:
+                            self._scan_state["processed"] = int(info["processed"])
+                        snapshot = dict(self._scan_state)
+                    self._emit("scan_progress", snapshot)
+
+                summary = self.indexer.scan_location(
+                    loc_id,
+                    scanner,
+                    full_rebuild=full_rebuild,
+                    cancel_event=self._cancel_event,
+                    progress_callback=_progress,
+                )
+                summaries.append(summary)
+
+                with self._scan_lock:
+                    self._scan_state["locations_completed"] = idx + 1
+                    self._scan_state["added"] += summary.files_added
+                    self._scan_state["updated"] += summary.files_updated
+                    self._scan_state["unchanged"] += summary.files_unchanged
+                    self._scan_state["missing"] += summary.files_missing
+                    self._scan_state["errors_count"] += summary.errors_count
+        except Exception as exc:
+            logger.exception("Erreur fatale lors du scan : %s", exc)
+            with self._scan_lock:
+                self._scan_state["errors_count"] += 1
+        finally:
+            final_phase = "cancelled" if self._cancel_event.is_set() else "completed"
+            with self._scan_lock:
+                self._scan_state["running"] = False
+                self._scan_state["phase"] = final_phase
+                self._scan_state["finished_at"] = datetime.now(timezone.utc).isoformat()
+                final_snapshot = dict(self._scan_state)
+            self._emit("scan_completed", final_snapshot)
+            self._emit("library_notification", {"action": "scan_completed", **final_snapshot})
+        return summaries
+
+    def get_scan_history(self, limit: int = 50) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 200))
+        with self.db.session() as session:
+            rows = session.execute(
+                select(ScanHistory).order_by(desc(ScanHistory.id)).limit(safe_limit)
+            ).scalars().all()
+            return [
+                {
+                    "id": row.id,
+                    "location_id": row.location_id,
+                    "scan_type": row.scan_type,
+                    "status": row.status,
+                    "started_at": row.started_at.isoformat() if row.started_at else None,
+                    "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+                    "files_discovered": row.files_discovered,
+                    "files_added": row.files_added,
+                    "files_updated": row.files_updated,
+                    "files_unchanged": row.files_unchanged,
+                    "files_missing": row.files_missing,
+                    "errors_count": row.errors_count,
+                    "error_summary": row.error_summary,
+                }
+                for row in rows
+            ]
+
+    # ------------------------------------------------------------------
+    # Library queries (parameterized ORM queries only)
+    # ------------------------------------------------------------------
+
+    def get_tracks(
+        self,
+        *,
+        search: str | None = None,
+        artist_id: int | None = None,
+        album_id: int | None = None,
+        genre_id: int | None = None,
+        location_id: int | None = None,
+        availability: str | None = None,
+        file_format: str | None = None,
+        sort_by: str = "title",
+        sort_dir: str = "asc",
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        page_max = int(self.config.get("general", {}).get("page_size_max", 500))
+        safe_limit = max(1, min(int(limit), page_max))
+        safe_offset = max(0, int(offset))
+        sort_col = ALLOWED_TRACK_SORT_COLUMNS.get(sort_by, Track.title)
+        order_expr = desc(sort_col) if sort_dir.lower() == "desc" else asc(sort_col)
+
+        stmt = (
+            select(Track)
+            .options(
+                joinedload(Track.artist),
+                joinedload(Track.album_artist),
+                joinedload(Track.album),
+                joinedload(Track.genre),
+            )
+        )
+        count_stmt = select(func.count(Track.id))
+
+        filters = []
+        if artist_id is not None:
+            filters.append(Track.artist_id == artist_id)
+        if album_id is not None:
+            filters.append(Track.album_id == album_id)
+        if genre_id is not None:
+            filters.append(Track.genre_id == genre_id)
+        if location_id is not None:
+            filters.append(Track.location_id == location_id)
+        if availability:
+            filters.append(Track.availability == availability)
+        if file_format:
+            filters.append(Track.file_format == file_format.lower().lstrip("."))
+
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            artist_sub = select(Artist.id).where(Artist.name.ilike(term))
+            album_sub = select(Album.id).where(Album.title.ilike(term))
+            filters.append(
+                or_(
+                    Track.title.ilike(term),
+                    Track.filename.ilike(term),
+                    Track.artist_id.in_(artist_sub),
+                    Track.album_id.in_(album_sub),
+                )
+            )
+
+        if filters:
+            stmt = stmt.where(*filters)
+            count_stmt = count_stmt.where(*filters)
+
+        with self.db.session() as session:
+            total = int(session.execute(count_stmt).scalar_one())
+            rows = session.execute(
+                stmt.order_by(order_expr, asc(Track.id)).offset(safe_offset).limit(safe_limit)
+            ).scalars().unique().all()
+            return {
+                "items": [serialize_track(tr) for tr in rows],
+                "total": total,
+                "offset": safe_offset,
+                "limit": safe_limit,
+            }
+
+    def get_track(self, track_id: int) -> dict[str, Any] | None:
+        with self.db.session() as session:
+            tr = session.execute(
+                select(Track)
+                .options(
+                    joinedload(Track.artist),
+                    joinedload(Track.album_artist),
+                    joinedload(Track.album),
+                    joinedload(Track.genre),
+                )
+                .where(Track.id == track_id)
+            ).scalar_one_or_none()
+            return serialize_track(tr) if tr else None
+
+    def get_artists(self, *, search: str | None = None, offset: int = 0, limit: int = 100) -> dict[str, Any]:
+        safe_limit = max(1, min(int(limit), 500))
+        safe_offset = max(0, int(offset))
+        stmt = (
+            select(Artist.id, Artist.name, func.count(Track.id).label("track_count"))
+            .outerjoin(Track, Track.artist_id == Artist.id)
+            .group_by(Artist.id)
+        )
+        count_stmt = select(func.count(Artist.id))
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(Artist.name.ilike(term))
+            count_stmt = count_stmt.where(Artist.name.ilike(term))
+        with self.db.session() as session:
+            total = int(session.execute(count_stmt).scalar_one())
+            rows = session.execute(
+                stmt.order_by(asc(Artist.normalized_name)).offset(safe_offset).limit(safe_limit)
+            ).all()
+            return {
+                "items": [
+                    {"id": r.id, "name": r.name, "track_count": int(r.track_count)} for r in rows
+                ],
+                "total": total,
+                "offset": safe_offset,
+                "limit": safe_limit,
+            }
+
+    def get_albums(
+        self,
+        *,
+        search: str | None = None,
+        artist_id: int | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        safe_limit = max(1, min(int(limit), 500))
+        safe_offset = max(0, int(offset))
+        stmt = (
+            select(
+                Album.id,
+                Album.title,
+                Album.year,
+                Album.artist_id,
+                Artist.name.label("artist_name"),
+                func.count(Track.id).label("track_count"),
+            )
+            .outerjoin(Artist, Album.artist_id == Artist.id)
+            .outerjoin(Track, Track.album_id == Album.id)
+            .group_by(Album.id)
+        )
+        count_stmt = select(func.count(Album.id))
+        filters = []
+        if artist_id is not None:
+            filters.append(Album.artist_id == artist_id)
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            filters.append(Album.title.ilike(term))
+        if filters:
+            stmt = stmt.where(*filters)
+            count_stmt = count_stmt.where(*filters)
+
+        with self.db.session() as session:
+            total = int(session.execute(count_stmt).scalar_one())
+            rows = session.execute(
+                stmt.order_by(asc(Album.normalized_title)).offset(safe_offset).limit(safe_limit)
+            ).all()
+            return {
+                "items": [
+                    {
+                        "id": r.id,
+                        "title": r.title,
+                        "year": r.year,
+                        "artist_id": r.artist_id,
+                        "artist": r.artist_name,
+                        "track_count": int(r.track_count),
+                    }
+                    for r in rows
+                ],
+                "total": total,
+                "offset": safe_offset,
+                "limit": safe_limit,
+            }
+
+    def get_genres(self) -> list[dict[str, Any]]:
+        with self.db.session() as session:
+            rows = session.execute(
+                select(Genre.id, Genre.name, func.count(Track.id).label("track_count"))
+                .outerjoin(Track, Track.genre_id == Genre.id)
+                .group_by(Genre.id)
+                .order_by(asc(Genre.normalized_name))
+            ).all()
+            return [
+                {"id": r.id, "name": r.name, "track_count": int(r.track_count)} for r in rows
+            ]
+
+    def get_stats(self) -> dict[str, Any]:
+        with self.db.session() as session:
+            total_tracks = int(session.execute(select(func.count(Track.id))).scalar_one())
+            total_artists = int(session.execute(select(func.count(Artist.id))).scalar_one())
+            total_albums = int(session.execute(select(func.count(Album.id))).scalar_one())
+            total_genres = int(session.execute(select(func.count(Genre.id))).scalar_one())
+            total_locations = int(session.execute(select(func.count(ScanLocation.id))).scalar_one())
+            total_duration = float(
+                session.execute(select(func.coalesce(func.sum(Track.duration_seconds), 0.0))).scalar_one()
+            )
+            total_size = int(
+                session.execute(select(func.coalesce(func.sum(Track.file_size), 0))).scalar_one()
+            )
+            avail_rows = session.execute(
+                select(Track.availability, func.count(Track.id)).group_by(Track.availability)
+            ).all()
+            format_rows = session.execute(
+                select(Track.file_format, func.count(Track.id)).group_by(Track.file_format)
+            ).all()
+            return {
+                "total_tracks": total_tracks,
+                "total_artists": total_artists,
+                "total_albums": total_albums,
+                "total_genres": total_genres,
+                "total_locations": total_locations,
+                "total_duration_seconds": round(total_duration, 2),
+                "total_size_bytes": total_size,
+                "availability": {str(k): int(v) for k, v in avail_rows},
+                "formats": {str(k): int(v) for k, v in format_rows},
+                "watcher": self.watcher.get_status(),
+            }
+
+    def record_play(self, track_id: int) -> None:
+        with self.db.session(write=True) as session:
+            track = session.get(Track, track_id)
+            if track is not None:
+                track.play_count += 1
+                track.last_played_at = utcnow()
+
+    def sync_setting_to_db(self, key: str, value: Any, description: str | None = None) -> None:
+        import json
+
+        with self.db.session(write=True) as session:
+            row = session.get(ApplicationSetting, key)
+            serialized = json.dumps(value, ensure_ascii=False)
+            if row is None:
+                session.add(ApplicationSetting(key=key, value_json=serialized, description=description))
+            else:
+                row.value_json = serialized
+                if description is not None:
+                    row.description = description
+                row.updated_at = utcnow()
