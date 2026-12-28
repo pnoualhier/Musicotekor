@@ -1,0 +1,4 @@
+# Dépendances pour la fenêtre desktop native PySide6 + Qt WebEngine
+# Sous Debian Linux, vous pouvez aussi utiliser les paquets système :
+#   sudo apt install -y python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets python3-pyside6.qtwebenginecore
+PySide6>=6.7.0

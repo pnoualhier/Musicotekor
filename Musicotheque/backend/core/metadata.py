@@ -288,3 +288,72 @@ def extract_metadata(file_path: str | os.PathLike[str], stat_result: os.stat_res
         )
 
     return meta
+
+
+def extract_embedded_cover(file_path: str | os.PathLike[str]) -> tuple[bytes, str] | None:
+    """Extract embedded cover art strictly read-only from a local audio file.
+
+    Returns (image_bytes, mime_type) or None if no embedded image is present.
+    """
+    import base64
+
+    resolved = Path(os.path.realpath(str(file_path)))
+    if not resolved.is_file():
+        return None
+    try:
+        with open(resolved, "rb") as fileobj:
+            audio = MutagenFile(fileobj, easy=False)
+    except Exception:
+        return None
+    if audio is None:
+        return None
+
+    # FLAC embedded pictures
+    pictures = getattr(audio, "pictures", None)
+    if pictures:
+        pic = pictures[0]
+        if getattr(pic, "data", None):
+            mime = getattr(pic, "mime", None) or "image/jpeg"
+            return bytes(pic.data), str(mime)
+
+    tags = getattr(audio, "tags", None)
+    if not tags:
+        return None
+
+    # ID3 APIC frames (MP3, WAV, AIFF)
+    try:
+        for key, value in tags.items():
+            if str(key).startswith("APIC") and getattr(value, "data", None):
+                mime = getattr(value, "mime", None) or "image/jpeg"
+                return bytes(value.data), str(mime)
+    except Exception:
+        pass
+
+    # MP4 / M4A covr atom
+    try:
+        covr = tags.get("covr")
+        if covr:
+            item = covr[0]
+            data = bytes(item)
+            imageformat = getattr(item, "imageformat", None)
+            mime = "image/png" if str(imageformat).endswith("PNG") else "image/jpeg"
+            if data:
+                return data, mime
+    except Exception:
+        pass
+
+    # OGG / Opus Vorbis METADATA_BLOCK_PICTURE
+    try:
+        from mutagen.flac import Picture
+
+        for key, val in tags.items():
+            if str(key).lower() == "metadata_block_picture" and val:
+                raw_b64 = val[0] if isinstance(val, (list, tuple)) else val
+                pic = Picture(base64.b64decode(raw_b64))
+                if pic.data:
+                    return bytes(pic.data), str(pic.mime or "image/jpeg")
+    except Exception:
+        pass
+
+    return None
+

@@ -72,27 +72,45 @@ def select_engine(payload: EngineSelectRequest, services: AppServices = Depends(
 
 
 @router.get("/queue")
-def get_queue(services: AppServices = Depends(get_services)):
-    return services.player.queue.snapshot()
+def get_queue(include_tracks: bool = True, services: AppServices = Depends(get_services)):
+    snap = services.player.queue.snapshot()
+    if include_tracks:
+        snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
+    return snap
 
 
 @router.put("/queue")
 def set_queue(payload: QueueUpdateRequest, services: AppServices = Depends(get_services)):
     services.player.queue.set_queue(payload.track_ids, start_index=payload.start_index)
-    return services.player.queue.snapshot()
+    snap = services.player.queue.snapshot()
+    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
+    return snap
 
 
 @router.post("/queue/add")
 def add_to_queue(payload: QueueAddRequest, services: AppServices = Depends(get_services)):
     services.player.queue.add(payload.track_ids)
-    return services.player.queue.snapshot()
+    snap = services.player.queue.snapshot()
+    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
+    return snap
+
+
+@router.delete("/queue/{index}")
+def remove_from_queue(index: int, services: AppServices = Depends(get_services)):
+    if not services.player.queue.remove_at(index):
+        raise HTTPException(status_code=404, detail="Index de file d'attente invalide.")
+    snap = services.player.queue.snapshot()
+    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
+    return snap
 
 
 @router.post("/queue/clear")
 def clear_queue(services: AppServices = Depends(get_services)):
     services.player.stop()
     services.player.queue.clear()
-    return services.player.queue.snapshot()
+    snap = services.player.queue.snapshot()
+    snap["tracks"] = []
+    return snap
 
 
 @router.post("/play")

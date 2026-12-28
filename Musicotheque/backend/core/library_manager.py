@@ -16,6 +16,7 @@ from ..database.models import (
     Artist,
     FileAvailability,
     Genre,
+    Playlist,
     ScanHistory,
     ScanLocation,
     Track,
@@ -45,6 +46,7 @@ ALLOWED_TRACK_SORT_COLUMNS = {
     "file_format": Track.file_format,
     "file_size": Track.file_size,
     "indexed_at": Track.indexed_at,
+    "last_played_at": Track.last_played_at,
     "track_number": Track.track_number,
     "play_count": Track.play_count,
 }
@@ -77,6 +79,7 @@ def serialize_track(track: Track) -> dict[str, Any]:
         "channels": track.channels,
         "metadata_error": track.metadata_error,
         "availability": track.availability,
+        "is_favorite": bool(track.is_favorite),
         "play_count": track.play_count,
         "last_played_at": track.last_played_at.isoformat() if track.last_played_at else None,
         "indexed_at": track.indexed_at.isoformat() if track.indexed_at else None,
@@ -504,6 +507,8 @@ class LibraryManager:
         location_id: int | None = None,
         availability: str | None = None,
         file_format: str | None = None,
+        favorite_only: bool = False,
+        played_only: bool = False,
         sort_by: str = "title",
         sort_dir: str = "asc",
         offset: int = 0,
@@ -539,17 +544,23 @@ class LibraryManager:
             filters.append(Track.availability == availability)
         if file_format:
             filters.append(Track.file_format == file_format.lower().lstrip("."))
+        if favorite_only:
+            filters.append(Track.is_favorite.is_(True))
+        if played_only:
+            filters.append(Track.last_played_at.is_not(None))
 
         if search and search.strip():
             term = f"%{search.strip()}%"
             artist_sub = select(Artist.id).where(Artist.name.ilike(term))
             album_sub = select(Album.id).where(Album.title.ilike(term))
+            genre_sub = select(Genre.id).where(Genre.name.ilike(term))
             filters.append(
                 or_(
                     Track.title.ilike(term),
                     Track.filename.ilike(term),
                     Track.artist_id.in_(artist_sub),
                     Track.album_id.in_(album_sub),
+                    Track.genre_id.in_(genre_sub),
                 )
             )
 
@@ -583,11 +594,61 @@ class LibraryManager:
             ).scalar_one_or_none()
             return serialize_track(tr) if tr else None
 
+    def get_tracks_by_ids(self, track_ids: list[int]) -> list[dict[str, Any]]:
+        if not track_ids:
+            return []
+        unique_ids = list({int(tid) for tid in track_ids})
+        with self.db.session() as session:
+            rows = session.execute(
+                select(Track)
+                .options(
+                    joinedload(Track.artist),
+                    joinedload(Track.album_artist),
+                    joinedload(Track.album),
+                    joinedload(Track.genre),
+                )
+                .where(Track.id.in_(unique_ids))
+            ).scalars().unique().all()
+            mapping = {tr.id: serialize_track(tr) for tr in rows}
+            return [mapping[tid] for tid in track_ids if tid in mapping]
+
+    def set_track_favorite(self, track_id: int, is_favorite: bool | None = None) -> dict[str, Any] | None:
+        with self.db.session(write=True) as session:
+            tr = session.execute(
+                select(Track)
+                .options(
+                    joinedload(Track.artist),
+                    joinedload(Track.album_artist),
+                    joinedload(Track.album),
+                    joinedload(Track.genre),
+                )
+                .where(Track.id == track_id)
+            ).scalar_one_or_none()
+            if tr is None:
+                return None
+            tr.is_favorite = (not bool(tr.is_favorite)) if is_favorite is None else bool(is_favorite)
+            tr.updated_at = utcnow()
+            result = serialize_track(tr)
+        self._emit(
+            "library_notification",
+            {
+                "action": "favorite_updated",
+                "track_id": track_id,
+                "is_favorite": result["is_favorite"],
+            },
+        )
+        return result
+
     def get_artists(self, *, search: str | None = None, offset: int = 0, limit: int = 100) -> dict[str, Any]:
         safe_limit = max(1, min(int(limit), 500))
         safe_offset = max(0, int(offset))
         stmt = (
-            select(Artist.id, Artist.name, func.count(Track.id).label("track_count"))
+            select(
+                Artist.id,
+                Artist.name,
+                func.count(func.distinct(Track.id)).label("track_count"),
+                func.count(func.distinct(Track.album_id)).label("album_count"),
+            )
             .outerjoin(Track, Track.artist_id == Artist.id)
             .group_by(Artist.id)
         )
@@ -603,7 +664,13 @@ class LibraryManager:
             ).all()
             return {
                 "items": [
-                    {"id": r.id, "name": r.name, "track_count": int(r.track_count)} for r in rows
+                    {
+                        "id": r.id,
+                        "name": r.name,
+                        "track_count": int(r.track_count),
+                        "album_count": int(r.album_count),
+                    }
+                    for r in rows
                 ],
                 "total": total,
                 "offset": safe_offset,
@@ -666,6 +733,63 @@ class LibraryManager:
                 "limit": safe_limit,
             }
 
+    def get_album_detail(self, album_id: int) -> dict[str, Any] | None:
+        with self.db.session() as session:
+            row = session.execute(
+                select(
+                    Album.id,
+                    Album.title,
+                    Album.year,
+                    Album.artist_id,
+                    Artist.name.label("artist_name"),
+                )
+                .outerjoin(Artist, Album.artist_id == Artist.id)
+                .where(Album.id == album_id)
+            ).first()
+            if row is None:
+                return None
+            tracks = session.execute(
+                select(Track)
+                .options(
+                    joinedload(Track.artist),
+                    joinedload(Track.album_artist),
+                    joinedload(Track.album),
+                    joinedload(Track.genre),
+                )
+                .where(Track.album_id == album_id)
+                .order_by(asc(Track.disc_number), asc(Track.track_number), asc(Track.title))
+            ).scalars().unique().all()
+            return {
+                "id": row.id,
+                "title": row.title,
+                "year": row.year,
+                "artist_id": row.artist_id,
+                "artist": row.artist_name,
+                "track_count": len(tracks),
+                "tracks": [serialize_track(tr) for tr in tracks],
+            }
+
+    def get_album_cover(self, album_id: int) -> tuple[bytes, str] | None:
+        from .metadata import extract_embedded_cover
+
+        with self.db.session() as session:
+            paths = session.execute(
+                select(Track.file_path)
+                .where(
+                    Track.album_id == album_id,
+                    Track.availability == FileAvailability.PRESENT.value,
+                )
+                .order_by(asc(Track.disc_number), asc(Track.track_number), asc(Track.id))
+                .limit(5)
+            ).scalars().all()
+        for path in paths:
+            if not self.is_track_path_authorized(path):
+                continue
+            cover = extract_embedded_cover(path)
+            if cover is not None:
+                return cover
+        return None
+
     def get_genres(self) -> list[dict[str, Any]]:
         with self.db.session() as session:
             rows = session.execute(
@@ -685,6 +809,12 @@ class LibraryManager:
             total_albums = int(session.execute(select(func.count(Album.id))).scalar_one())
             total_genres = int(session.execute(select(func.count(Genre.id))).scalar_one())
             total_locations = int(session.execute(select(func.count(ScanLocation.id))).scalar_one())
+            total_favorites = int(
+                session.execute(
+                    select(func.count(Track.id)).where(Track.is_favorite.is_(True))
+                ).scalar_one()
+            )
+            total_playlists = int(session.execute(select(func.count(Playlist.id))).scalar_one())
             total_duration = float(
                 session.execute(select(func.coalesce(func.sum(Track.duration_seconds), 0.0))).scalar_one()
             )
@@ -703,6 +833,8 @@ class LibraryManager:
                 "total_albums": total_albums,
                 "total_genres": total_genres,
                 "total_locations": total_locations,
+                "total_favorites": total_favorites,
+                "total_playlists": total_playlists,
                 "total_duration_seconds": round(total_duration, 2),
                 "total_size_bytes": total_size,
                 "availability": {str(k): int(v) for k, v in avail_rows},

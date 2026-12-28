@@ -15,9 +15,9 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 import uvicorn
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from backend import __version__
 from backend.api.dependencies import AppServices
@@ -179,6 +179,24 @@ def create_app(
     app.include_router(player.router)
     app.include_router(playlists.router)
     app.include_router(settings.router)
+
+    # Serve built offline React frontend when Musicotheque/frontend/dist exists.
+    frontend_dist = _PROJECT_ROOT / "frontend" / "dist"
+    if frontend_dist.is_dir() and (frontend_dist / "index.html").is_file():
+        dist_root_real = os.path.realpath(str(frontend_dist))
+
+        @app.get("/", include_in_schema=False)
+        def serve_spa_root():
+            return FileResponse(frontend_dist / "index.html")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa_fallback(full_path: str):
+            if full_path.startswith(("api/", "ws")) or full_path in {"docs", "openapi.json", "redoc"}:
+                raise HTTPException(status_code=404, detail="Ressource introuvable.")
+            candidate = os.path.realpath(os.path.join(dist_root_real, full_path))
+            if candidate.startswith(dist_root_real + os.sep) and os.path.isfile(candidate):
+                return FileResponse(candidate)
+            return FileResponse(frontend_dist / "index.html")
 
     return app
 

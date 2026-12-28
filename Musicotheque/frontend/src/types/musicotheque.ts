@@ -1,0 +1,287 @@
+export type FileAvailability = 'present' | 'missing' | 'inaccessible' | 'disconnected';
+export type RepeatMode = 'off' | 'one' | 'all';
+export type PlaybackState = 'stopped' | 'playing' | 'paused' | 'error';
+
+export type NavSection =
+  | 'home'
+  | 'music'
+  | 'artists'
+  | 'albums'
+  | 'genres'
+  | 'playlists'
+  | 'favorites'
+  | 'settings';
+
+export interface Track {
+  id: number;
+  location_id: number;
+  file_path: string;
+  filename: string;
+  file_format: string;
+  file_size: number;
+  file_mtime: number;
+  title: string;
+  artist_id: number | null;
+  artist: string | null;
+  album_artist_id: number | null;
+  album_artist: string | null;
+  album_id: number | null;
+  album: string | null;
+  genre_id: number | null;
+  genre: string | null;
+  year: number | null;
+  track_number: number | null;
+  disc_number: number | null;
+  duration_seconds: number | null;
+  bitrate_kbps: number | null;
+  sample_rate_hz: number | null;
+  channels: number | null;
+  metadata_error: string | null;
+  availability: FileAvailability;
+  is_favorite: boolean;
+  play_count: number;
+  last_played_at: string | null;
+  indexed_at: string | null;
+  updated_at: string | null;
+  missing_since: string | null;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface Artist {
+  id: number;
+  name: string;
+  track_count: number;
+  album_count: number;
+}
+
+export interface Album {
+  id: number;
+  title: string;
+  year: number | null;
+  artist_id: number | null;
+  artist: string | null;
+  track_count: number;
+}
+
+export interface AlbumDetail extends Album {
+  tracks: Track[];
+}
+
+export interface Genre {
+  id: number;
+  name: string;
+  track_count: number;
+}
+
+export interface WatcherLocationInfo {
+  location_id: number;
+  path: string;
+  active: boolean;
+  status: FileAvailability;
+  inotify_limit_hit: boolean;
+  retries: number;
+  last_error: string | null;
+}
+
+export interface WatcherStatus {
+  running: boolean;
+  pending_events: number;
+  inotify_warning: string | null;
+  watched_locations: WatcherLocationInfo[];
+}
+
+export interface LibraryStats {
+  total_tracks: number;
+  total_artists: number;
+  total_albums: number;
+  total_genres: number;
+  total_locations: number;
+  total_favorites: number;
+  total_playlists: number;
+  total_duration_seconds: number;
+  total_size_bytes: number;
+  availability: Record<string, number>;
+  formats: Record<string, number>;
+  watcher: WatcherStatus;
+}
+
+export interface ScanLocation {
+  id: number;
+  path: string;
+  label: string | null;
+  enabled: boolean;
+  watch_enabled: boolean;
+  status: FileAvailability;
+  mount_point: string | null;
+  device_id: number | null;
+  is_removable: boolean;
+  last_error: string | null;
+  last_scanned_at: string | null;
+  last_seen_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  track_count: number;
+}
+
+export interface ScannerProgress {
+  running: boolean;
+  scan_type: string | null;
+  phase: string;
+  location_id: number | null;
+  locations_total: number;
+  locations_completed: number;
+  discovered: number;
+  processed: number;
+  added: number;
+  updated: number;
+  unchanged: number;
+  missing: number;
+  errors_count: number;
+  current_path: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ScanHistoryEntry {
+  id: number;
+  location_id: number | null;
+  scan_type: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  files_discovered: number;
+  files_added: number;
+  files_updated: number;
+  files_unchanged: number;
+  files_missing: number;
+  errors_count: number;
+  error_summary: string | null;
+}
+
+export interface PlaylistSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  track_count: number;
+}
+
+export interface PlaylistTrackEntry {
+  position: number;
+  track: Track;
+}
+
+export interface PlaylistDetail extends PlaylistSummary {
+  tracks: PlaylistTrackEntry[];
+}
+
+export interface AudioEngineInfo {
+  name: string;
+  display_name: string;
+  is_hardware_output?: boolean;
+  available?: boolean;
+  priority?: number;
+  supports_seek: boolean;
+  supports_live_pause: boolean;
+  notes: string;
+}
+
+export interface PlayerStatus {
+  state: PlaybackState;
+  position_seconds: number;
+  duration_seconds: number;
+  volume: number;
+  shuffle: boolean;
+  repeat_mode: RepeatMode;
+  current_track: Track | null;
+  queue_length: number;
+  queue_index: number;
+  last_error: string | null;
+  engine: AudioEngineInfo;
+}
+
+export interface QueueSnapshot {
+  items: number[];
+  current_index: number;
+  current_track_id: number | null;
+  shuffle: boolean;
+  repeat_mode: RepeatMode;
+  length: number;
+  tracks?: Track[];
+}
+
+export interface AppSettings {
+  locations: Array<{
+    path: string;
+    label?: string | null;
+    enabled?: boolean;
+    watch_enabled?: boolean;
+    is_removable?: boolean;
+  }>;
+  supported_extensions: string[];
+  excluded_directories: string[];
+  exclude_hidden_files: boolean;
+  follow_symlinks: boolean;
+  watcher: {
+    enabled: boolean;
+    debounce_seconds: number;
+    file_stability_interval_seconds: number;
+    file_stability_checks: number;
+    file_stability_timeout_seconds: number;
+    resync_interval_seconds: number;
+    disconnect_check_interval_seconds: number;
+    restart_max_retries: number;
+    restart_backoff_seconds: number;
+  };
+  player: {
+    preferred_engine: string;
+    volume: number;
+    repeat_mode: RepeatMode;
+    shuffle: boolean;
+    restore_queue: boolean;
+  };
+  server: {
+    host: string;
+    port: number;
+    allowed_origins: string[];
+  };
+  general: {
+    language: string;
+    log_level: string;
+    page_size_default: number;
+    page_size_max: number;
+  };
+}
+
+export interface SettingsResponse {
+  config_path: string;
+  settings: AppSettings;
+}
+
+export interface HealthResponse {
+  status: string;
+  version: string;
+  engine: string;
+  watcher_running: boolean;
+  websocket_clients: number;
+}
+
+export interface ToastMessage {
+  id: string;
+  tone: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  detail?: string;
+}
+
+export interface WsEnvelope<T = unknown> {
+  event: string;
+  timestamp?: string;
+  data: T;
+}

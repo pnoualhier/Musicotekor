@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Musicothèque
+GenericName=Lecteur musical local
+Comment=Bibliothèque et lecteur audio local hors ligne (lecture seule)
+Exec=@MUSICOTHEQUE_ROOT@/scripts/launch.sh
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+StartupNotify=true
+StartupWMClass=musicotheque
+Keywords=music;audio;flac;mp3;bibliothèque;lecteur;

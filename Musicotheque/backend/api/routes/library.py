@@ -8,11 +8,16 @@ import re
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel
 
 from ..dependencies import AppServices, get_services
 
 router = APIRouter(prefix="/api/library", tags=["library"])
+
+
+class FavoriteToggleRequest(BaseModel):
+    is_favorite: bool | None = None
 
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 STREAM_CHUNK_SIZE = 64 * 1024
@@ -39,6 +44,8 @@ def list_tracks(
     location_id: int | None = Query(default=None, ge=1),
     availability: str | None = Query(default=None, pattern="^(present|missing|inaccessible|disconnected)$"),
     file_format: str | None = Query(default=None, max_length=16),
+    favorite_only: bool = Query(default=False),
+    played_only: bool = Query(default=False),
     sort_by: str = Query(default="title", max_length=32),
     sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
     offset: int = Query(default=0, ge=0),
@@ -53,11 +60,43 @@ def list_tracks(
         location_id=location_id,
         availability=availability,
         file_format=file_format,
+        favorite_only=favorite_only,
+        played_only=played_only,
         sort_by=sort_by,
         sort_dir=sort_dir,
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("/favorites")
+def list_favorites(
+    search: str | None = Query(default=None, max_length=256),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=500),
+    services: AppServices = Depends(get_services),
+):
+    return services.library.get_tracks(
+        search=search,
+        favorite_only=True,
+        sort_by="title",
+        sort_dir="asc",
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post("/tracks/{track_id}/favorite")
+def toggle_favorite(
+    track_id: int,
+    payload: FavoriteToggleRequest | None = None,
+    services: AppServices = Depends(get_services),
+):
+    desired = payload.is_favorite if payload is not None else None
+    updated = services.library.set_track_favorite(track_id, is_favorite=desired)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Piste introuvable.")
+    return updated
 
 
 @router.get("/tracks/{track_id}")
@@ -145,6 +184,30 @@ def list_albums(
     services: AppServices = Depends(get_services),
 ):
     return services.library.get_albums(search=search, artist_id=artist_id, offset=offset, limit=limit)
+
+
+@router.get("/albums/{album_id}")
+def get_album(album_id: int, services: AppServices = Depends(get_services)):
+    album = services.library.get_album_detail(album_id)
+    if album is None:
+        raise HTTPException(status_code=404, detail="Album introuvable.")
+    return album
+
+
+@router.get("/albums/{album_id}/cover")
+def get_album_cover(album_id: int, services: AppServices = Depends(get_services)):
+    cover = services.library.get_album_cover(album_id)
+    if cover is None:
+        raise HTTPException(status_code=404, detail="Aucune pochette intégrée.")
+    data, mime = cover
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/genres")
