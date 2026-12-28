@@ -9,13 +9,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## [Non publié]
 
 ### 📚 Documentation
-- 🎨 Nouveau `README.md` racine avec badges, icônes et sommaire : présentation, état d'avancement, interface, structure, stack, installation, lancement, API, événements WebSocket, moteurs audio, XDG et sauvegarde, sécurité, tests, dépannage, feuille de route. Il remplace le README générique Google AI Studio.
-- 🧭 Ajout de `CONTEXT.md` : contraintes, historique, travail des Missions 1 et 2, décisions techniques, dette connue et liste exhaustive des travaux restants.
-- 📝 Ajout de ce `CHANGELOG.md`.
+- 🎨 `README.md` racine enrichi avec badges (hors ligne, lecture seule), icônes, raccourcis clavier réels (`Ctrl+K`, `Échap`, menus Qt) et liens vers les guides des sous-modules.
+- 🔧 `Musicotheque/README.md` enrichi avec badges/icônes et aligné sur le code réel (`sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks`, raccourcis clavier exacts).
+- ⚛️ `Musicotheque/frontend/README.md` et 🖥️ `Musicotheque/desktop/README.md` mis à jour (remplacent les textes temporaires de la Mission 1).
+- 🧭 `CONTEXT.md` complété : contrats d'API exacts, état vérifié sur Python 3.11.2 et 3.13.5, audit statique rapide, liste exhaustive des travaux restants et note sur la synchronisation GitHub depuis AI Studio.
+- 📝 Mise à jour de ce `CHANGELOG.md`.
+
+### 🐛 Corrigé
+- 🧪 `Musicotheque/tests/test_mission2_integration.py` : utilisation stricte de `is_favorite`, `sort_by` et `sort_dir` (remplace `favorite`, `sort` et `order` qui étaient ignorés par FastAPI/Pydantic).
 
 ### ✅ Vérifié (28/12/2026)
-- 🧪 `pytest` : **16 passed** avec `frontend/dist` compilé (15 passed, 1 skipped sans build), Python 3.13.5.
-- ⚛️ `npm run build` (TypeScript + Vite) : réussi.
+- 🧪 `pytest` : **16 passed** avec `frontend/dist` compilé (15 passed, 1 skipped sans build) — vérifié sous Python 3.13.5 et dans `.venv` Python 3.11.2.
+- ⚛️ `npm run build` / `tsc --noEmit` + Vite : réussi.
+- 🐚 `bash -n` sur `install.sh` et `launch.sh` + `launch.sh --help` : réussi.
 
 ---
 

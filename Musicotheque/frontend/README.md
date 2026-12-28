@@ -1,4 +1,35 @@
-# Frontend (Mission 2)
+# ⚛️ Musicothèque — Frontend (React + TypeScript)
 
-Ce dossier accueillera l'interface utilisateur React / TypeScript lors de la mission 2.
-Il consommera l'API REST locale et le WebSocket fournis par `../backend`.
+Interface web hors ligne de **Musicothèque**, compilée dans `dist/` et servie localement par le backend FastAPI (`../backend`).
+
+## 🧰 Stack
+
+- **React 19** + **TypeScript 5**
+- **Vite 6** (proxy `/api` et `/ws` vers `http://127.0.0.1:8765` en mode dev)
+- **Tailwind CSS 4** (thèmes sombre et clair, aucune police ni ressource externe)
+- **lucide-react** (icônes vectorielles locales)
+
+## 📁 Organisation (`src/`)
+
+- `App.tsx` — shell applicatif, navigation, thème persistant (`localStorage`), synchronisation WebSocket temps réel
+- `services/api.ts` — client REST centralisé
+- `services/websocket.ts` — client WebSocket avec reconnexion automatique et keepalive `ping`
+- `types/musicotheque.ts` — types TypeScript alignés sur les routes FastAPI
+- `utils/format.ts` — formatage des durées, tailles et dates
+- `components/` — `Sidebar`, `PlayerBar`, `QueueDrawer`, `TrackTable`, `AlbumArtwork`, `GlobalSearchBar`, `PlaylistPickerModal`, `ToastContainer`
+- `views/` — `HomeView`, `AllMusicView`, `ArtistsView`, `AlbumsView`, `GenresView`, `PlaylistsView`, `FavoritesView`, `SettingsView`
+
+## 🚀 Commandes
+
+```bash
+npm install
+npm run dev      # Dev server sur http://127.0.0.1:5173 (backend requis sur :8765)
+npm run build    # Vérification TypeScript (tsc --noEmit) + build Vite dans dist/
+npm run lint     # Vérification TypeScript seule
+npm run preview  # Prévisualisation locale sur http://127.0.0.1:4173
+```
+
+## ⌨️ Raccourcis clavier actuellement gérés
+
+- `Ctrl+K` : ouvrir / cibler la recherche globale
+- `Échap` : fermer la recherche globale ou un menu contextuel ouvert

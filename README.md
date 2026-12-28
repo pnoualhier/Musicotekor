@@ -13,6 +13,8 @@
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-16%20passed-brightgreen?logo=pytest&logoColor=white)
+![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
+![ReadOnly](https://img.shields.io/badge/fichiers%20audio-lecture%20seule-455A64)
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 
 </div>
@@ -220,6 +222,17 @@ cd Musicotheque/frontend && npm run dev
 | ❤️ Santé | `GET /api/health` |
 | 📡 WebSocket | `ws://127.0.0.1:8765/ws` |
 
+### ⌨️ Raccourcis clavier disponibles
+
+| Contexte | Raccourci | Action |
+|---|---|---|
+| ⚛️ Interface web | `Ctrl+K` | Ouvrir / cibler la recherche globale |
+| ⚛️ Interface web | `Échap` | Fermer la recherche ou un menu contextuel |
+| 🖥️ Fenêtre desktop Qt | `Ctrl+O` | Ajouter un dossier musical (`QFileDialog`) |
+| 🖥️ Fenêtre desktop Qt | `F5` · `F11` · `Ctrl+0` · `Ctrl+Q` | Actualiser · Plein écran · Taille réelle · Quitter |
+
+> 💡 Les raccourcis multimédia globaux (`Espace`, `←/→`, `↑/↓`, `M`) et MPRIS font partie de la [feuille de route](#-feuille-de-route).
+
 ---
 
 ## 🔌 API REST & WebSocket
@@ -344,7 +357,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **16 tests passent** (vérifié le 28/12/2026, Python 3.13.5, avec `frontend/dist` compilé ; sans build, le test du service statique est ignoré → 15 passed, 1 skipped). ✅ `npm run build` (vérification TypeScript + Vite) réussit.
+✅ **16 tests passent** (vérifié le 28/12/2026 sous Python 3.13.5 et dans `.venv` Python 3.11.2, avec `frontend/dist` compilé ; sans build, le test du service statique est ignoré → 15 passed, 1 skipped). ✅ `npm run build` / `tsc --noEmit` + Vite réussissent.
 
 | Fichier | Couvre |
 |---|---|
@@ -388,9 +401,11 @@ cd Musicotheque && ./scripts/run_tests.sh
 
 | Document | Contenu |
 |---|---|
-| 🧭 [`CONTEXT.md`](CONTEXT.md) | Contexte complet, décisions, état, travaux restants |
+| 🧭 [`CONTEXT.md`](CONTEXT.md) | Contexte complet, décisions, contrats API, état, travaux restants |
 | 📝 [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
 | 🔧 [`Musicotheque/README.md`](Musicotheque/README.md) | Documentation technique détaillée |
+| ⚛️ [`Musicotheque/frontend/README.md`](Musicotheque/frontend/README.md) | Guide du frontend React/TypeScript |
+| 🖥️ [`Musicotheque/desktop/README.md`](Musicotheque/desktop/README.md) | Guide du lanceur PySide6 + Qt WebEngine |
 
 <div align="center">
 

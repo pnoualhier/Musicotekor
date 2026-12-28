@@ -29,11 +29,11 @@
 | `9fd24e4` | *Initial commit* — README générique Google AI Studio. |
 | `b3e95d4` | **Mission 1** — backend FastAPI, base, scanner, watcher, lecteur, API, 13 tests ; squelette Vite/React AI Studio à la racine. |
 | `3f9a447` | **Mission 2** — favoris (migration 002), pochettes intégrées, file d'attente hydratée, service du frontend compilé, frontend React complet, application desktop PySide6, scripts d'installation/lancement, 3 tests d'intégration. |
-| *(ce commit)* | Documentation : README racine (badges & icônes), `CONTEXT.md`, `CHANGELOG.md`. |
+| *(ce commit)* | Documentation & alignement : README racine enrichi (badges, icônes, raccourcis), `Musicotheque/README.md` + `frontend/README.md` + `desktop/README.md` mis à jour et alignés sur le code, `CONTEXT.md` exhaustif, `CHANGELOG.md` à jour, correction stricte des paramètres `is_favorite` / `sort_by` / `sort_dir` dans `test_mission2_integration.py`. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
-- ⚠️ Des commits peuvent arriver depuis AI Studio : **toujours faire `git pull --rebase` avant de travailler/pousser**.
+- ⚠️ L'environnement conteneur AI Studio n'embarque pas `.git` en local : la synchronisation avec GitHub se fait via le panneau **GitHub** d'AI Studio. Depuis un clone local Debian, **toujours faire `git pull --rebase` avant de travailler/pousser**.
 
 ---
 
@@ -115,11 +115,16 @@ React 19 · TypeScript 5 · Vite 6 · Tailwind 4 · lucide-react. Dev sur `127.0
 | `run_tests.sh` | `pytest -v tests/` |
 | `musicotheque.desktop` | Modèle de raccourci (`@MUSICOTHEQUE_ROOT@` remplacé par `install.sh`) |
 
-### 3.6 🔌 API & temps réel
+### 3.6 🔌 API, contrats exacts & temps réel
 
 - REST complète (liste dans le [README](README.md#-api-rest--websocket)) ; OpenAPI sur `/docs`.
 - Ajouts Mission 2 : `GET /api/library/favorites`, `POST /api/library/tracks/{id}/favorite`, `GET /api/library/albums/{id}`, `GET /api/library/albums/{id}/cover`, `DELETE /api/player/queue/{index}`, filtres `favorite_only` / `played_only`, tri `last_played_at`, recherche par genre, `album_count` sur les artistes, `total_favorites` / `total_playlists` dans les stats, file d'attente avec `tracks`.
-- WebSocket : `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`location_added`, `location_updated`, `scan_completed`, `unavailable`, `reconnected`, `favorite_updated`).
+- **Contrats sensibles (à ne pas deviner)** :
+  - `GET /api/library/tracks` : tri via **`sort_by`** et **`sort_dir`** (`asc`/`desc`), **pas** `sort`/`order`.
+  - `POST /api/library/tracks/{id}/favorite` : corps JSON optionnel **`{"is_favorite": bool}`** (pas `favorite`) ; omis = bascule.
+  - `POST /api/player/play` : corps JSON `{"track_id"?: int, "queue_ids"?: int[], "start_index"?: int}` (pas `queue_track_ids`).
+  - `GET/PUT /api/player/queue`, `POST /queue/add`, `DELETE /queue/{index}`, `POST /queue/clear` : la réponse retourne **`items`** (liste d'IDs) et **`tracks`** (pistes hydratées), **pas** `track_ids`.
+- WebSocket : `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`action`: `location_added`, `location_updated`, `location_removed`, `scan_completed`, `added`, `updated`, `missing`, `unavailable`, `reconnected`, `favorite_updated`).
 
 ### 3.7 ⚙️ Configuration (`config/config.json` → `~/.config/musicotheque/`)
 
@@ -135,11 +140,14 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 ### 3.9 🧪 Tests — état vérifié le 28/12/2026
 
-Environnement propre, Python 3.13.5, `pip install -r backend/requirements.txt`, ffmpeg présent :
-
-- Sans `frontend/dist` : **15 passed, 1 skipped**.
-- Avec `frontend/dist` compilé : **16 passed**.
-- ⚠️ 1 avertissement : `StarletteDeprecationWarning` (httpx avec `starlette.testclient`).
+- Vérifié sous **Python 3.13.5** (session externe) et dans `Musicotheque/.venv` **Python 3.11.2** (conteneur AI Studio), `ffmpeg` présent :
+  - Sans `frontend/dist` : **15 passed, 1 skipped**.
+  - Avec `frontend/dist` compilé : **16 passed** (`test_mission2_integration.py` vérifie désormais strictement `is_favorite`, `sort_by` et `sort_dir`).
+  - Frontend : build Vite (`Musicotheque/frontend/dist`) réussi en ~0,6 s ; `tsc --noEmit` (`lint_applet`) et `compile_applet` sans erreur.
+  - Scripts shell : `bash -n` validé sur `install.sh` et `launch.sh` ; `launch.sh --help` validé.
+  - Audit rapide statique (`grep` backend & desktop) : aucun `shell=True`, aucun CORS `*`, aucun accès en écriture sur les fichiers audio (les seuls `os.unlink` concernent la socket temporaire `mpv` et le fichier temporaire atomique de `config.py`).
+  - Limites du conteneur AI Studio : `PySide6`, `libvlc5`/`python-vlc` et `mpv` absents (repli navigateur et `ffplay` / `null`).
+  - ⚠️ 1 avertissement non bloquant : `StarletteDeprecationWarning` (httpx avec `starlette.testclient`).
 
 | Fichier | Tests |
 |---|---|
@@ -147,11 +155,11 @@ Environnement propre, Python 3.13.5, `pip install -r backend/requirements.txt`, 
 | `test_database_and_indexer.py` (3) | migrations idempotentes · indexation initiale/incrémentale/reconstruction/manquants · doublons |
 | `test_watcher_and_drives.py` (3) | create/modify/move/delete · stabilité · déconnexion/reconnexion |
 | `test_player_and_api.py` (3) | file/aléatoire/répétition · contrôles & changement de moteur · API & sécurité |
-| `test_mission2_integration.py` (3) | favoris/artistes/genres/pochette/file hydratée · service `dist` + anti-traversal · utilitaires du lanceur |
+| `test_mission2_integration.py` (3) | favoris (`is_favorite`)/artistes/genres/pochette/tri (`sort_by`/`sort_dir`)/file hydratée (`items`+`tracks`) · service `dist` + anti-traversal · utilitaires du lanceur |
 
 ### 3.10 📝 Documentation
 
-`README.md` (racine, vitrine) · `CONTEXT.md` (ce fichier) · `CHANGELOG.md` · `Musicotheque/README.md` (technique : architecture, installation, lancement, moteurs, XDG/sauvegarde, API, sécurité, tests, dépannage).
+`README.md` (racine, vitrine avec badges & icônes) · `CONTEXT.md` (ce fichier) · `CHANGELOG.md` · `Musicotheque/README.md` (technique, enrichi avec badges, icônes et contrats alignés) · `Musicotheque/frontend/README.md` · `Musicotheque/desktop/README.md`.
 
 ---
 
@@ -176,8 +184,8 @@ Environnement propre, Python 3.13.5, `pip install -r backend/requirements.txt`, 
 |---|---|---|
 | 1 | 🧹 Enveloppe AI Studio à la racine | `package.json` « react-example » avec `@google/genai`, `express`, `dotenv` inutilisés ; script `dev` sur `0.0.0.0:3000` (contraire à la politique loopback) ; `metadata.json` déclare encore `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` et le titre « Backend (Mission 1) » ; `.env.example` avec `GEMINI_API_KEY`. Décider : garder pour AI Studio ou supprimer. |
 | 2 | 🗑️ `.pytest_cache` versionné | `Musicotheque/.pytest_cache/` est suivi par Git alors qu'il est ignoré → `git rm -r --cached`. Compléter le `.gitignore` racine (Python, `.venv`, caches). |
-| 3 | 📄 READMEs obsolètes | `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md` disent encore « accueillera… lors de la mission 2 ». |
-| 4 | 📄 Écarts doc ↔ code | `Musicotheque/README.md` cite les paramètres `sort`/`order` pour `/api/library/tracks` alors que l'API utilise `sort_by`/`sort_dir` ; il annonce des raccourcis `Espace`/`←`/`→` alors que seuls `Ctrl+K` et `Échap` sont gérés globalement. Il mentionnait aussi un dossier `data/` inexistant (Mission 1). |
+| 3 | ✅ ~~READMEs obsolètes~~ | **Corrigé le 28/12/2026** : `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md` reflètent désormais la Mission 2. |
+| 4 | ✅ ~~Écarts doc ↔ code~~ | **Corrigé le 28/12/2026** : `Musicotheque/README.md` documente `sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks` et les raccourcis réellement implémentés (`Ctrl+K`, `Échap`, menus Qt `Ctrl+O`/`F5`/`F11`/`Ctrl+0`/`Ctrl+Q`). Note : le dossier `data/` existe bien dans `Musicotheque/` (conservé vide par défaut, données en XDG). |
 | 5 | ⏸️ `player.restore_queue` | Présent dans la config, **non implémenté**. |
 | 6 | 🧬 Doublons sans interface | `api.ts` expose l'appel mais aucune vue ne l'utilise. |
 | 7 | 🖼️ Pochettes non mises en cache | Extraction Mutagen à chaque requête (cache HTTP 1 h seulement) ; pas de `cover.jpg`/`folder.jpg`. |
@@ -195,14 +203,16 @@ Environnement propre, Python 3.13.5, `pip install -r backend/requirements.txt`, 
 
 ### 6.1 🧹 Nettoyage & hygiène (priorité haute)
 
-- [ ] Retirer `Musicotheque/.pytest_cache/` de l'index ; compléter le `.gitignore` racine.
-- [ ] Mettre à jour `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md`.
-- [ ] Corriger `Musicotheque/README.md` (`sort_by`/`sort_dir`, raccourcis clavier réels).
+- [ ] Retirer `Musicotheque/.pytest_cache/` de l'index Git (`git rm -r --cached Musicotheque/.pytest_cache`) ; compléter le `.gitignore` racine (Python, `.venv`, caches).
+- [x] Mettre à jour `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md`.
+- [x] Corriger `Musicotheque/README.md` (`sort_by`/`sort_dir`, `is_favorite`, raccourcis clavier réels) et enrichir la présentation (badges, icônes).
+- [x] Corriger `test_mission2_integration.py` pour envoyer strictement `is_favorite`, `sort_by` et `sort_dir`.
 - [ ] Décider du sort de l'enveloppe AI Studio (racine) ; si conservée : `dev` sur `127.0.0.1`, retirer `@google/genai`/`express`/`dotenv`, corriger `metadata.json`.
-- [ ] Ajouter `LICENSE`.
+- [ ] Ajouter `LICENSE` (clarifier Apache-2.0 vs autre licence choisie).
 - [ ] `pyproject.toml` (métadonnées, `ruff`, `mypy`), `pre-commit`, `eslint`/`prettier` côté frontend.
 - [ ] CI GitHub Actions : lint Python + pytest (avec `ffmpeg`) + `npm run build` + test du service `dist`.
 - [ ] Corriger la dépréciation `httpx`/`TestClient`.
+- [ ] Revoir les bornes supérieures de dépendances Python (`websockets<16`, `pytest<9`, `watchdog<7`, etc.) et aligner la version de Vite/TypeScript entre racine et `Musicotheque/frontend/package.json`.
 
 ### 6.2 🔧 Fonctionnalités manquantes (backend + interface)
 

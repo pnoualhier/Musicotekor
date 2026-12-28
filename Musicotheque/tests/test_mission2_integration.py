@@ -140,7 +140,7 @@ def test_mission2_favorites_artists_genres_cover_and_queue(isolated_env: dict[st
             connected_msg = ws.receive_json()
             assert connected_msg["event"] == "connected"
 
-            fav_resp = client.post(f"/api/library/tracks/{id_a}/favorite", json={"favorite": True})
+            fav_resp = client.post(f"/api/library/tracks/{id_a}/favorite", json={"is_favorite": True})
             assert fav_resp.status_code == 200
             assert fav_resp.json()["is_favorite"] is True
 
@@ -158,7 +158,7 @@ def test_mission2_favorites_artists_genres_cover_and_queue(isolated_env: dict[st
         assert client.get("/api/library/stats").json()["total_favorites"] == 1
 
         # Toggle favorite off.
-        unfav_resp = client.post(f"/api/library/tracks/{id_a}/favorite", json={"favorite": False})
+        unfav_resp = client.post(f"/api/library/tracks/{id_a}/favorite", json={"is_favorite": False})
         assert unfav_resp.status_code == 200
         assert unfav_resp.json()["is_favorite"] is False
         assert client.get("/api/library/favorites").json()["total"] == 0
@@ -178,7 +178,7 @@ def test_mission2_favorites_artists_genres_cover_and_queue(isolated_env: dict[st
 
         played = client.get(
             "/api/library/tracks",
-            params={"played_only": "true", "sort": "last_played_at", "order": "desc"},
+            params={"played_only": "true", "sort_by": "last_played_at", "sort_dir": "desc"},
         ).json()["items"]
         assert len(played) == 1
         assert played[0]["id"] == id_b
