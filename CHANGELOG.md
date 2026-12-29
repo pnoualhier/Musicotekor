@@ -15,6 +15,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - 🧭 `CONTEXT.md` complété : contrats d'API exacts, état vérifié sur Python 3.11.2 et 3.13.5, audit statique rapide, liste exhaustive des travaux restants et note sur la synchronisation GitHub depuis AI Studio.
 - 📝 Mise à jour de ce `CHANGELOG.md`.
 
+### 🧹 Maintenance
+- 🗑️ `Musicotheque/.pytest_cache/` retiré de l'index Git (cache local qui n'aurait jamais dû être versionné).
+- 🙈 `.gitignore` racine complété : `__pycache__`, `*.py[cod]`, `.venv`/`venv`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, couverture, bases SQLite (`*.db`, `-wal`, `-shm`), fichiers d'IDE.
+- 📁 `Musicotheque/data/.gitkeep` ajouté : le dossier documenté existe désormais dans tout clone.
+
 ### 🐛 Corrigé
 - 🧪 `Musicotheque/tests/test_mission2_integration.py` : utilisation stricte de `is_favorite`, `sort_by` et `sort_dir` (remplace `favorite`, `sort` et `order` qui étaient ignorés par FastAPI/Pydantic).
 
@@ -22,6 +27,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - 🧪 `pytest` : **16 passed** avec `frontend/dist` compilé (15 passed, 1 skipped sans build) — vérifié sous Python 3.13.5 et dans `.venv` Python 3.11.2.
 - ⚛️ `npm run build` / `tsc --noEmit` + Vite : réussi.
 - 🐚 `bash -n` sur `install.sh` et `launch.sh` + `launch.sh --help` : réussi.
+
+### ✅ Vérifié (29/12/2026)
+- 🧪 `pytest` après intégration de `8799b3e` : **15 passed, 1 skipped** sans build du frontend (Python 3.13.5).
 
 ---
 

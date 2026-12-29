@@ -29,7 +29,9 @@
 | `9fd24e4` | *Initial commit* — README générique Google AI Studio. |
 | `b3e95d4` | **Mission 1** — backend FastAPI, base, scanner, watcher, lecteur, API, 13 tests ; squelette Vite/React AI Studio à la racine. |
 | `3f9a447` | **Mission 2** — favoris (migration 002), pochettes intégrées, file d'attente hydratée, service du frontend compilé, frontend React complet, application desktop PySide6, scripts d'installation/lancement, 3 tests d'intégration. |
-| *(ce commit)* | Documentation & alignement : README racine enrichi (badges, icônes, raccourcis), `Musicotheque/README.md` + `frontend/README.md` + `desktop/README.md` mis à jour et alignés sur le code, `CONTEXT.md` exhaustif, `CHANGELOG.md` à jour, correction stricte des paramètres `is_favorite` / `sort_by` / `sort_dir` dans `test_mission2_integration.py`. |
+| `8799b3e` | Documentation & alignement : README racine enrichi (badges, icônes, raccourcis), `Musicotheque/README.md` + `frontend/README.md` + `desktop/README.md` mis à jour et alignés sur le code, `CONTEXT.md` exhaustif, `CHANGELOG.md` à jour, correction stricte des paramètres `is_favorite` / `sort_by` / `sort_dir` dans `test_mission2_integration.py`. |
+| `bda19a7` | Documentation : README racine (badges & icônes), `CONTEXT.md`, `CHANGELOG.md`. |
+| *(ce commit)* | Hygiène : `Musicotheque/.pytest_cache/` retiré de l'index Git, `.gitignore` racine complété (Python, venv, caches, bases SQLite, IDE), `Musicotheque/data/.gitkeep` ajouté. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -183,9 +185,9 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 | # | Sujet | Détail |
 |---|---|---|
 | 1 | 🧹 Enveloppe AI Studio à la racine | `package.json` « react-example » avec `@google/genai`, `express`, `dotenv` inutilisés ; script `dev` sur `0.0.0.0:3000` (contraire à la politique loopback) ; `metadata.json` déclare encore `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` et le titre « Backend (Mission 1) » ; `.env.example` avec `GEMINI_API_KEY`. Décider : garder pour AI Studio ou supprimer. |
-| 2 | 🗑️ `.pytest_cache` versionné | `Musicotheque/.pytest_cache/` est suivi par Git alors qu'il est ignoré → `git rm -r --cached`. Compléter le `.gitignore` racine (Python, `.venv`, caches). |
+| 2 | ✅ ~~`.pytest_cache` versionné~~ | **Corrigé le 29/12/2026** : retiré de l'index Git ; `.gitignore` racine complété (Python, `.venv`, caches, `*.db*`, IDE). |
 | 3 | ✅ ~~READMEs obsolètes~~ | **Corrigé le 28/12/2026** : `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md` reflètent désormais la Mission 2. |
-| 4 | ✅ ~~Écarts doc ↔ code~~ | **Corrigé le 28/12/2026** : `Musicotheque/README.md` documente `sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks` et les raccourcis réellement implémentés (`Ctrl+K`, `Échap`, menus Qt `Ctrl+O`/`F5`/`F11`/`Ctrl+0`/`Ctrl+Q`). Note : le dossier `data/` existe bien dans `Musicotheque/` (conservé vide par défaut, données en XDG). |
+| 4 | ✅ ~~Écarts doc ↔ code~~ | **Corrigé le 28/12/2026** : `Musicotheque/README.md` documente `sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks` et les raccourcis réellement implémentés (`Ctrl+K`, `Échap`, menus Qt `Ctrl+O`/`F5`/`F11`/`Ctrl+0`/`Ctrl+Q`). Le dossier `Musicotheque/data/` (vide, les données réelles vont en XDG) n'était pas versionné car Git ignore les dossiers vides : `data/.gitkeep` ajouté le 29/12/2026 pour qu'il existe dans tout clone. |
 | 5 | ⏸️ `player.restore_queue` | Présent dans la config, **non implémenté**. |
 | 6 | 🧬 Doublons sans interface | `api.ts` expose l'appel mais aucune vue ne l'utilise. |
 | 7 | 🖼️ Pochettes non mises en cache | Extraction Mutagen à chaque requête (cache HTTP 1 h seulement) ; pas de `cover.jpg`/`folder.jpg`. |
@@ -203,7 +205,7 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 ### 6.1 🧹 Nettoyage & hygiène (priorité haute)
 
-- [ ] Retirer `Musicotheque/.pytest_cache/` de l'index Git (`git rm -r --cached Musicotheque/.pytest_cache`) ; compléter le `.gitignore` racine (Python, `.venv`, caches).
+- [x] Retirer `Musicotheque/.pytest_cache/` de l'index Git ; compléter le `.gitignore` racine (Python, `.venv`, caches) ; versionner `Musicotheque/data/` via `.gitkeep`.
 - [x] Mettre à jour `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md`.
 - [x] Corriger `Musicotheque/README.md` (`sort_by`/`sort_dir`, `is_favorite`, raccourcis clavier réels) et enrichir la présentation (badges, icônes).
 - [x] Corriger `test_mission2_integration.py` pour envoyer strictement `is_favorite`, `sort_by` et `sort_dir`.
