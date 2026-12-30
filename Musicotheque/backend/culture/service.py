@@ -1117,7 +1117,7 @@ class CultureService:
     def update_match(self, link_id: int, status: str, notes: str | None = None) -> dict[str, Any] | None:
         if status not in ("manual_confirmed", "manual_rejected"):
             raise ValueError("Statut invalide : utilisez 'manual_confirmed' ou 'manual_rejected'.")
-        with self.db.session() as session:
+        with self.db.session(write=True) as session:
             lnk = session.get(CultureTrackLink, link_id)
             if lnk is None:
                 return None
@@ -1143,7 +1143,7 @@ class CultureService:
         version_label: str | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
-        with self.db.session() as session:
+        with self.db.session(write=True) as session:
             song = session.get(CultureSong, culture_song_id)
             track = session.execute(
                 select(Track).options(joinedload(Track.album)).where(Track.id == track_id)
@@ -1199,7 +1199,7 @@ class CultureService:
             }
 
     def delete_link(self, link_id: int) -> bool:
-        with self.db.session() as session:
+        with self.db.session(write=True) as session:
             lnk = session.get(CultureTrackLink, link_id)
             if lnk is None:
                 return False

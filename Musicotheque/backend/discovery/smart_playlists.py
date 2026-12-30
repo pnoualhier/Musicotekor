@@ -135,7 +135,7 @@ PRESET_SMART_PLAYLISTS: list[dict[str, Any]] = [
 def ensure_preset_smart_playlists(db: DatabaseManager) -> None:
     """Seed built-in smart playlist definitions idempotently."""
     now = utcnow()
-    with db.session() as session:
+    with db.session(write=True) as session:
         existing_names = {
             r[0] for r in session.execute(select(SmartPlaylist.name)).all()
         }
@@ -438,7 +438,7 @@ def create_smart_playlist(
     if not clean_name:
         raise ValueError("Le nom de la playlist intelligente est requis.")
     now = utcnow()
-    with db.session() as session:
+    with db.session(write=True) as session:
         existing = session.execute(
             select(SmartPlaylist).where(SmartPlaylist.name == clean_name)
         ).scalar_one_or_none()
@@ -473,7 +473,7 @@ def update_smart_playlist(
     sort_dir: str | None = None,
     limit_count: int | None = None,
 ) -> dict[str, Any] | None:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(SmartPlaylist, playlist_id)
         if row is None:
             return None
@@ -494,7 +494,7 @@ def update_smart_playlist(
 
 
 def delete_smart_playlist(db: DatabaseManager, playlist_id: int) -> bool:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(SmartPlaylist, playlist_id)
         if row is None:
             return False

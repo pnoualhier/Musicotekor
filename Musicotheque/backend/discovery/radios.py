@@ -253,7 +253,7 @@ def create_radio_session(
     clean_type = radio_type if radio_type in {"artist", "style", "decade", "period", "mood", "smart"} else "smart"
     explanation: list[str] = []
 
-    with db.session() as session:
+    with db.session(write=True) as session:
         all_tracks = (
             session.execute(
                 select(Track)
@@ -489,7 +489,7 @@ def get_active_radio(db: DatabaseManager) -> dict[str, Any] | None:
 
 
 def exclude_track_from_radio(db: DatabaseManager, radio_id: int, track_id: int) -> dict[str, Any] | None:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(RadioSession, radio_id)
         if row is None:
             return None

@@ -21,7 +21,7 @@ from backend.database.backup import (
 from backend.database.database import DatabaseManager
 from backend.main import create_app
 from backend.player.audio_player import AudioPlayer
-from backend.player.null_engine import NullAudioEngine
+from backend.player.engine_factory import NullAudioEngine
 from backend.utils.config import ConfigManager
 from backend.utils.security import SecurityValidationError
 

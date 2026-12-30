@@ -2,7 +2,7 @@
 
 # 🎵 Musicotekor — Musicothèque
 
-**Bibliothèque et lecteur musical local, hors ligne, pour Debian Linux — strictement en lecture seule sur vos fichiers audio.**
+**Bibliothèque et lecteur musical local, hors ligne, pour Debian Linux — respectueux de vos fichiers : rien n'est jamais écrit dans un fichier audio sans votre confirmation explicite.**
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
@@ -12,9 +12,11 @@
 ![Tailwind](https://img.shields.io/badge/Tailwind-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-16%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests backend](https://img.shields.io/badge/pytest-31%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests frontend](https://img.shields.io/badge/vitest-5%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
-![ReadOnly](https://img.shields.io/badge/fichiers%20audio-lecture%20seule-455A64)
+![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
+![Stabilisation](https://img.shields.io/badge/stabilisation-en%20cours-orange)
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 
 </div>
@@ -33,6 +35,7 @@
 - [🔌 API REST & WebSocket](#-api-rest--websocket)
 - [🔊 Moteurs audio](#-moteurs-audio)
 - [📁 Données & sauvegarde (XDG)](#-données--sauvegarde-xdg)
+- [🏷️ Politique des tags](#️-politique-de-modification-des-tags)
 - [🔒 Sécurité](#-sécurité)
 - [🧪 Tests](#-tests)
 - [🩺 Dépannage](#-dépannage)
@@ -43,13 +46,13 @@
 
 ## ✨ Présentation
 
-**Musicothèque** indexe et lit votre collection musicale locale (disques internes, externes, montages) **sans jamais** déplacer, copier, renommer ni modifier un fichier audio — tags et pochettes compris. Aucune connexion Internet n'est utilisée.
+**Musicothèque** indexe et lit votre collection musicale locale (disques internes, externes, montages) **sans jamais** déplacer, copier, renommer ni supprimer un fichier audio. Le scan, l'indexation, la lecture et l'analyse ne modifient **jamais** un fichier ; seul l'**éditeur de tags**, sur action volontaire et confirmée, peut écrire les tags que vous avez changés (voir [🏷️ Politique des tags](#️-politique-de-modification-des-tags)). Aucune connexion Internet n'est utilisée.
 
 | | Fonctionnalité |
 |---|---|
 | 🔍 | **Scan récursif** sécurisé, annulable, sans suivi des liens symboliques |
 | 🗃️ | **Indexation incrémentale** persistante (SQLite WAL) + reconstruction complète |
-| 🏷️ | **Métadonnées** et **pochettes intégrées** lues en lecture seule (Mutagen) |
+| 🏷️ | **Métadonnées** et **pochettes intégrées** lues en lecture seule (Mutagen) ; **éditeur de tags** optionnel, sur confirmation |
 | 👀 | **Surveillance temps réel** (watchdog/inotify) : ajouts, modifications, déplacements, suppressions |
 | 💽 | **Disques externes** : déconnexion / reconnexion détectées, pistes marquées « manquantes » sans être supprimées |
 | ❤️ | **Favoris** persistés en base |
@@ -76,8 +79,9 @@
 | 🎨 **Mission 2** | Frontend React/TypeScript, application desktop PySide6, favoris, pochettes, installation | ✅ Terminée |
 | 📖 **Culture (Chansonor)** | Catalogue culturel hors ligne (migration 003), import idempotent, rapprochement local, UI complète & recherche transversale | ✅ Implémentée |
 | 🧭 **Discovery** | Historique fiable, statistiques, 12 playlists intelligentes, radios locales, recommandations explicables & 4 jeux hors ligne (migration 004) | ✅ Implémentée |
-| 🧹 **Mission 3** *(proposée)* | Nettoyage du dépôt, CI, fonctionnalités manquantes (doublons UI, restauration de file, MPRIS…) | ⏳ À faire |
-| 📦 **Mission 4** *(proposée)* | Packaging Debian, documentation utilisateur, fonctionnalités avancées | 📝 À planifier |
+| 🛡️ **Core (consolidation)** | Cache de pochettes, pochettes de dossier, sauvegardes, doublons UI, `restore_queue`, filtres avancés, reliaison, éditeur de tags (migration 005) | ✅ Implémentée |
+| 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ⏸️ **En cours — en pause** (reprise prévue, voir [`CONTEXT.md`](CONTEXT.md#60--mission-de-stabilisation--reprise)) |
+| 📦 **Suite** *(proposée)* | Packaging Debian, documentation utilisateur, MPRIS, raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -361,6 +365,21 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 
 ---
 
+## 🏷️ Politique de modification des tags
+
+| | Ce que fait Musicothèque |
+|---|---|
+| 👀 **Lit** dans les fichiers | Tags (titre, artiste, album, artiste d'album, genre, année, n° de piste/disque, compositeur, auteur, commentaire, ISRC, identifiants MusicBrainz), propriétés audio (durée, débit, fréquence, canaux), pochettes intégrées. Lecture seule, via Mutagen. |
+| 🗄️ **Stocke** dans SQLite (`~/.local/share/musicotheque/`) | Index de la bibliothèque, favoris, playlists, compteurs et historique d'écoute, préférences Discovery, catalogue Culture et liens de rapprochement, paramètres. Corriger une donnée en base **ne touche jamais** le fichier. |
+| 🧊 **Met en cache** (XDG) | Pochettes extraites (intégrées ou `cover.jpg`/`folder.jpg`…), jamais écrites à côté de la musique ; purge depuis les Paramètres. |
+| ✍️ **Peut modifier** dans un fichier | Uniquement les tags texte listés ci-dessus (11 champs), uniquement via l'**éditeur de tags**, uniquement les champs que vous avez changés. Jamais les données sonores, jamais le nom ni l'emplacement du fichier. |
+| ✅ **Demande confirmation** | Toujours : l'éditeur affiche la liste « ancienne valeur → nouvelle valeur » (suppressions signalées en rouge), exige de cocher une case de confirmation, puis l'API exige `confirm_write: true`. Aucune synchronisation automatique n'écrit dans les fichiers. |
+| 🚫 **Pour n'avoir aucune modification** | N'ouvrez simplement pas l'éditeur de tags : aucune autre fonction (scan, watcher, Culture, Discovery, doublons, sauvegardes) n'écrit dans un fichier audio. Pour une garantie matérielle, montez vos disques musicaux en lecture seule (`ro`). |
+
+> ⏸️ Durcissement en cours (mission de stabilisation) : gestion propre d'un fichier protégé en écriture et conservation du total de pistes lors d'une modification du n° de piste — détails dans [`CONTEXT.md`](CONTEXT.md#60--mission-de-stabilisation--reprise).
+
+---
+
 ## 🔒 Sécurité
 
 - 🏠 Écoute sur `127.0.0.1` uniquement (backend **et** serveur de dev Vite)
@@ -368,7 +387,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 - 🧭 Navigation Qt WebEngine limitée au serveur local
 - 🚫 Refus d'indexer `/` et les répertoires système (`/etc`, `/usr`, `/proc`, `/sys`, `/dev`…)
 - 📏 Confinement `realpath` pour les flux audio, les pochettes et les fichiers statiques du frontend (anti path traversal)
-- 🔐 Fichiers audio ouverts en `rb` uniquement ; aucune route d'écriture sur la musique
+- 🔐 Fichiers audio ouverts en `rb` pour le scan, l'indexation, la lecture et le streaming ; **une seule** route peut écrire dans un fichier : `PATCH /api/library/tracks/{id}/metadata`, refusée (400) sans `confirm_write: true`, limitée aux emplacements autorisés (403)
 - 🌐 100 % hors ligne : aucune police, image ou pochette téléchargée
 - 💉 SQL paramétré via l'ORM
 
@@ -380,7 +399,15 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **16 tests passent** (vérifié le 28/12/2026 sous Python 3.13.5 et dans `.venv` Python 3.11.2, avec `frontend/dist` compilé ; sans build, le test du service statique est ignoré → 15 passed, 1 skipped). ✅ `npm run build` / `tsc --noEmit` + Vite réussissent.
+✅ **Dernière exécution réelle — 30/12/2026, Debian 13.8, Python 3.13.5, Node 22.24, npm 10.9** (`./scripts/install.sh --all` puis `./scripts/run_tests.sh`) :
+
+| Suite | Résultat |
+|---|---|
+| 🐍 `pytest` (backend, 9 fichiers) | **31 passed**, 0 failed, 0 skipped (avec `frontend/dist` compilé) |
+| ⚛️ `npm run build` (`tsc --noEmit` + Vite) | ✅ réussi (⚠️ avertissement : bundle JS de 587 kB > 500 kB) |
+| 🧪 `npm test` (Vitest) | **5 passed** (`computeTagChanges`) |
+
+> Avant les corrections de cette session : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Détails dans [`CHANGELOG.md`](CHANGELOG.md).
 
 | Fichier | Couvre |
 |---|---|
@@ -389,6 +416,10 @@ cd Musicotheque && ./scripts/run_tests.sh
 | `test_watcher_and_drives.py` | Create/modify/move/delete, stabilité d'écriture, déconnexion/reconnexion de disque |
 | `test_player_and_api.py` | File d'attente, aléatoire/répétition, moteurs, API de bout en bout & sécurité |
 | `test_mission2_integration.py` | Favoris, artistes/genres, pochettes intégrées, file hydratée, service `frontend/dist` & anti-traversal, utilitaires du lanceur desktop |
+| `test_core_consolidation.py` | Sauvegarde/restauration & anti-traversal, reliaison, cache de pochettes, doublons, `restore_queue`, garde de l'éditeur de tags |
+| `test_culture_module.py` | Import Chansonor réel & idempotent, droits médias, absence de paroles, rapprochement multi-versions, confirmation manuelle, lecture |
+| `test_discovery_module.py` | Sessions d'écoute, bibliothèque vide, historique/stats, playlists intelligentes, radios, recommandations, jeux |
+| `frontend/src/components/__tests__/` | Vitest : seuls les champs modifiés sont envoyés à l'éditeur de tags |
 
 ---
 
@@ -409,12 +440,13 @@ cd Musicotheque && ./scripts/run_tests.sh
 
 - [x] 🏗️ Mission 1 — backend, base, scanner, watcher, lecteur, API, tests
 - [x] 🎨 Mission 2 — frontend React, desktop PySide6, favoris, pochettes, installation
-- [ ] 🧹 Nettoyage du dépôt (enveloppe AI Studio, `.pytest_cache` versionné, licence, CI)
-- [ ] 🧬 Écran Doublons dans l'interface
-- [ ] ⏸️ Restauration de la file d'attente (`restore_queue`)
+- [x] 📖 Culture (Chansonor) · 🧭 Discovery · 🛡️ Core (consolidation)
+- [x] 🧬 Écran Doublons · ⏸️ `restore_queue` · 🖼️ cache de pochettes & `cover.jpg`
+- [ ] 🧪 **Stabilisation (en cours)** : politique des tags ✅ en grande partie · tests Debian ✅ · CI GitHub Actions ⏳ · raccordements Core/Culture/Discovery ⏳ · `docs/VALIDATION_DEBIAN.md` ⏳
+- [ ] 🧹 Enveloppe AI Studio à la racine, licence
 - [ ] ⌨️ Raccourcis clavier globaux, 🎛️ MPRIS / touches multimédia, 🔔 icône de notification
 - [ ] 📦 Paquet `.deb`, service systemd utilisateur
-- [ ] ✨ Recherche FTS5, cache de pochettes, `cover.jpg`, M3U, ReplayGain, gapless…
+- [ ] ✨ Recherche FTS5, M3U, ReplayGain, gapless…
 
 👉 Liste exhaustive : [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire).
 

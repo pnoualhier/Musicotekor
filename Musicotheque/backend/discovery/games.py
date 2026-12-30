@@ -431,7 +431,7 @@ def save_game_session(
     details: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     now = utcnow()
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = GameSession(
             game_type=game_type[:32],
             difficulty=difficulty[:32],
@@ -462,7 +462,7 @@ def save_game_session(
 def sync_goals_and_badges(db: DatabaseManager) -> list[dict[str, Any]]:
     """Compute personal progression goals and subtle badges from real listens and games."""
     now = utcnow()
-    with db.session() as session:
+    with db.session(write=True) as session:
         total_sig = int(
             session.execute(
                 select(func.count(ListeningHistory.id)).where(

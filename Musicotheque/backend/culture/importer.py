@@ -221,7 +221,7 @@ def import_chansonor_catalog(
     report = ImportReport(source_project=source_project, source_path=source_label)
     started_at = utcnow()
 
-    with db.session() as session:
+    with db.session(write=True) as session:
         run = CultureImportRun(
             source_project=source_project,
             source_path=source_label[:1024],

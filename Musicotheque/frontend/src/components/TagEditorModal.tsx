@@ -3,6 +3,57 @@ import { AlertTriangle, X } from 'lucide-react';
 import { api } from '../services/api';
 import type { Track } from '../types/musicotheque';
 
+const TAG_FIELDS = [
+  { field: 'title', label: 'Titre', numeric: false },
+  { field: 'artist', label: 'Artiste', numeric: false },
+  { field: 'album', label: 'Album', numeric: false },
+  { field: 'album_artist', label: "Artiste de l'album", numeric: false },
+  { field: 'genre', label: 'Genre', numeric: false },
+  { field: 'year', label: 'Année', numeric: true },
+  { field: 'track_number', label: 'N° de piste', numeric: true },
+  { field: 'disc_number', label: 'N° de disque', numeric: true },
+  { field: 'composer', label: 'Compositeur', numeric: false },
+  { field: 'author', label: 'Auteur / parolier', numeric: false },
+  { field: 'comment', label: 'Commentaire', numeric: false },
+] as const;
+
+export type TagField = (typeof TAG_FIELDS)[number]['field'];
+
+export interface TagChange {
+  field: TagField;
+  label: string;
+  previousLabel: string;
+  next: string | number | null;
+  invalid: boolean;
+}
+
+/**
+ * Compare the form values with the values currently known for the track and return only
+ * the fields the user really changed. Untouched fields are never sent, so the tag writer
+ * cannot overwrite or delete them as a side effect.
+ */
+export function computeTagChanges(
+  track: Pick<Track, TagField>,
+  form: Record<TagField, string>
+): TagChange[] {
+  const changes: TagChange[] = [];
+  for (const { field, label, numeric } of TAG_FIELDS) {
+    const raw = track[field] as string | number | null | undefined;
+    const previous = raw == null ? '' : String(raw).trim();
+    const current = (form[field] ?? '').trim();
+    if (current === previous) continue;
+    let next: string | number | null = current === '' ? null : current;
+    let invalid = false;
+    if (numeric && next !== null) {
+      const parsed = Number(next);
+      invalid = !Number.isInteger(parsed) || parsed < 0;
+      next = invalid ? next : parsed;
+    }
+    changes.push({ field, label, previousLabel: previous === '' ? '(vide)' : previous, next, invalid });
+  }
+  return changes;
+}
+
 interface TagEditorModalProps {
   track: Track | null;
   onClose: () => void;
@@ -43,28 +94,30 @@ export function TagEditorModal({ track, onClose, onSaved, onError }: TagEditorMo
 
   if (!track) return null;
 
+  const changes = computeTagChanges(track, {
+    title,
+    artist,
+    album,
+    album_artist: albumArtist,
+    genre,
+    year,
+    track_number: trackNumber,
+    disc_number: discNumber,
+    composer,
+    author,
+    comment,
+  });
+  const invalidNumbers = changes.filter((c) => c.invalid);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!confirmed) return;
+    if (!confirmed || changes.length === 0 || invalidNumbers.length > 0) return;
     setSaving(true);
     try {
-      const res = await api.updateTrackMetadata(
-        track.id,
-        {
-          title: title.trim() || null,
-          artist: artist.trim() || null,
-          album: album.trim() || null,
-          album_artist: albumArtist.trim() || null,
-          genre: genre.trim() || null,
-          year: year.trim() ? Number(year.trim()) : null,
-          track_number: trackNumber.trim() ? Number(trackNumber.trim()) : null,
-          disc_number: discNumber.trim() ? Number(discNumber.trim()) : null,
-          composer: composer.trim() || null,
-          author: author.trim() || null,
-          comment: comment.trim() || null,
-        },
-        true
-      );
+      // Only the fields the user actually changed are sent: untouched tags stay as they are in the file.
+      const patch: Record<string, string | number | null> = {};
+      for (const c of changes) patch[c.field] = c.next;
+      const res = await api.updateTrackMetadata(track.id, patch, true);
       onSaved(res.track, res.written_fields);
       onClose();
     } catch (err) {
@@ -220,13 +273,42 @@ export function TagEditorModal({ track, onClose, onSaved, onError }: TagEditorMo
             </div>
           )}
 
+          <div
+            data-testid="tag-changes-summary"
+            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161A23] px-3 py-2 space-y-1"
+          >
+            <p className="font-medium text-slate-700 dark:text-slate-200">
+              {changes.length === 0
+                ? 'Aucune modification : rien ne sera écrit dans le fichier.'
+                : `Modifications qui seront écrites dans le fichier (${changes.length}) :`}
+            </p>
+            {changes.length > 0 && (
+              <ul className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                {changes.map((c) => (
+                  <li key={c.field}>
+                    <span className="font-semibold">{c.label}</span> :{' '}
+                    <span className="line-through opacity-70">{c.previousLabel}</span> →{' '}
+                    {c.invalid ? (
+                      <span className="text-red-600 dark:text-red-400">valeur numérique invalide</span>
+                    ) : c.next === null ? (
+                      <span className="text-red-600 dark:text-red-400">tag supprimé du fichier</span>
+                    ) : (
+                      <span>{String(c.next)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <div className="rounded-lg border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200 space-y-2">
             <div className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 Par défaut, Musicothèque ne modifie jamais vos fichiers. En validant ci-dessous,
-                ces tags seront écrits directement dans le fichier audio d&apos;origine (les données
-                éditoriales de Musicotekor Culture restent séparées).
+                seuls les tags listés ci-dessus seront écrits dans le fichier audio d&apos;origine ;
+                les autres tags et les données sonores restent inchangés (les données éditoriales
+                de Musicotekor Culture restent séparées).
               </p>
             </div>
             <label className="flex items-center gap-2 font-medium cursor-pointer">
@@ -250,7 +332,7 @@ export function TagEditorModal({ track, onClose, onSaved, onError }: TagEditorMo
             </button>
             <button
               type="submit"
-              disabled={!confirmed || saving}
+              disabled={!confirmed || saving || changes.length === 0 || invalidNumbers.length > 0}
               className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold disabled:opacity-40"
             >
               {saving ? 'Écriture…' : 'Écrire dans le fichier'}

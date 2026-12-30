@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from backend.culture.importer import import_chansonor_catalog
 from backend.database.migrations.migrator import get_applied_versions
@@ -158,7 +159,7 @@ def test_session_significance_rules() -> None:
 def test_discovery_empty_library_and_migration_idempotence(isolated_env: dict[str, Any]) -> None:
     app = _make_app(isolated_env)
     with TestClient(app) as client:
-        assert 4 in get_applied_versions(app.state.services.library.db)
+        assert 4 in get_applied_versions(app.state.services.library.db.engine)
         home = client.get("/api/discovery/home")
         assert home.status_code == 200
         assert home.json()["stats_summary"]["total_tracks"] == 0
@@ -182,7 +183,11 @@ def test_discovery_empty_library_and_migration_idempotence(isolated_env: dict[st
     # Re-opening app must keep migration 4 idempotent
     app2 = _make_app(isolated_env)
     with TestClient(app2) as client2:
-        assert get_applied_versions(app2.state.services.library.db).count(4) == 1
+        engine2 = app2.state.services.library.db.engine
+        assert 4 in get_applied_versions(engine2)
+        with engine2.connect() as conn:
+            rows_v4 = conn.execute(text("SELECT COUNT(*) FROM schema_migrations WHERE version = 4")).scalar_one()
+        assert rows_v4 == 1
         assert len(client2.get("/api/discovery/smart-playlists").json()["items"]) == 12
 
 
@@ -281,7 +286,7 @@ def test_radios_culture_recommendations_and_persistence(isolated_env: dict[str, 
     with TestClient(app) as client:
         tracks = _seed_library(client, isolated_env["music_dir"])
         import_chansonor_catalog(app.state.services.library.db, cat_path)
-        assert client.post("/api/culture/matching/run").status_code == 200
+        assert client.post("/api/culture/matches/run").status_code == 200
 
         brel_track = next(t for t in tracks if t["artist"] == "Jacques Brel")
         client.post(f"/api/library/tracks/{brel_track['id']}/favorite", json={"is_favorite": True})

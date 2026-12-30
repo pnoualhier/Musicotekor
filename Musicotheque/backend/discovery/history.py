@@ -49,7 +49,7 @@ def compute_session_flags(
 
 def invalidate_discovery_cache(db: DatabaseManager, prefix: str | None = None) -> None:
     """Clear cached stats/recommendations after data changes."""
-    with db.session() as session:
+    with db.session(write=True) as session:
         if prefix:
             rows = session.execute(
                 select(DiscoveryCache).where(DiscoveryCache.cache_key.like(f"{prefix}%"))
@@ -117,7 +117,7 @@ def record_listening_session(
     s_at = started_at or now
     e_at = ended_at or now
 
-    with db.session() as session:
+    with db.session(write=True) as session:
         track = session.get(Track, track_id)
         if track is None:
             return None
@@ -244,7 +244,7 @@ def list_history(
 
 
 def delete_history_entry(db: DatabaseManager, entry_id: int) -> bool:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(ListeningHistory, entry_id)
         if row is None:
             return False
@@ -254,7 +254,7 @@ def delete_history_entry(db: DatabaseManager, entry_id: int) -> bool:
 
 
 def set_history_excluded(db: DatabaseManager, entry_id: int, excluded: bool) -> dict[str, Any] | None:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(ListeningHistory, entry_id)
         if row is None:
             return None
@@ -305,7 +305,7 @@ def update_track_pref(
     notes: str | None = None,
     clear_rating: bool = False,
 ) -> dict[str, Any] | None:
-    with db.session() as session:
+    with db.session(write=True) as session:
         if session.get(Track, track_id) is None:
             return None
         pref = session.get(TrackDiscoveryPref, track_id)

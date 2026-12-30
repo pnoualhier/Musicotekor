@@ -57,7 +57,7 @@ def _read_cache(db: DatabaseManager, key: str) -> dict[str, Any] | None:
 
 
 def _write_cache(db: DatabaseManager, key: str, payload: dict[str, Any]) -> None:
-    with db.session() as session:
+    with db.session(write=True) as session:
         row = session.get(DiscoveryCache, key)
         encoded = json.dumps(payload, ensure_ascii=False)
         if row is None:

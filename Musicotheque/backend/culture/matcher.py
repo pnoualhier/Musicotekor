@@ -76,7 +76,7 @@ def run_library_matching(db: DatabaseManager) -> dict[str, Any]:
         "track_ambiguous": 0,
     }
 
-    with db.session() as session:
+    with db.session(write=True) as session:
         c_artists = session.execute(select(CultureArtist)).scalars().all()
         local_artists = session.execute(select(Artist)).scalars().all()
         c_songs = session.execute(select(CultureSong)).scalars().all()

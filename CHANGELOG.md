@@ -8,6 +8,32 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+### 🧪 Stabilisation — partie 1 (30/12/2026, mission en pause)
+
+#### 🐛 Corrigé
+- 💾 **Persistance Culture & Discovery** : 19 blocs d'écriture utilisaient `db.session()` sans `write=True`, donc sans `commit()`. L'import Chansonor, les liens de rapprochement, les confirmations manuelles, l'historique d'écoute, les playlists intelligentes, les radios, les jeux et les préférences n'étaient **jamais enregistrés**. Fichiers : `culture/importer.py`, `culture/matcher.py`, `culture/service.py`, `discovery/games.py`, `discovery/history.py`, `discovery/radios.py`, `discovery/smart_playlists.py`, `discovery/stats.py`.
+- ✍️ **Éditeur de tags** (`TagEditorModal.tsx`) : n'envoie plus que les champs réellement modifiés (avant : les 11 champs à chaque fois, un champ vide supprimant le tag — risque d'écrire le nom de fichier comme titre ou de perdre le total `3/12`) ; affiche « ancienne → nouvelle valeur » avec les suppressions signalées ; bloque l'envoi si rien n'a changé ou si un nombre est invalide.
+- 🔧 **Scripts non exécutables** : `install.sh`, `launch.sh`, `run_backend.sh`, `run_tests.sh`, `uninstall.sh`, `import_chansonor.py` étaient en mode `100644` dans Git (`./scripts/install.sh` → « Permission non accordée » sur un clone neuf) ; passés en `100755`.
+- 🧪 **Tests** : import inexistant (`backend.player.null_engine`) dans `test_core_consolidation.py` ; dans `test_discovery_module.py`, moteur passé à `get_applied_versions` (×2), URL `/api/culture/matching/run` → `/api/culture/matches/run`, `.count()` sur un `set` remplacé par un comptage SQL des lignes de `schema_migrations` (vérification renforcée) ; `conftest.py` : alias `year`/`duration_sec` et clé `root` attendus par les tests Culture/Discovery.
+
+#### ✨ Ajouté
+- ⚛️ **Vitest 3.2.7** (`npm test`) et premier test frontend : `computeTagChanges` (5 cas).
+- 🔒 `Musicotheque/frontend/package-lock.json` versionné (installations reproductibles, `npm ci`).
+
+#### 📚 Documentation
+- 🏷️ Nouvelle **politique de modification des tags** (README) : ce qui est lu, stocké, mis en cache, modifiable, quand une confirmation est demandée, comment éviter toute modification. La contrainte « lecture seule absolue » de `CONTEXT.md` est remplacée par une règle cohérente avec l'éditeur de tags.
+- 🧭 `CONTEXT.md` : §3.13 (stabilisation : constats, corrections, preuves), dette n° 15 à 19, **§6.0 — liste complète pour la reprise** (objectifs 1 à 4, CI, raccordements, `docs/VALIDATION_DEBIAN.md`).
+- 🎨 README : badges pytest/Vitest, état réel des tests, nouveaux fichiers de tests, feuille de route mise à jour.
+
+#### ✅ Vérifié (30/12/2026 — Debian 13.8, Python 3.13.5, Node 22.24.0, npm 10.9.9)
+- `./scripts/install.sh --all` → OK (python-vlc, PySide6 6.12.1, build frontend).
+- `./scripts/run_tests.sh` → **31 passed, 0 failed, 0 skipped** (avant corrections : erreur de collecte, puis 8 échecs Culture/Discovery ; sans le correctif `write=True` : 8 failed).
+- `npm run build` → OK (⚠️ bundle de 587 kB > 500 kB) · `npm test` → **5 passed**.
+
+#### ⏳ Reste à faire (voir `CONTEXT.md` §6.0)
+- CI GitHub Actions, raccordements Core/Culture/Discovery, erreurs d'écriture de tags (fichier protégé) et conservation du total de pistes, `docs/VALIDATION_DEBIAN.md`, rapport final.
+
+
 ### ✨ Ajouté — 🛡️ Musicotekor Core (Consolidation)
 - 🗄️ **Migration `005_core_consolidation.py`** (idempotente) : ajout de colonnes sur `tracks` (`relative_path`, `track_total`, `composer`, `author`, `comment`, `musicbrainz_track_id`, `musicbrainz_album_id`, `musicbrainz_artist_id`, `isrc`, `has_cover`, `cover_source`), de `files_skipped` et `duration_seconds` sur `scan_history`, et de 5 index (`ix_tracks_isrc`, `ix_tracks_has_cover`, `ix_tracks_year`, `ix_tracks_duration`, `ix_tracks_mb_track`).
 - 💾 **Sauvegarde & restauration SQLite** (`Musicotheque/backend/database/backup.py`) : API en ligne SQLite, vérification `PRAGMA integrity_check` avant restauration, instantané automatique `pre-migration-XXX` avant chaque migration et `pre-restore` avant chaque restauration, conservation des 20 dernières sauvegardes, validation stricte du nom de fichier confinée au dossier `backups/`. Routes `GET/POST /api/settings/backups` et `POST /api/settings/backups/restore` (confirmation explicite `confirm_restore: true` requise).

@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **30/12/2026** — après la consolidation **Musicotekor Core** (faisant suite à **Culture (Chansonor)** et **Discovery**).
+> Dernière mise à jour : **30/12/2026 (soir)** — **mission de stabilisation en cours, mise en pause** : reprendre au [§6.0](#60--mission-de-stabilisation--reprise).
 
 ---
 
@@ -12,7 +12,7 @@
 
 | # | Contrainte | Conséquence concrète |
 |---|---|---|
-| 1 | 🔐 **Lecture seule absolue sur les fichiers audio** | Jamais de déplacement, copie, renommage, suppression ni écriture de tags/pochettes. Ouverture en `rb` uniquement. Aucune route d'écriture fichier. Toute donnée nouvelle (favoris, notes, pochettes en cache, tags corrigés…) va **dans la base ou en XDG**, jamais à côté des fichiers musicaux. |
+| 1 | 🔐 **Respect des fichiers audio — écriture de tags uniquement volontaire** | Jamais de déplacement, copie, renommage, suppression, ni modification des données sonores. Scan, indexation, lecture, streaming, analyse, Culture, Discovery, doublons et sauvegardes ouvrent les fichiers en `rb` uniquement et **n'écrivent jamais** dedans. Toute donnée nouvelle (favoris, notes, pochettes en cache, corrections en base…) va **dans SQLite ou en XDG**. **Seule exception** : l'éditeur de tags (`TagEditorModal.tsx` → `PATCH /api/library/tracks/{id}/metadata` → `write_track_tags()`), sur action explicite de l'utilisateur : affichage des changements (ancienne → nouvelle valeur), case de confirmation, `confirm_write: true` obligatoire côté API (sinon 400), chemin limité aux emplacements autorisés (sinon 403), **seuls les champs modifiés sont envoyés**, 11 champs texte au maximum, puis réindexation depuis le disque. Voir le [§3.13](#313--stabilisation--30122026-en-pause). |
 | 2 | 🏠 **Local uniquement** | Backend sur `127.0.0.1:8765`, dev Vite sur `127.0.0.1:5173`. Pas d'exposition réseau. |
 | 3 | 🌐 **100 % hors ligne** | Aucune police, image, pochette ou script téléchargé. Pas de télémétrie, pas de cloud. |
 | 4 | 🐧 **Debian Linux** comme cible | Conventions XDG, inotify, paquets `apt`, moteurs audio Debian, fichier `.desktop`. |
@@ -31,7 +31,10 @@
 | `3f9a447` | **Mission 2** — favoris (migration 002), pochettes intégrées, file d'attente hydratée, service du frontend compilé, frontend React complet, application desktop PySide6, scripts d'installation/lancement, 3 tests d'intégration. |
 | `8799b3e` | Documentation & alignement : README racine enrichi (badges, icônes, raccourcis), `Musicotheque/README.md` + `frontend/README.md` + `desktop/README.md` mis à jour et alignés sur le code, `CONTEXT.md` exhaustif, `CHANGELOG.md` à jour, correction stricte des paramètres `is_favorite` / `sort_by` / `sort_dir` dans `test_mission2_integration.py`. |
 | `bda19a7` | Documentation : README racine (badges & icônes), `CONTEXT.md`, `CHANGELOG.md`. |
-| *(ce commit)* | Hygiène : `Musicotheque/.pytest_cache/` retiré de l'index Git, `.gitignore` racine complété (Python, venv, caches, bases SQLite, IDE), `Musicotheque/data/.gitkeep` ajouté. |
+| `3ec6614` | Hygiène : `Musicotheque/.pytest_cache/` retiré de l'index Git, `.gitignore` racine complété (Python, venv, caches, bases SQLite, IDE), `Musicotheque/data/.gitkeep` ajouté. |
+| `f38658e` | **Culture (Chansonor)** et **Discovery** (migrations 003 et 004). |
+| `0b5d475` | **Core — consolidation** (migration 005) : cache de pochettes, sauvegardes, doublons UI, `restore_queue`, filtres, reliaison, éditeur de tags. |
+| *(ce commit)* | **Stabilisation, partie 1 (en pause)** : bug de persistance Culture/Discovery corrigé, tests réparés (31/31), éditeur de tags durci, Vitest ajouté, scripts exécutables, docs harmonisées. Voir §3.13. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -140,7 +143,10 @@ React 19 · TypeScript 5 · Vite 6 · Tailwind 4 · lucide-react. Dev sur `127.0
 
 Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements système refusés · confinement `realpath` (audio, pochettes, `frontend/dist`, routes `api/`, `ws`, `docs`, `openapi.json`, `redoc` exclues du fallback SPA) · lecture seule `rb` · SQL paramétré · WebEngine restreint au local · pochette servie avec `X-Content-Type-Options: nosniff`.
 
-### 3.9 🧪 Tests — état vérifié le 28/12/2026
+### 3.9 🧪 Tests — historique
+
+> ⚠️ **État actuel : voir §3.13** (31 passed le 30/12/2026). Ci-dessous, l'état du 28/12/2026, avant Culture/Discovery/Core.
+
 
 - Vérifié sous **Python 3.13.5** (session externe) et dans `Musicotheque/.venv` **Python 3.11.2** (conteneur AI Studio), `ffmpeg` présent :
   - Sans `frontend/dist` : **15 passed, 1 skipped**.
@@ -198,6 +204,32 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 ---
 
+### 3.13 🧪 Stabilisation — 30/12/2026 (en pause)
+
+Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») : **(1)** harmoniser la doc et la politique des tags, **(2)** exécuter réellement les tests sous Debian et corriger les échecs, **(3)** ajouter une CI GitHub Actions, **(4)** vérifier les raccordements Core ↔ Culture ↔ Discovery. Règle : **pas de nouvelle fonctionnalité**, ne rien réécrire qui fonctionne, ne jamais modifier une assertion pour faire passer un test.
+
+**Environnement réel utilisé** : Debian **13.8**, Python **3.13.5** (`Musicotheque/.venv`), Node **22.24.0**, npm **10.9.9**, ffmpeg/ffplay et libvlc présents ; paquets installés : fastapi 0.170.8, starlette 1.11.2, SQLAlchemy 2.1.10, mutagen 1.48.1, watchdog 6.0.0, pytest 8.4.2, httpx 0.29.0, PySide6 6.12.1, python-vlc 3.0.21203.
+
+**Fait et vérifié (commandes réellement exécutées)** :
+
+| # | Constat | Correction | Preuve |
+|---|---|---|---|
+| 1 | `./scripts/install.sh` → « Permission non accordée » : aucun script n'était exécutable dans Git (mode `100644`) | `git update-index --chmod=+x` sur `install.sh`, `launch.sh`, `run_backend.sh`, `run_tests.sh`, `uninstall.sh`, `import_chansonor.py` | `./scripts/install.sh --all` → exit 0 (venv, python-vlc, PySide6, build frontend) |
+| 2 | Collecte pytest interrompue : `tests/test_core_consolidation.py` importait `backend.player.null_engine` (module inexistant) | Import corrigé vers `backend.player.engine_factory` (où la classe a toujours été) | collecte OK |
+| 3 | 🐛 **Vrai bug** : 19 blocs d'écriture de Culture et Discovery utilisaient `db.session()` **sans `write=True`** ; or seule une session `write=True` fait `commit()` → **import Chansonor, liens de rapprochement, confirmations manuelles, historique d'écoute, playlists intelligentes, radios, jeux, préférences : rien n'était jamais enregistré** | `write=True` ajouté sur ces 19 blocs (`culture/importer.py`, `matcher.py`, `service.py` ; `discovery/games.py`, `history.py`, `radios.py`, `smart_playlists.py`, `stats.py`). Verrou `RLock` réentrant → pas d'interblocage | Sans le correctif : **8 failed** ; avec : **9 passed** (Culture + Discovery) |
+| 4 | Tests Culture/Discovery écrits contre une API de fixtures différente : `generate_audio_file(year=…, duration_sec=…)`, `isolated_env["root"]` | Alias rétrocompatibles ajoutés dans `tests/conftest.py` (`year`→`date`, `duration_sec`→`duration`, clé `root`) | — |
+| 5 | `test_discovery_module.py` : `get_applied_versions(db)` au lieu de `db.engine` (×2) ; `.count(4)` sur un `set` ; URL `/api/culture/matching/run` au lieu de `/api/culture/matches/run` (utilisée par le frontend et l'autre test) | Corrigés ; l'idempotence de la migration 4 est désormais vérifiée en comptant les lignes de `schema_migrations` (assertion **renforcée**, pas affaiblie) | — |
+| 6 | Éditeur de tags : envoyait **les 11 champs à chaque enregistrement** et un champ vide valait `null` → **suppression du tag**. Le formulaire étant pré-rempli depuis la base, cela pouvait écrire le nom de fichier comme titre (repli `metadata.py:304`), réécrire `3/12` en `3`, ou supprimer des tags | `TagEditorModal.tsx` : `computeTagChanges()` n'envoie que les champs réellement modifiés, affiche « ancienne → nouvelle valeur » (suppression signalée), bloque l'envoi si rien n'a changé ou si un nombre est invalide | Vitest **5 passed** ; build OK |
+| 7 | Aucun test frontend | Vitest 3.2.7 ajouté (`npm test`), `package-lock.json` désormais versionné (nécessaire pour `npm ci` en CI) | `npm test` → 5 passed |
+
+**Résultat de la dernière exécution complète** : `./scripts/run_tests.sh` → **31 passed, 0 failed, 0 skipped** (8,2 s, avec `frontend/dist`) · `npm run build` → OK · `npm test` → **5 passed**.
+
+**Audit de l'éditeur de tags (objectif 1.2)** :
+- ✅ `write_track_tags()` : refuse sans `confirm_write=True`, vérifie l'existence du fichier, liste blanche de 11 champs, refuse les formats non pris en charge **avant** tout `save()` (WMA, AAC brut → 400), ne touche pas aux données sonores, n'est appelé que depuis `LibraryManager.update_track_metadata()` (aucun appel automatique : vérifié par `grep`).
+- ✅ Route `PATCH /api/library/tracks/{id}/metadata` : 400 sans confirmation, `exclude_unset` (n'envoie que les champs fournis), 403 hors emplacements, 404 piste/fichier absent, 400 sur `ValueError`.
+- ✅ Après écriture : réindexation forcée depuis le disque, invalidation du cache de pochette, événement WebSocket `track_metadata_updated`.
+- ⏳ **Non encore traité** (voir §6.0) : fichier en lecture seule → `audio.save()` lève une `MutagenError` non interceptée → probable **500** au lieu d'un message clair ; modifier le n° de piste/disque écrase le total (`3/12` → `4`) ; écriture non atomique (Mutagen écrit en place).
+
 ## 4. 🧠 Décisions techniques à respecter
 
 1. **FastAPI + SQLite WAL + SQLAlchemy 2.x**, pas de serveur de base externe.
@@ -225,16 +257,67 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 | 6 | ✅ ~~Doublons sans interface~~ | **Corrigé le 30/12/2026** (Core) : panneau lecture seule dans `SettingsView.tsx` avec modes `metadata`, `probable`, `size` et `exact`. |
 | 7 | ✅ ~~Pochettes non mises en cache~~ | **Corrigé le 30/12/2026** (Core) : cache XDG (`cover_cache.py`), pochettes de dossier (`cover.jpg`/`folder.jpg`/`front.jpg`/`album.jpg`) et purge dans `SettingsView.tsx`. |
 | 8 | 🔊 Moteurs réels non testés | Seul `null` tourne en CI ; `vlc`/`qt`/`mpv`/`ffplay` non couverts. |
-| 9 | 🧪 Pas de tests frontend | Ni Vitest ni tests E2E ; seule la compilation TypeScript est vérifiée. |
+| 9 | 🧪 Tests frontend minimes | Vitest ajouté le 30/12/2026 (5 tests sur l'éditeur de tags) ; pas encore de tests de vues/composants (pas de jsdom/Testing Library) ni d'E2E. |
 | 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
 | 11 | 📏 Bornes de versions | `websockets<16`, `pytest<9`, `watchdog<7`, etc. à revoir. |
 | 12 | 🔐 Pas d'authentification | Tout processus local peut appeler l'API ; acceptable en mono-utilisateur, à réévaluer. |
 | 13 | 📜 Pas de licence | Les fichiers AI Studio portent un en-tête Apache-2.0 : à confirmer et ajouter `LICENSE`. |
-| 14 | 🔁 Pas de CI | Aucun workflow GitHub Actions. |
+| 14 | 🔁 Pas de CI | Aucun workflow GitHub Actions — **prochaine étape** (§6.0). |
+| 15 | 🐛 ~~Écritures Culture/Discovery jamais persistées~~ | **Corrigé le 30/12/2026** (§3.13). Leçon : **toute écriture doit utiliser `db.session(write=True)`** — à vérifier en revue de code et idéalement par un test/lint. |
+| 16 | 🎧 Lecture parallèle dans le blind test | `DiscoveryGamesView` lit des extraits via `<audio>` + `/api/library/tracks/{id}/stream`, donc **hors du lecteur Core** — contraire à l'objectif 4.3. À examiner (§6.0). |
+| 17 | 📦 Bundle frontend lourd | `index-*.js` = 587 kB (138 kB gzip), avertissement Vite > 500 kB. Découpage (`import()` dynamique des vues Culture/Discovery) à envisager plus tard — hors périmètre de la stabilisation. |
+| 18 | ✍️ Éditeur de tags — cas limites | Fichier protégé en écriture → 500 probable ; total de pistes/disques perdu à la modification du numéro ; écriture non atomique. |
+| 19 | 🧪 Tests désalignés venus d'AI Studio | Les tests Culture/Discovery/Core avaient été écrits sans pouvoir être exécutés (pas de `.venv` dans le conteneur AI Studio) : **toujours exécuter `./scripts/run_tests.sh` sous Debian avant de considérer une fonctionnalité validée**. |
 
 ---
 
 ## 6. 🚧 Ce qu'il reste à faire
+
+### 6.0 🧪 Mission de stabilisation — reprise
+
+> ▶️ **Reprendre ici.** Mission en pause le 30/12/2026 au soir. Objectifs et règles : §3.13. Ordre conseillé ci-dessous ; cocher au fur et à mesure.
+
+**Avant tout**
+- [ ] `git pull --rebase` (des commits peuvent venir d'AI Studio), puis `cd Musicotheque && ./scripts/run_tests.sh` → attendu **31 passed** ; `cd frontend && npm ci && npm run build && npm test` → attendu **5 passed**.
+
+**Objectif 1 — Tags & documentation** (en grande partie fait)
+- [x] Politique des tags définie et documentée (README §🏷️, CONTEXT contrainte 1).
+- [x] Éditeur : n'envoie que les champs modifiés, affiche les changements, confirmation obligatoire.
+- [ ] Backend : intercepter `MutagenError`/`PermissionError` à l'écriture → réponse 403/409 claire (« fichier protégé en écriture ») au lieu d'un 500 ; ajouter un test avec un fichier `chmod 444`.
+- [ ] Backend : conserver le total lors de l'écriture du n° de piste/disque (ID3 `TRCK`/`TPOS` `n/total`, Vorbis `tracknumber`/`tracktotal`, MP4 `trkn` 2ᵉ élément) ; test de non-régression.
+- [ ] Test backend : n'écrire que les champs fournis (vérifier qu'un tag non envoyé reste intact dans le fichier après écriture) et cohérence SQLite après réindexation.
+- [ ] (À décider) Écriture atomique : copie temporaire + `os.replace` — attention, cela change l'inode/la date ; à discuter avant de l'implémenter.
+- [ ] Harmoniser `Musicotheque/README.md` (sections sécurité / « lecture seule ») et `Musicotheque/frontend/README.md` avec la politique des tags ; vérifier qu'aucun autre document n'affirme « ne modifie jamais les fichiers » sans nuance.
+- [ ] Mettre à jour §3.12 si des informations Core y sont devenues inexactes (pochettes/cache déjà corrigés au §5).
+
+**Objectif 2 — Tests réels sous Debian** (backend fait, frontend partiel)
+- [x] `install.sh --all` réel, suite pytest complète réelle : 31/31.
+- [x] Échecs corrigés à la source (bug de persistance + tests désalignés), sans affaiblir d'assertion.
+- [ ] Ajouter des tests de **persistance après redémarrage** pour Culture et Discovery (rouvrir l'app sur la même base et relire import, liens, historique, playlists, radios) — ce sont eux qui auraient détecté le bug.
+- [ ] Tests frontend ciblés supplémentaires (fonctions pures de `services/*Api.ts`, formatage, états vides) ; éventuellement jsdom + Testing Library pour `TagEditorModal` et un écran vide Discovery.
+- [ ] Corriger la dépréciation `StarletteDeprecationWarning` (httpx/TestClient) si une solution simple existe, sinon la documenter.
+- [ ] Rédiger **`docs/VALIDATION_DEBIAN.md`** : environnement (§3.13), commandes, résultats chiffrés, tests ignorés (aucun), problèmes et corrections, limites (moteurs audio réels et fenêtre Qt non testés automatiquement ; validation manuelle à faire et à consigner).
+- [ ] Validation manuelle sur le bureau Debian : `./scripts/launch.sh` (fenêtre Qt), lecture réelle avec `vlc`, ajout d'un dossier de **test** (jamais la vraie bibliothèque pour des tests destructifs), import Culture, une radio, un jeu.
+
+**Objectif 3 — CI GitHub Actions** (à faire)
+- [ ] Créer `.github/workflows/ci.yml` : déclencheurs `push` (main), `pull_request`, `workflow_dispatch` ; `permissions: contents: read`.
+- [ ] Job **backend** (ubuntu-latest, Python 3.13 comme en local ; éventuellement matrice 3.11 pour Debian 12) : `apt-get install ffmpeg`, `pip install -r Musicotheque/backend/requirements.txt` (cache pip), variable `MUSICOTHEQUE_AUDIO_ENGINE=null`, `pytest -v --junitxml=…`, artefact du rapport en cas d'échec.
+- [ ] Job **frontend** (Node 22, cache npm sur `Musicotheque/frontend/package-lock.json`) : `npm ci`, `npm run lint`, `npm test`, `npm run build` ; publier `dist` en artefact pour que le test backend du service statique s'exécute aussi (ou construire le frontend dans le job backend).
+- [ ] Vérifier la syntaxe YAML localement, pousser, **observer l'exécution réelle** (`gh run list` / `gh run watch`), corriger jusqu'au vert. Ne pas déclarer la CI validée sans run réussi.
+- [ ] Ajouter le badge CI au README.
+
+**Objectif 4 — Raccordements Core ↔ Culture ↔ Discovery** (à faire)
+- [ ] **Culture → Core** : vérifier qu'une fiche chanson lance la lecture via `POST /api/player/play` (lecteur Core, `source` renseigné) et pas un second lecteur ; fichiers absents/déplacés ; mise à jour des liens après réindexation (`matches/run`) ; liens manuels préservés.
+- [ ] **Core → Culture** : piste sans correspondance Culture toujours lisible ; données éditoriales (Chansonor), métadonnées locales et données calculées clairement distinguées dans l'UI et l'API.
+- [ ] **Discovery → Core** : radios et playlists intelligentes ne renvoient que des pistes `present` ; lecture/file d'attente via le lecteur Core ; favoris réutilisés.
+- [ ] **Core → Discovery** : vérifier le hook de session d'écoute dans `AudioPlayer` (démarrage, fin réelle, suivant, interruption, répétition, source radio/playlist/Culture) ; **une mise en file d'attente ne compte pas comme une écoute** ; pas de doublons ; persistance après redémarrage.
+- [ ] **Blind test** : la lecture d'extraits via `<audio>`/`/stream` contourne le lecteur Core (point §5 n°16) — décider avec l'utilisateur : passer par le lecteur Core, ou documenter l'exception (jeu = aperçu non comptabilisé comme écoute) et vérifier qu'il n'alimente pas l'historique.
+- [ ] **Culture ↔ Discovery** : radios par artiste/style/décennie et quiz fonctionnent sans catalogue Culture (repli sur métadonnées locales) — tester avec une base sans import.
+- [ ] Scénarios A (depuis Culture), B (depuis Discovery), C (depuis la bibliothèque), D (données incomplètes : sans correspondance, sans pochette, playlist avec fichiers indisponibles, historique vide) → un test d'intégration par scénario dans `tests/test_cross_module_integration.py`.
+- [ ] Corriger uniquement les raccordements défectueux trouvés, avec test de non-régression pour chacun.
+
+**Clôture**
+- [ ] Rapport final (tableau : objectif / état / preuve), mise à jour de ce fichier, du README et du CHANGELOG, commit et push.
 
 ### 6.1 🧹 Nettoyage & hygiène (priorité haute)
 
@@ -245,7 +328,7 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 - [ ] Décider du sort de l'enveloppe AI Studio (racine) ; si conservée : `dev` sur `127.0.0.1`, retirer `@google/genai`/`express`/`dotenv`, corriger `metadata.json`.
 - [ ] Ajouter `LICENSE` (clarifier Apache-2.0 vs autre licence choisie).
 - [ ] `pyproject.toml` (métadonnées, `ruff`, `mypy`), `pre-commit`, `eslint`/`prettier` côté frontend.
-- [ ] CI GitHub Actions : lint Python + pytest (avec `ffmpeg`) + `npm run build` + test du service `dist`.
+- [ ] CI GitHub Actions : pytest (avec `ffmpeg`) + `npm ci` + `npm run build` + `npm test` → **voir §6.0, étape 3**.
 - [ ] Corriger la dépréciation `httpx`/`TestClient`.
 - [ ] Revoir les bornes supérieures de dépendances Python (`websockets<16`, `pytest<9`, `watchdog<7`, etc.) et aligner la version de Vite/TypeScript entre racine et `Musicotheque/frontend/package.json`.
 
@@ -285,7 +368,7 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 ### 6.6 🧪 Qualité
 
-- [ ] Tests frontend (Vitest + Testing Library) et E2E (Playwright) contre un backend `null`.
+- [~] Tests frontend : Vitest en place (5 tests) ; reste Testing Library/jsdom pour les vues et E2E (Playwright) contre un backend `null`.
 - [ ] Tests des moteurs réels, marqués `skip` s'ils sont absents.
 - [ ] Tests WebSocket (ordre et contenu des événements).
 - [ ] Tests de la migration 002 sur une base 001 existante (montée de version réelle).
@@ -319,8 +402,12 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # exécute aussi test_culture_module.py, test_discovery_module.py et test_core_consolidation.py
+./scripts/run_tests.sh       # attendu : 31 passed (Core, Culture, Discovery inclus)
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
-**Prochaine étape recommandée :** exécuter `./scripts/run_tests.sh` dans le `.venv` Debian pour valider `test_culture_module.py`, `test_discovery_module.py` et `test_core_consolidation.py` de bout en bout, puis §6.1 (CI) et §6.2 (raccourcis clavier globaux, import/export M3U8).
+```bash
+cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 passed
+```
+
+**Prochaine étape :** reprendre la **mission de stabilisation au [§6.0](#60--mission-de-stabilisation--reprise)** — dans l'ordre : finir l'objectif 1 (erreurs d'écriture, total de pistes), créer la CI (objectif 3) et l'observer jusqu'au vert, vérifier les raccordements (objectif 4), écrire `docs/VALIDATION_DEBIAN.md`, puis le rapport final.

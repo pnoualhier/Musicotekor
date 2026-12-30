@@ -36,8 +36,18 @@ def generate_audio_file(
     date: str | None = None,
     track: str | None = None,
     disc: str | None = None,
+    year: str | int | None = None,
+    duration_sec: float | None = None,
 ) -> Path:
-    """Create a real tiny audio file using ffmpeg with optional tags."""
+    """Create a real tiny audio file using ffmpeg with optional tags.
+
+    ``year`` and ``duration_sec`` are aliases of ``date`` and ``duration``
+    (the Culture/Discovery tests use them).
+    """
+    if date is None and year is not None:
+        date = str(year)
+    if duration_sec is not None:
+        duration = duration_sec
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         pytest.skip("ffmpeg est requis pour générer les fichiers audio de test.")
@@ -130,6 +140,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, A
     db.initialize()
     return {
         "tmp_path": tmp_path,
+        "root": tmp_path,
         "config_path": config_path,
         "db_path": db_path,
         "music_dir": music_dir,
