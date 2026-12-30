@@ -214,7 +214,7 @@ export const api = {
       method: 'DELETE',
     }),
   clearQueue: () => request<QueueSnapshot>('/api/player/queue/clear', { method: 'POST' }),
-  play: (payload: { track_id?: number; queue_ids?: number[]; start_index?: number } = {}) =>
+  play: (payload: { track_id?: number; queue_ids?: number[]; start_index?: number; source?: string } = {}) =>
     request<PlayerStatus>('/api/player/play', {
       method: 'POST',
       body: JSON.stringify(payload),

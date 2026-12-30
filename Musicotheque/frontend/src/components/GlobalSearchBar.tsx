@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Disc3, Mic2, Play, Search, X } from 'lucide-react';
+import { BookOpen, Disc3, Mic2, Music2, Play, Search, X } from 'lucide-react';
 import { api } from '../services/api';
+import { cultureApi } from '../services/cultureApi';
+import type { CultureSearchResponse } from '../types/culture';
 import type { Album, Artist, Track } from '../types/musicotheque';
 import { formatDuration } from '../utils/format';
 
@@ -8,6 +10,10 @@ interface GlobalSearchBarProps {
   onPlayTrack: (track: Track, context: Track[]) => void;
   onSelectArtist: (artistId: number) => void;
   onSelectAlbum: (albumId: number) => void;
+  onSelectCultureArtist: (artistId: number) => void;
+  onSelectCultureAlbum: (albumId: number) => void;
+  onSelectCultureSong: (songId: number) => void;
+  onSelectCultureArticle: (articleId: number) => void;
   onShowAllResults: (query: string) => void;
 }
 
@@ -15,6 +21,10 @@ export function GlobalSearchBar({
   onPlayTrack,
   onSelectArtist,
   onSelectAlbum,
+  onSelectCultureArtist,
+  onSelectCultureAlbum,
+  onSelectCultureSong,
+  onSelectCultureArticle,
   onShowAllResults,
 }: GlobalSearchBarProps) {
   const [query, setQuery] = useState('');
@@ -23,6 +33,7 @@ export function GlobalSearchBar({
   const [tracks, setTracks] = useState<Track[]>([]);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
+  const [culture, setCulture] = useState<CultureSearchResponse | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -52,6 +63,7 @@ export function GlobalSearchBar({
       setTracks([]);
       setArtists([]);
       setAlbums([]);
+      setCulture(null);
       setLoading(false);
       return;
     }
@@ -60,21 +72,24 @@ export function GlobalSearchBar({
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const [trRes, arRes, alRes] = await Promise.all([
-          api.getTracks({ search: trimmed, limit: 6 }),
-          api.getArtists(trimmed, 0, 4),
-          api.getAlbums({ search: trimmed, limit: 4 }),
+        const [trRes, arRes, alRes, cuRes] = await Promise.all([
+          api.getTracks({ search: trimmed, limit: 5 }),
+          api.getArtists(trimmed, 0, 3),
+          api.getAlbums({ search: trimmed, limit: 3 }),
+          cultureApi.search(trimmed, 4).catch(() => null),
         ]);
         if (!cancelled) {
           setTracks(trRes.items);
           setArtists(arRes.items);
           setAlbums(alRes.items);
+          setCulture(cuRes);
         }
       } catch {
         if (!cancelled) {
           setTracks([]);
           setArtists([]);
           setAlbums([]);
+          setCulture(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -87,7 +102,14 @@ export function GlobalSearchBar({
     };
   }, [query]);
 
-  const hasResults = tracks.length > 0 || artists.length > 0 || albums.length > 0;
+  const hasCultureResults = Boolean(
+    culture &&
+      (culture.artists.length > 0 ||
+        culture.albums.length > 0 ||
+        culture.songs.length > 0 ||
+        culture.articles.length > 0)
+  );
+  const hasResults = tracks.length > 0 || artists.length > 0 || albums.length > 0 || hasCultureResults;
 
   return (
     <div ref={containerRef} className="relative w-full max-w-md">
@@ -107,7 +129,7 @@ export function GlobalSearchBar({
               onShowAllResults(query.trim());
             }
           }}
-          placeholder="Rechercher un titre, artiste, album, genre, fichier…"
+          placeholder="Rechercher dans la bibliothèque et Culture…"
           aria-label="Recherche globale"
           className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#151922] pl-9 pr-8 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/60"
         />
@@ -119,6 +141,7 @@ export function GlobalSearchBar({
               setTracks([]);
               setArtists([]);
               setAlbums([]);
+              setCulture(null);
             }}
             aria-label="Effacer la recherche"
             className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 absolute right-2"
@@ -141,7 +164,7 @@ export function GlobalSearchBar({
               {tracks.length > 0 && (
                 <div className="py-1.5">
                   <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Morceaux
+                    Bibliothèque locale · Morceaux
                   </p>
                   {tracks.map((tr) => (
                     <button
@@ -176,7 +199,7 @@ export function GlobalSearchBar({
               {artists.length > 0 && (
                 <div className="py-1.5">
                   <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Artistes
+                    Bibliothèque locale · Artistes
                   </p>
                   {artists.map((ar) => (
                     <button
@@ -203,7 +226,7 @@ export function GlobalSearchBar({
               {albums.length > 0 && (
                 <div className="py-1.5">
                   <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Albums
+                    Bibliothèque locale · Albums
                   </p>
                   {albums.map((al) => (
                     <button
@@ -230,6 +253,100 @@ export function GlobalSearchBar({
                 </div>
               )}
 
+              {hasCultureResults && culture && (
+                <div className="py-1.5 bg-slate-50/60 dark:bg-slate-900/40">
+                  <p className="px-4 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Catalogue culturel · Chansonor
+                  </p>
+                  {culture.songs.map((sg) => (
+                    <button
+                      key={`cs-${sg.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectCultureSong(sg.id);
+                        setOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Music2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                        <span className="min-w-0">
+                          <span className="block text-sm text-slate-900 dark:text-slate-100 truncate">
+                            {sg.title}
+                          </span>
+                          <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {[sg.artist_name, sg.year].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
+                      </span>
+                      <span
+                        className={`text-[11px] shrink-0 ${
+                          sg.has_local
+                            ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {sg.has_local ? 'En local' : 'Catalogue'}
+                      </span>
+                    </button>
+                  ))}
+                  {culture.artists.map((ar) => (
+                    <button
+                      key={`ca-${ar.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectCultureArtist(ar.id);
+                        setOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Mic2 className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
+                        <span className="text-sm text-slate-900 dark:text-slate-100 truncate">{ar.name}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-400 shrink-0">Fiche artiste</span>
+                    </button>
+                  ))}
+                  {culture.albums.map((al) => (
+                    <button
+                      key={`cal-${al.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectCultureAlbum(al.id);
+                        setOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Disc3 className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
+                        <span className="text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {al.title}
+                          {al.artist_name ? ` · ${al.artist_name}` : ''}
+                        </span>
+                      </span>
+                      <span className="text-[11px] text-slate-400 shrink-0">Album culturel</span>
+                    </button>
+                  ))}
+                  {culture.articles.map((art) => (
+                    <button
+                      key={`cart-${art.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectCultureArticle(art.id);
+                        setOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <BookOpen className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
+                        <span className="text-sm text-slate-900 dark:text-slate-100 truncate">{art.title}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-400 shrink-0">Article</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -238,7 +355,7 @@ export function GlobalSearchBar({
                 }}
                 className="w-full px-4 py-2 text-center text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-slate-50 dark:hover:bg-slate-800/60"
               >
-                Voir tous les résultats pour « {query.trim()} »
+                Voir tous les résultats locaux pour « {query.trim()} »
               </button>
             </div>
           )}

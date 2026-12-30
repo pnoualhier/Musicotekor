@@ -16,6 +16,8 @@ logger = get_logger("database.migrations")
 MIGRATION_MODULES = (
     "backend.database.migrations.001_initial",
     "backend.database.migrations.002_favorites",
+    "backend.database.migrations.003_culture",
+    "backend.database.migrations.004_discovery",
 )
 
 

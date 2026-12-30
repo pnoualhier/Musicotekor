@@ -8,6 +8,26 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+### ✨ Ajouté — 🧭 Musicotekor Discovery
+- 🗄️ **Migration `004_discovery.py`** (+7 tables SQLite) : `listening_history`, `smart_playlists`, `track_discovery_prefs`, `radio_sessions`, `discovery_cache`, `game_sessions`, `discovery_goals` + modèles SQLAlchemy associés.
+- 🐍 **Backend Discovery** (`Musicotheque/backend/discovery/`) :
+  - `history.py` : enregistrement fiable des sessions d'écoute (hors pauses), distinction écoute significative (≥ 30 s ou ≥ 50 % du titre) vs skip, exclusion des statistiques propagée, notes 1–5 et étiquettes d'ambiance.
+  - `stats.py` : statistiques générales, d'écoute et de couverture d'exploration réelles avec cache SQLite (TTL 30 s) invalidé automatiquement à chaque écriture.
+  - `smart_playlists.py` : 12 présélections dynamiques + CRUD et évaluateur de règles combinables (aucune copie physique des fichiers audio).
+  - `radios.py` : radios locales (`artist` enrichie par Culture, `style`, `decade`, `period`, `mood`, `smart`), mélange anti-répétition, persistance de la session active et exclusion définitive par titre.
+  - `recommendations.py` : moteur déterministe explicable (raison + confiance `fort`/`modéré`/`exploration`) + découvertes d'artistes Culture absents localement.
+  - `games.py` : Blind test local (flux audio `/api/library/tracks/{id}/stream`, réponse masquée avant soumission), jeu des pochettes, jeu des années, Quiz Culture strictement factuel, score/niveau et 5 objectifs personnels.
+- 🔌 **API REST `/api/discovery/*`** (`backend/api/routes/discovery.py`) et hook `on_session_finished` + paramètre `source` dans `AudioPlayer` / `POST /api/player/play`.
+- ⚛️ **Interface Discovery** (`Musicotheque/frontend/src/views/DiscoveryView.tsx` et `views/discovery/`) : 7 vues (Accueil, Radios, Playlists intelligentes, Recommandations, Statistiques, Historique, Jeux musicaux), client `discoveryApi.ts`, types `types/discovery.ts`, entrée `Discovery` dans `Sidebar.tsx` et câblage dans `App.tsx`.
+- 🧪 **Tests** : `Musicotheque/tests/test_discovery_module.py` couvrant migration idempotente, bibliothèque vide, règles de significativité, historique/stats/exclusions, playlists intelligentes dynamiques, radios + Culture + persistance, recommandations et jeux sans fuite de réponse.
+
+### ✨ Ajouté — 📖 Musicotekor Culture (Chansonor)
+- 🗃️ **Snapshot éditorial hors ligne** `Musicotheque/backend/culture/data/chansonor_catalog.json` (1,75 Mo) : 577 artistes, 397 albums, 870 chansons (53 analyses), 13 articles, 27 termes de glossaire, 4 parcours guidés, 21 événements chronologiques, 5 collections et 617 métadonnées de portraits (609 Wikimedia réutilisables). Zéro parole protégée, zéro téléchargement automatique d'image.
+- 🗄️ **Migration `003_culture.py`** (+12 tables `culture_*` dans SQLite) et modèles SQLAlchemy associés.
+- 🐍 **Backend Culture** (`Musicotheque/backend/culture/`) : `normalization.py`, `importer.py` (idempotent par hash SHA-256, rapport d'import persisté), `matcher.py` (certain / probable / ambigu, multi-versions, liens manuels préservés), `service.py`, routes REST `/api/culture/*` et script CLI `Musicotheque/scripts/import_chansonor.py`.
+- ⚛️ **Interface Culture** (`Musicotheque/frontend/src/views/CultureView.tsx` et `views/culture/`) : onglets Accueil, Artistes, Albums, Chansons (avec lecture locale directe et revue des liens ambigus), Chronologie, Encyclopédie, Glossaire, Parcours, Collections, Correspondances ; `CultureMediaFrame` (hors ligne par défaut, opt-in portraits Wikimedia) ; navigation `Sidebar` et recherche transversale `GlobalSearchBar`.
+- 🧪 **Tests** : `Musicotheque/tests/test_culture_module.py` couvrant import réel, idempotence, mises à jour, rejets, droits médias, absence de paroles, matching multi-versions, ambiguïté, décisions manuelles et lecture locale.
+
 ### 📚 Documentation
 - 🎨 `README.md` racine enrichi avec badges (hors ligne, lecture seule), icônes, raccourcis clavier réels (`Ctrl+K`, `Échap`, menus Qt) et liens vers les guides des sous-modules.
 - 🔧 `Musicotheque/README.md` enrichi avec badges/icônes et aligné sur le code réel (`sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks`, raccourcis clavier exacts).

@@ -24,6 +24,8 @@ import type {
 import { AlbumsView } from './views/AlbumsView';
 import { AllMusicView } from './views/AllMusicView';
 import { ArtistsView } from './views/ArtistsView';
+import { CultureView, type CultureDeepLink } from './views/CultureView';
+import { DiscoveryView } from './views/DiscoveryView';
 import { FavoritesView } from './views/FavoritesView';
 import { GenresView } from './views/GenresView';
 import { HomeView } from './views/HomeView';
@@ -45,6 +47,7 @@ export default function App() {
   const [selectedArtistId, setSelectedArtistId] = useState<number | null>(null);
   const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<number | null>(null);
+  const [cultureDeepLink, setCultureDeepLink] = useState<CultureDeepLink | null>(null);
 
   const [backendReachable, setBackendReachable] = useState<boolean | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -239,7 +242,7 @@ export default function App() {
 
   // Playback handlers
   const handlePlayTrack = useCallback(
-    async (track: Track, contextTracks: Track[]) => {
+    async (track: Track, contextTracks: Track[], source?: string) => {
       try {
         const queueIds = contextTracks.map((t) => t.id);
         const startIdx = Math.max(0, queueIds.indexOf(track.id));
@@ -247,6 +250,7 @@ export default function App() {
           track_id: track.id,
           queue_ids: queueIds.length > 0 ? queueIds : [track.id],
           start_index: startIdx,
+          source: source || 'library',
         });
         setPlayerStatus(st);
         const q = await api.getQueue();
@@ -260,13 +264,18 @@ export default function App() {
   );
 
   const handlePlayAll = useCallback(
-    async (tracks: Track[], shuffle: boolean) => {
+    async (tracks: Track[], shuffle: boolean, source?: string) => {
       if (tracks.length === 0) return;
       try {
         await api.setShuffle(shuffle);
         const firstIdx = shuffle ? Math.floor(Math.random() * tracks.length) : 0;
         const ids = tracks.map((t) => t.id);
-        const st = await api.play({ track_id: ids[firstIdx], queue_ids: ids, start_index: firstIdx });
+        const st = await api.play({
+          track_id: ids[firstIdx],
+          queue_ids: ids,
+          start_index: firstIdx,
+          source: source || 'library',
+        });
         setPlayerStatus(st);
         const q = await api.getQueue();
         setQueue(q);
@@ -487,6 +496,22 @@ export default function App() {
                 setSelectedAlbumId(albumId);
                 setSection('albums');
               }}
+              onSelectCultureArtist={(artistId) => {
+                setCultureDeepLink({ tab: 'artists', artistId, nonce: Date.now() });
+                setSection('culture');
+              }}
+              onSelectCultureAlbum={(albumId) => {
+                setCultureDeepLink({ tab: 'albums', albumId, nonce: Date.now() });
+                setSection('culture');
+              }}
+              onSelectCultureSong={(songId) => {
+                setCultureDeepLink({ tab: 'songs', songId, nonce: Date.now() });
+                setSection('culture');
+              }}
+              onSelectCultureArticle={(articleId) => {
+                setCultureDeepLink({ tab: 'encyclopedia', articleId, nonce: Date.now() });
+                setSection('culture');
+              }}
               onShowAllResults={(q) => {
                 setMusicSearchSeed(q);
                 setSection('music');
@@ -629,6 +654,54 @@ export default function App() {
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
+                onError={handleError}
+              />
+            )}
+
+            {section === 'culture' && (
+              <CultureView
+                deepLink={cultureDeepLink}
+                refreshToken={refreshToken}
+                onPlayTrack={handlePlayTrack}
+                onPlayAll={handlePlayAll}
+                onAddToQueue={handleAddToQueue}
+                onToggleFavorite={handleToggleFavorite}
+                onOpenPlaylistPicker={setPickerTrack}
+                onSearchInLibrary={(q) => {
+                  setMusicSearchSeed(q);
+                  setSection('music');
+                }}
+                onNotify={notify}
+                onError={handleError}
+              />
+            )}
+
+            {section === 'discovery' && (
+              <DiscoveryView
+                refreshToken={refreshToken}
+                currentTrackId={currentTrackId}
+                onPlayTrack={handlePlayTrack}
+                onPlayAll={handlePlayAll}
+                onAddToQueue={handleAddToQueue}
+                onToggleFavorite={handleToggleFavorite}
+                onOpenPlaylistPicker={setPickerTrack}
+                onOpenLocalArtist={(artistId) => {
+                  setSelectedArtistId(artistId);
+                  setSection('artists');
+                }}
+                onOpenLocalAlbum={(albumId) => {
+                  setSelectedAlbumId(albumId);
+                  setSection('albums');
+                }}
+                onOpenCultureArtist={(artistId) => {
+                  setCultureDeepLink({ tab: 'artists', artistId, nonce: Date.now() });
+                  setSection('culture');
+                }}
+                onOpenCultureSong={(songId) => {
+                  setCultureDeepLink({ tab: 'songs', songId, nonce: Date.now() });
+                  setSection('culture');
+                }}
+                onNotify={notify}
                 onError={handleError}
               />
             )}

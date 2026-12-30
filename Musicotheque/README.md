@@ -51,7 +51,23 @@ Musicotheque/
 │   │       ├── scanner.py            # Scanner (start/stop/status/history) et emplacements (CRUD)
 │   │       ├── player.py             # Lecteur audio, file d'attente hydratée, moteurs disponibles
 │   │       ├── playlists.py          # Playlists CRUD et réorganisation
+│   │       ├── culture.py            # Catalogue Chansonor & rapprochement bibliothèque locale (/api/culture)
+│   │       ├── discovery.py          # Accueil, stats, historique, playlists intelligentes, radios, reco & jeux (/api/discovery)
 │   │       └── settings.py           # Lecture / mise à jour persistante des paramètres
+│   ├── discovery/
+│   │   ├── history.py                # Historique fiable (écoute significative vs skip) & préférences piste
+│   │   ├── stats.py                  # Statistiques réelles avec cache SQLite (TTL 30 s)
+│   │   ├── smart_playlists.py        # 12 présélections dynamiques + moteur de règles combinables
+│   │   ├── radios.py                 # Radios locales (artiste/style/décennie/période/ambiance/smart) & anti-répétition
+│   │   ├── recommendations.py        # Recommandations explicables (bibliothèque + liens Culture)
+│   │   ├── games.py                  # Blind test local, pochettes, années, quiz Culture & objectifs
+│   │   └── service.py                # Façade DiscoveryService
+│   ├── culture/
+│   │   ├── data/chansonor_catalog.json # Snapshot éditorial hors ligne (sans paroles protégées)
+│   │   ├── normalization.py          # Normalisation texte, versions, URLs & licences
+│   │   ├── importer.py               # Import idempotent transactionnel & rapport d'import
+│   │   ├── matcher.py                # Rapprochement certain / probable / ambigu & multi-versions
+│   │   └── service.py                # Requêtes Culture et gestion des liens manuels
 │   ├── core/
 │   │   ├── scanner.py                # Parcours récursif sécurisé, annulable, sans liens symboliques
 │   │   ├── indexer.py                # Indexation incrémentale persistante & reconstruction complète
@@ -61,11 +77,13 @@ Musicotheque/
 │   │   └── duplicate_detector.py     # Détection doublons (métadonnées / SHA-256 à la demande)
 │   ├── database/
 │   │   ├── database.py               # Moteur SQLite WAL, clés étrangères, transactions
-│   │   ├── models.py                 # Modèles ORM SQLAlchemy (9 tables)
+│   │   ├── models.py                 # Modèles ORM SQLAlchemy (9 + 12 culture_* + 7 discovery)
 │   │   └── migrations/
 │   │       ├── migrator.py           # Exécuteur transactionnel de migrations idempotentes
 │   │       ├── 001_initial.py        # Schéma initial (9 tables + index)
-│   │       └── 002_favorites.py      # Colonne persistante is_favorite + index sur tracks
+│   │       ├── 002_favorites.py      # Colonne persistante is_favorite + index sur tracks
+│   │       ├── 003_culture.py        # Tables catalogue culturel, médias, liens & rapports d'import
+│   │       └── 004_discovery.py      # Historique, préférences, playlists intelligentes, radios, cache, jeux & objectifs
 │   ├── player/
 │   │   ├── audio_player.py           # Interface abstraite AudioEngine + contrôleur AudioPlayer
 │   │   ├── playback_queue.py         # File d'attente (aléatoire, répétition off/one/all, remove_at)

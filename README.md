@@ -61,6 +61,8 @@
 | 🌗 | **Thèmes** sombre / clair persistants |
 | 🖥️ | **Application desktop** PySide6 + Qt WebEngine, avec repli automatique vers le navigateur |
 | 📡 | **WebSocket** : progression des scans, watcher, état du lecteur, notifications |
+| 📖 | **Culture musicale (Chansonor)** : 577 artistes, 397 albums, 870 chansons, 53 analyses, encyclopédie, glossaire, chronologie, parcours guidés — reliés directement à vos fichiers locaux |
+| 🧭 | **Discovery** : tableau de bord personnalisé, radios locales intelligentes, 12 playlists dynamiques + éditeur de règles, recommandations explicables, statistiques réelles, historique d'écoute et 4 jeux musicaux hors ligne |
 
 **Formats :** `MP3` · `FLAC` · `OGG` · `OGA` · `WAV` · `M4A` · `AAC` · `OPUS` · `WMA`
 
@@ -72,6 +74,8 @@
 |---|---|---|
 | 🏗️ **Mission 1** | Fondations techniques & backend FastAPI | ✅ Terminée |
 | 🎨 **Mission 2** | Frontend React/TypeScript, application desktop PySide6, favoris, pochettes, installation | ✅ Terminée |
+| 📖 **Culture (Chansonor)** | Catalogue culturel hors ligne (migration 003), import idempotent, rapprochement local, UI complète & recherche transversale | ✅ Implémentée |
+| 🧭 **Discovery** | Historique fiable, statistiques, 12 playlists intelligentes, radios locales, recommandations explicables & 4 jeux hors ligne (migration 004) | ✅ Implémentée |
 | 🧹 **Mission 3** *(proposée)* | Nettoyage du dépôt, CI, fonctionnalités manquantes (doublons UI, restauration de file, MPRIS…) | ⏳ À faire |
 | 📦 **Mission 4** *(proposée)* | Packaging Debian, documentation utilisateur, fonctionnalités avancées | 📝 À planifier |
 
@@ -88,6 +92,8 @@
 | 👤 **Artistes** · 💿 **Albums** · 🏷️ **Genres** | Navigation par catégorie, détail d'album avec pochette |
 | 📜 **Playlists** | Gestion complète et réorganisation |
 | ❤️ **Favoris** | Morceaux marqués d'un cœur |
+| 📖 **Culture** | Espace éditorial Chansonor (artistes, albums, chansons, analyses sans paroles, chronologie, encyclopédie, glossaire, parcours, collections, correspondances locales) |
+| 🧭 **Discovery** | Accueil personnalisé, Radios locales, Playlists intelligentes, Recommandations explicables, Statistiques, Historique et Jeux musicaux (Blind test, Pochettes, Années, Quiz Culture) |
 | ⚙️ **Paramètres** | Emplacements, scan et historique, moteur audio, options |
 | 🎚️ **Barre de lecture** | Toujours visible, progression cliquable, volume, aléatoire, répétition, file d'attente (tiroir) |
 | 🔔 **Toasts** | Notifications discrètes (scan, disques, favoris…) |
@@ -106,15 +112,17 @@ Musicotekor/
 │   │   ├── main.py                 # Point d'entrée, sécurité, /api/health, /ws, service du frontend compilé
 │   │   ├── api/                    # Routes REST, WebSocket, dépendances
 │   │   ├── core/                   # Scanner, indexeur, watcher, métadonnées & pochettes, doublons, façade
-│   │   ├── database/               # SQLite WAL, modèles ORM, migrations 001 & 002
+│   │   ├── database/               # SQLite WAL, modèles ORM, migrations 001, 002, 003 & 004
+│   │   ├── culture/                # Import Chansonor, snapshot JSON (1,75 Mo), normalisation, matching & service
+│   │   ├── discovery/              # Historique, stats (cache SQLite), playlists dynamiques, radios, recommandations & jeux
 │   │   ├── player/                 # Lecteur, file d'attente, moteurs audio
 │   │   └── utils/                  # Config, chemins XDG, sécurité, logs
 │   ├── frontend/                   # ⚛️ React 19 + TypeScript + Tailwind 4 + Vite 6
-│   │   └── src/                    # App, components/, views/, services/ (api, websocket), types/, utils/
+│   │   └── src/                    # App, components/, views/ (dont culture/ et discovery/), services/ (api, cultureApi, discoveryApi, websocket), types/, utils/
 │   ├── desktop/                    # 🖥️ Fenêtre PySide6 + Qt WebEngine (main.py)
 │   ├── config/config.json          # Configuration par défaut
-│   ├── scripts/                    # install.sh, launch.sh, run_backend.sh, run_tests.sh, musicotheque.desktop
-│   ├── tests/                      # Suite pytest (16 tests)
+│   ├── scripts/                    # install.sh, launch.sh, run_backend.sh, run_tests.sh, import_chansonor.py, musicotheque.desktop
+│   ├── tests/                      # Suite pytest (16 tests Mission 1-2 + test_culture_module.py)
 │   └── README.md                   # Documentation technique détaillée
 └── 🧪 index.html, src/, package.json, vite.config.ts, tsconfig.json, metadata.json, .env.example
                                     # ⚠️ Enveloppe Google AI Studio (aperçu en ligne) qui réexporte
@@ -293,6 +301,21 @@ cd Musicotheque/frontend && npm run dev
 | DELETE | `/api/playlists/{id}/tracks/{track_id}` |
 | PUT | `/api/playlists/{id}/reorder` |
 | GET / PUT | `/api/settings` |
+
+</details>
+
+<details>
+<summary>📖 <b>Culture (Chansonor)</b> — <code>/api/culture</code></summary>
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/stats`, `/imports`, `/search?q=` | Statistiques, historique d'imports, recherche transversale |
+| POST | `/import` | Import / réimport idempotent de `chansonor_catalog.json` |
+| GET | `/artists`, `/artists/{id}` | Artistes filtrables + fiche détaillée et titres locaux |
+| GET | `/albums`, `/albums/{id}` | Albums + comparaison titres possédés / absents |
+| GET | `/songs`, `/songs/{id}` | Chansons + analyses sans paroles et versions locales |
+| GET | `/articles`, `/glossary`, `/timeline`, `/guided-paths`, `/collections` | Contenus éditoriaux |
+| GET / POST / PATCH / DELETE | `/matches`, `/matches/run`, `/matches/{id}` | Revue, relance, confirmation/rejet et liens manuels |
 
 </details>
 

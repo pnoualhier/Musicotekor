@@ -10,6 +10,8 @@ export type NavSection =
   | 'genres'
   | 'playlists'
   | 'favorites'
+  | 'culture'
+  | 'discovery'
   | 'settings';
 
 export interface Track {

@@ -7,6 +7,7 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable
 
@@ -107,6 +108,7 @@ class AudioPlayer:
         path_authorizer: Callable[[str], bool],
         on_state_change: Callable[[dict[str, Any]], None] | None = None,
         on_track_played: Callable[[int], None] | None = None,
+        on_session_finished: Callable[[dict[str, Any]], None] | None = None,
         *,
         initial_volume: int = 80,
         shuffle: bool = False,
@@ -117,6 +119,7 @@ class AudioPlayer:
         self._path_authorizer = path_authorizer
         self._on_state_change = on_state_change
         self._on_track_played = on_track_played
+        self._on_session_finished = on_session_finished
 
         self._lock = threading.RLock()
         self.queue = PlaybackQueue(shuffle=shuffle, repeat_mode=repeat_mode)
@@ -124,6 +127,14 @@ class AudioPlayer:
         self._current_track: dict[str, Any] | None = None
         self._last_error: str | None = None
         self._volume: int = self._engine.set_volume(max(0, min(int(initial_volume), 100)))
+
+        # Active listening session tracking
+        self._session_track_id: int | None = None
+        self._session_started_at: datetime | None = None
+        self._session_source: str = "library"
+        self._session_accum_sec: float = 0.0
+        self._session_resumed_mono: float | None = None
+        self._session_duration_sec: float | None = None
 
         self._stop_monitor = threading.Event()
         self._monitor_thread = threading.Thread(
@@ -188,13 +199,51 @@ class AudioPlayer:
         self._engine.load(file_path, duration_hint=track.get("duration_seconds"))
         return track
 
+    def _flush_active_session(self, status_hint: str | None = None) -> dict[str, Any] | None:
+        """Finalize and clear active listening session state (caller holds self._lock)."""
+        if self._session_track_id is None:
+            return None
+        if self._session_resumed_mono is not None:
+            self._session_accum_sec += max(0.0, time.monotonic() - self._session_resumed_mono)
+            self._session_resumed_mono = None
+        pos = 0.0
+        try:
+            pos = float(self._engine.get_position() or 0.0)
+        except Exception:
+            pos = 0.0
+        payload = {
+            "track_id": self._session_track_id,
+            "started_at": self._session_started_at,
+            "ended_at": datetime.now(timezone.utc),
+            "listened_seconds": round(self._session_accum_sec, 2),
+            "duration_seconds": self._session_duration_sec,
+            "end_position_seconds": round(max(0.0, pos), 2),
+            "source": self._session_source,
+            "status": status_hint,
+        }
+        self._session_track_id = None
+        self._session_started_at = None
+        self._session_accum_sec = 0.0
+        self._session_duration_sec = None
+        return payload
+
+    def _emit_session(self, payload: dict[str, Any] | None) -> None:
+        if payload is None or self._on_session_finished is None:
+            return
+        try:
+            self._on_session_finished(payload)
+        except Exception as exc:
+            logger.debug("Erreur enregistrement session d'écoute : %s", exc)
+
     def play_track_id(
         self,
         track_id: int | None = None,
         *,
         queue_ids: list[int] | None = None,
         start_index: int | None = None,
+        source: str = "library",
     ) -> dict[str, Any]:
+        finished_session: dict[str, Any] | None = None
         with self._lock:
             if queue_ids is not None:
                 idx = start_index if start_index is not None else 0
@@ -213,6 +262,7 @@ class AudioPlayer:
                 try:
                     self._engine.play()
                     self._state = PlaybackState.PLAYING
+                    self._session_resumed_mono = time.monotonic()
                     self._last_error = None
                 except AudioEngineError as exc:
                     self._state = PlaybackState.ERROR
@@ -227,12 +277,19 @@ class AudioPlayer:
             if target_id is None:
                 raise AudioEngineError("Aucune piste sélectionnée ou file d'attente vide.")
 
+            finished_session = self._flush_active_session(status_hint="interrupted")
             try:
                 track = self._validate_and_load_track(target_id)
                 self._engine.play()
                 self._current_track = track
                 self._state = PlaybackState.PLAYING
                 self._last_error = None
+                self._session_track_id = target_id
+                self._session_started_at = datetime.now(timezone.utc)
+                self._session_source = (source or "library").strip()[:64]
+                self._session_accum_sec = 0.0
+                self._session_resumed_mono = time.monotonic()
+                self._session_duration_sec = track.get("duration_seconds")
             except AudioEngineError as exc:
                 self._state = PlaybackState.ERROR
                 self._last_error = str(exc)
@@ -244,6 +301,7 @@ class AudioPlayer:
                 self._emit_state()
                 raise AudioEngineError(self._last_error) from exc
 
+        self._emit_session(finished_session)
         if self._on_track_played is not None:
             try:
                 self._on_track_played(target_id)
@@ -259,19 +317,25 @@ class AudioPlayer:
             if self._state == PlaybackState.PLAYING:
                 self._engine.pause()
                 self._state = PlaybackState.PAUSED
+                if self._session_resumed_mono is not None:
+                    self._session_accum_sec += max(0.0, time.monotonic() - self._session_resumed_mono)
+                    self._session_resumed_mono = None
             elif self._state == PlaybackState.PAUSED:
                 self._engine.play()
                 self._state = PlaybackState.PLAYING
+                self._session_resumed_mono = time.monotonic()
             status = self.get_status()
         self._emit_state()
         return status
 
     def stop(self) -> dict[str, Any]:
         with self._lock:
+            finished_session = self._flush_active_session(status_hint="interrupted")
             self._engine.stop()
             self._state = PlaybackState.STOPPED
             self._last_error = None
             status = self.get_status()
+        self._emit_session(finished_session)
         self._emit_state()
         return status
 
@@ -372,6 +436,9 @@ class AudioPlayer:
                 if self._state == PlaybackState.PLAYING and self._engine.has_ended():
                     should_advance = True
             if should_advance:
+                with self._lock:
+                    finished = self._flush_active_session(status_hint="completed")
+                self._emit_session(finished)
                 try:
                     self.next(auto_advance=True)
                 except AudioEngineError as exc:
@@ -382,4 +449,6 @@ class AudioPlayer:
         if self._monitor_thread.is_alive():
             self._monitor_thread.join(timeout=2.0)
         with self._lock:
+            finished = self._flush_active_session(status_hint="interrupted")
             self._engine.close()
+        self._emit_session(finished)

@@ -1,4 +1,6 @@
 import {
+  BookOpen,
+  Compass,
   Disc3,
   Heart,
   Home,
@@ -31,6 +33,8 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
   { id: 'genres', label: 'Genres', icon: Tag },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'favorites', label: 'Favoris', icon: Heart },
+  { id: 'culture', label: 'Culture', icon: BookOpen },
+  { id: 'discovery', label: 'Discovery', icon: Compass },
   { id: 'settings', label: 'Paramètres', icon: Settings },
 ];
 

@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **28/12/2026** — après la Mission 2 (version 1.0.0).
+> Dernière mise à jour : **30/12/2026** — après l'intégration de **Musicotekor Culture (Chansonor)** et **Musicotekor Discovery**.
 
 ---
 
@@ -163,6 +163,14 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 `README.md` (racine, vitrine avec badges & icônes) · `CONTEXT.md` (ce fichier) · `CHANGELOG.md` · `Musicotheque/README.md` (technique, enrichi avec badges, icônes et contrats alignés) · `Musicotheque/frontend/README.md` · `Musicotheque/desktop/README.md`.
 
+### 3.11 📖 Module Culture (Chansonor) — 30/12/2026
+
+- **Snapshot éditorial hors ligne** : `Musicotheque/backend/culture/data/chansonor_catalog.json` (1,75 Mo) extrait de `https://chansonor.swinux.ch/` : **577 artistes**, **397 albums**, **870 chansons** (**53 analyses** sans paroles protégées), **13 articles encyclopédiques**, **27 termes de glossaire**, **4 parcours guidés**, **21 événements chronologiques**, **5 collections**, **617 métadonnées de portraits artistes** (dont **609** Wikimedia sous licences réutilisables CC / Public domain). Aucune image externe téléchargée, aucune parole protégée importée.
+- **Base de données (migration `003_culture.py`, +12 tables)** : `culture_artists`, `culture_albums`, `culture_songs`, `culture_media`, `culture_articles`, `culture_glossary_terms`, `culture_timeline_events`, `culture_guided_paths`, `culture_collections`, `culture_track_links`, `culture_artist_links`, `culture_import_runs`.
+- **Backend (`Musicotheque/backend/culture/`)** : `normalization.py`, `importer.py` (idempotent, hash SHA-256, filtrage anti-paroles, conservation provenance/crédits/licences), `matcher.py` (niveaux `certain`/`probable`/`ambiguous`, liens manuels préservés, multi-versions sans fusion physique), `service.py`, routes `/api/culture/*`, CLI `Musicotheque/scripts/import_chansonor.py`.
+- **Frontend (`Musicotheque/frontend/src/`)** : `types/culture.ts`, `services/cultureApi.ts`, `components/culture/CultureMediaFrame.tsx` (mode hors ligne par défaut, opt-in Wikimedia explicite), `views/CultureView.tsx` + `views/culture/` (`CultureHomeView`, `CultureArtistsView`, `CultureAlbumsView`, `CultureSongsView`, `CultureExploreViews`, `CultureMatchesView`), entrée `Culture` dans `Sidebar.tsx`, recherche transversale dans `GlobalSearchBar.tsx`, câblage dans `App.tsx`.
+- **Limites honnêtes** : pas de tableaux séparés d'anecdotes dans le bundle public Chansonor ; règles JS dynamiques de `collections` non exécutées côté serveur ; `.venv` Python non présent dans le conteneur courant (compilations `py_compile`, tests de normalisation/snapshot et build Vite `Musicotheque/frontend/dist` exécutés ; `pytest` complet à relancer dans l'environnement Debian avec `.venv`).
+
 ---
 
 ## 4. 🧠 Décisions techniques à respecter
@@ -221,7 +229,7 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 - [ ] 🧬 **Vue Doublons** (modes métadonnées / exact, avertissement sur la durée du mode exact, tri par groupe).
 - [ ] ⏸️ **`restore_queue`** : persister file, index, position et réglages ; restaurer au démarrage.
 - [ ] ⌨️ **Raccourcis clavier globaux** : `Espace` lecture/pause, `←/→` seek, `Ctrl+←/→` piste préc./suiv., `↑/↓` volume, `M` muet (hors champs de saisie).
-- [ ] 📊 Vues « Les plus écoutés » (via `play_count`) et historique d'écoute dédié.
+- [x] 📊 Vues « Les plus écoutés », statistiques avancées, historique d'écoute dédié, playlists intelligentes, radios locales, notes/tags d'ambiance & jeux (implémentés dans le module **Discovery**, migration `004`).
 - [ ] 💽 Affichage plus visible des pistes / emplacements indisponibles et action « Rescanner cet emplacement ».
 - [ ] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique).
 - [ ] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord).
@@ -270,6 +278,14 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 Égaliseur · listes intelligentes (règles) · notes/étoiles · statistiques d'écoute avancées · interface multilingue (en) · thèmes supplémentaires · radios/flux · Last.fm (opt-in, contraire au « hors ligne » par défaut) · jeton d'accès local si l'API doit être protégée des autres processus.
 
+### 6.9 🧭 Musicotekor Discovery — état & limites restantes
+
+- **Implémenté** : migration `004_discovery.py` (7 tables : `listening_history`, `smart_playlists`, `track_discovery_prefs`, `radio_sessions`, `discovery_cache`, `game_sessions`, `discovery_goals`), package `backend/discovery/`, routes REST `/api/discovery/*`, hook de session d'écoute dans `AudioPlayer` + champ `source` sur `POST /api/player/play`, 7 vues UI sous `frontend/src/views/discovery/`, entrée `Discovery` dans la barre latérale, tests dans `tests/test_discovery_module.py`.
+- **Limites connues / hors périmètre volontaire** :
+  - Recommandations purement déterministes et locales (aucune IA/service cloud externe, pour préserver le fonctionnement 100 % hors ligne).
+  - La suite `pytest` n'a pas pu être exécutée dans le conteneur AI Studio (`Musicotheque/.venv` / `pip` absents) : à exécuter sous Debian via `./Musicotheque/scripts/run_tests.sh`.
+  - Le blind test lit des extraits locaux via `<audio>` et `/api/library/tracks/{id}/stream` (sans découpage audio côté serveur ni copie temporaire de fichier).
+
 ---
 
 ## 7. ▶️ Reprendre le travail rapidement
@@ -278,8 +294,8 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 16 passed (frontend compilé)
+./scripts/run_tests.sh       # exécute aussi test_culture_module.py et test_discovery_module.py
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
-**Prochaine étape recommandée :** §6.1 (nettoyage + CI) pour sécuriser la base, puis §6.2 (vue Doublons, `restore_queue`, raccourcis clavier) et §6.4 (MPRIS, zone de notification).
+**Prochaine étape recommandée :** exécuter `./scripts/run_tests.sh` dans le `.venv` Debian pour valider `test_culture_module.py` et `test_discovery_module.py` de bout en bout, puis §6.1 (CI) et §6.2 (vue Doublons, `restore_queue`, raccourcis clavier).

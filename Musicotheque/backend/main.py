@@ -21,9 +21,10 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from backend import __version__
 from backend.api.dependencies import AppServices
-from backend.api.routes import library, player, playlists, scanner, settings
+from backend.api.routes import culture, discovery, library, player, playlists, scanner, settings
 from backend.api.websocket import WebSocketManager
 from backend.core.library_manager import LibraryManager
+from backend.discovery.service import DiscoveryService
 from backend.database.database import DatabaseManager
 from backend.player.audio_player import AudioPlayer
 from backend.player.engine_factory import create_audio_engine
@@ -58,12 +59,14 @@ def create_app(
     player_cfg = cfg.get("player", {})
     engine_choice = preferred_engine or os.environ.get("MUSICOTHEQUE_AUDIO_ENGINE") or player_cfg.get("preferred_engine", "auto")
     audio_engine = create_audio_engine(engine_choice)
+    discovery_service = DiscoveryService(db)
     audio_player = AudioPlayer(
         engine=audio_engine,
         track_resolver=library_manager.get_track,
         path_authorizer=library_manager.is_track_path_authorized,
         on_state_change=lambda st: ws_manager.broadcast_threadsafe("player_state", st),
         on_track_played=library_manager.record_play,
+        on_session_finished=lambda sess: discovery_service.record_session(**sess),
         initial_volume=int(player_cfg.get("volume", 80)),
         shuffle=bool(player_cfg.get("shuffle", False)),
         repeat_mode=str(player_cfg.get("repeat_mode", "off")),
@@ -174,6 +177,8 @@ def create_app(
             ws_manager.disconnect(websocket)
 
     app.include_router(library.router)
+    app.include_router(culture.router)
+    app.include_router(discovery.router)
     app.include_router(scanner.scanner_router)
     app.include_router(scanner.locations_router)
     app.include_router(player.router)

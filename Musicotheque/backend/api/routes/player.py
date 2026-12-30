@@ -16,6 +16,7 @@ class PlayRequest(BaseModel):
     track_id: int | None = Field(default=None, ge=1)
     queue_ids: list[int] | None = Field(default=None)
     start_index: int | None = Field(default=None, ge=0)
+    source: str = Field(default="library", max_length=64)
 
 
 class SeekRequest(BaseModel):
@@ -121,6 +122,7 @@ def play(payload: PlayRequest | None = None, services: AppServices = Depends(get
             req.track_id,
             queue_ids=req.queue_ids,
             start_index=req.start_index,
+            source=req.source,
         )
     except AudioEngineError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
