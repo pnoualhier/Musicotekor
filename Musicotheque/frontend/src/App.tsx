@@ -5,6 +5,7 @@ import { PlayerBar } from './components/PlayerBar';
 import { PlaylistPickerModal } from './components/PlaylistPickerModal';
 import { QueueDrawer } from './components/QueueDrawer';
 import { Sidebar } from './components/Sidebar';
+import { TagEditorModal } from './components/TagEditorModal';
 import { ToastContainer } from './components/ToastContainer';
 import { api } from './services/api';
 import { wsClient } from './services/websocket';
@@ -61,6 +62,7 @@ export default function App() {
   const [scannerProgress, setScannerProgress] = useState<ScannerProgress | null>(null);
   const [watcherStatus, setWatcherStatus] = useState<WatcherStatus | null>(null);
   const [pickerTrack, setPickerTrack] = useState<Track | null>(null);
+  const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -545,6 +547,12 @@ export default function App() {
             </div>
           )}
 
+          {playerStatus?.restore_warning && (
+            <div className="shrink-0 mx-6 mt-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <span>{playerStatus.restore_warning}</span>
+            </div>
+          )}
+
           {/* Main scrollable view area */}
           <main className="flex-1 overflow-y-auto px-6 py-6">
             {section === 'home' && (
@@ -576,6 +584,7 @@ export default function App() {
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
+                onEditMetadata={setEditingTrack}
                 onError={handleError}
               />
             )}
@@ -755,6 +764,17 @@ export default function App() {
         onClose={() => setPickerTrack(null)}
         onSelect={handleAddTrackToPlaylist}
         onCreateAndAdd={handleCreatePlaylistAndAdd}
+      />
+
+      <TagEditorModal
+        track={editingTrack}
+        onClose={() => setEditingTrack(null)}
+        onSaved={(updated, fields) => {
+          setRefreshToken((n) => n + 1);
+          refreshLibraryData();
+          notify('success', 'Tags enregistrés', `${updated.title} (${fields.length} champ(s))`);
+        }}
+        onError={handleError}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

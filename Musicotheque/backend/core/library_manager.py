@@ -31,8 +31,10 @@ from ..utils.security import (
     is_path_in_allowed_locations,
     validate_scan_location_path,
 )
+from .cover_cache import CoverCache
 from .duplicate_detector import DuplicateDetector
 from .indexer import IndexSummary, LibraryIndexer, assess_location_status
+from .metadata import write_track_tags
 from .scanner import MusicScanner
 from .watcher import LibraryWatcher
 
@@ -57,6 +59,7 @@ def serialize_track(track: Track) -> dict[str, Any]:
         "id": track.id,
         "location_id": track.location_id,
         "file_path": track.file_path,
+        "relative_path": track.relative_path,
         "filename": track.filename,
         "file_format": track.file_format,
         "file_size": track.file_size,
@@ -72,7 +75,17 @@ def serialize_track(track: Track) -> dict[str, Any]:
         "genre": track.genre.name if track.genre else None,
         "year": track.year,
         "track_number": track.track_number,
+        "track_total": track.track_total,
         "disc_number": track.disc_number,
+        "composer": track.composer,
+        "author": track.author,
+        "comment": track.comment,
+        "musicbrainz_track_id": track.musicbrainz_track_id,
+        "musicbrainz_album_id": track.musicbrainz_album_id,
+        "musicbrainz_artist_id": track.musicbrainz_artist_id,
+        "isrc": track.isrc,
+        "has_cover": bool(track.has_cover) if track.has_cover is not None else None,
+        "cover_source": track.cover_source,
         "duration_seconds": track.duration_seconds,
         "bitrate_kbps": track.bitrate_kbps,
         "sample_rate_hz": track.sample_rate_hz,
@@ -122,6 +135,7 @@ class LibraryManager:
         self._event_callback = event_callback
         self.indexer = LibraryIndexer(db)
         self.duplicates = DuplicateDetector(db)
+        self.cover_cache = CoverCache()
 
         self._scan_lock = threading.RLock()
         self._scan_thread: threading.Thread | None = None
@@ -139,6 +153,8 @@ class LibraryManager:
             "updated": 0,
             "unchanged": 0,
             "missing": 0,
+            "skipped": 0,
+            "duration_seconds": 0.0,
             "errors_count": 0,
             "current_path": "",
             "started_at": None,
@@ -339,6 +355,79 @@ class LibraryManager:
         )
         return True
 
+    def relink_location(self, location_id: int, new_path: str) -> dict[str, Any] | None:
+        """Remap a moved/remounted drive to a new absolute path while preserving all track IDs and relations."""
+        import os
+
+        resolved_new = validate_scan_location_path(new_path)
+        new_root = str(resolved_new)
+
+        self.watcher.unwatch_location(location_id)
+        with self.db.session(write=True) as session:
+            loc = session.get(ScanLocation, location_id)
+            if loc is None:
+                return None
+
+            conflict = session.execute(
+                select(ScanLocation).where(ScanLocation.path == new_root, ScanLocation.id != location_id)
+            ).scalar_one_or_none()
+            if conflict is not None:
+                raise ValueError(f"Le chemin '{new_root}' est déjà utilisé par un autre emplacement.")
+
+            old_root = loc.path.rstrip(os.sep)
+            loc.path = new_root
+            loc.mount_point = find_mount_point(resolved_new)
+            loc.device_id = get_device_id(resolved_new)
+            loc.is_removable = loc.is_removable or new_root.startswith(("/media/", "/mnt/", "/run/media/"))
+            status, error_msg, dev_id = assess_location_status(loc)
+            loc.status = status
+            loc.last_error = error_msg
+            loc.device_id = dev_id
+            if status == FileAvailability.PRESENT.value:
+                loc.last_seen_at = utcnow()
+            loc.updated_at = utcnow()
+
+            tracks = session.execute(
+                select(Track).where(Track.location_id == location_id)
+            ).scalars().all()
+
+            remapped = 0
+            present_count = 0
+            for tr in tracks:
+                rel = tr.relative_path
+                if not rel and old_root and tr.file_path.startswith(old_root + os.sep):
+                    rel = tr.file_path[len(old_root) + 1 :]
+                if not rel:
+                    continue
+                candidate = os.path.normpath(os.path.join(new_root, rel))
+                if not candidate.startswith(new_root + os.sep):
+                    continue
+                tr.file_path = candidate
+                tr.relative_path = rel
+                if os.path.isfile(candidate):
+                    tr.availability = FileAvailability.PRESENT.value
+                    tr.missing_since = None
+                    present_count += 1
+                else:
+                    tr.availability = (
+                        FileAvailability.MISSING.value
+                        if status == FileAvailability.PRESENT.value
+                        else status
+                    )
+                tr.updated_at = utcnow()
+                remapped += 1
+
+            result = serialize_location(loc, {location_id: len(tracks)})
+            result["tracks_remapped"] = remapped
+            result["tracks_present_after_relink"] = present_count
+            watch_enabled = loc.enabled and loc.watch_enabled
+
+        self._persist_locations_to_config()
+        if watch_enabled:
+            self.watcher.watch_location(location_id)
+        self._emit("library_notification", {"action": "location_relinked", "location": result})
+        return result
+
     # ------------------------------------------------------------------
     # Scanning orchestration (async thread + cancellation + history)
     # ------------------------------------------------------------------
@@ -383,6 +472,8 @@ class LibraryManager:
                 "updated": 0,
                 "unchanged": 0,
                 "missing": 0,
+                "skipped": 0,
+                "duration_seconds": 0.0,
                 "errors_count": 0,
                 "current_path": "",
                 "started_at": datetime.now(timezone.utc).isoformat(),
@@ -452,6 +543,10 @@ class LibraryManager:
                     self._scan_state["updated"] += summary.files_updated
                     self._scan_state["unchanged"] += summary.files_unchanged
                     self._scan_state["missing"] += summary.files_missing
+                    self._scan_state["skipped"] += summary.files_skipped
+                    self._scan_state["duration_seconds"] = round(
+                        float(self._scan_state.get("duration_seconds", 0.0)) + summary.duration_seconds, 3
+                    )
                     self._scan_state["errors_count"] += summary.errors_count
         except Exception as exc:
             logger.exception("Erreur fatale lors du scan : %s", exc)
@@ -487,6 +582,8 @@ class LibraryManager:
                     "files_updated": row.files_updated,
                     "files_unchanged": row.files_unchanged,
                     "files_missing": row.files_missing,
+                    "files_skipped": int(row.files_skipped or 0),
+                    "duration_seconds": row.duration_seconds,
                     "errors_count": row.errors_count,
                     "error_summary": row.error_summary,
                 }
@@ -507,6 +604,11 @@ class LibraryManager:
         location_id: int | None = None,
         availability: str | None = None,
         file_format: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        duration_min: float | None = None,
+        duration_max: float | None = None,
+        has_cover: bool | None = None,
         favorite_only: bool = False,
         played_only: bool = False,
         sort_by: str = "title",
@@ -544,6 +646,18 @@ class LibraryManager:
             filters.append(Track.availability == availability)
         if file_format:
             filters.append(Track.file_format == file_format.lower().lstrip("."))
+        if year_min is not None:
+            filters.append(Track.year >= int(year_min))
+        if year_max is not None:
+            filters.append(Track.year <= int(year_max))
+        if duration_min is not None:
+            filters.append(Track.duration_seconds >= float(duration_min))
+        if duration_max is not None:
+            filters.append(Track.duration_seconds <= float(duration_max))
+        if has_cover is True:
+            filters.append(Track.has_cover.is_(True))
+        elif has_cover is False:
+            filters.append(or_(Track.has_cover.is_(False), Track.has_cover.is_(None)))
         if favorite_only:
             filters.append(Track.is_favorite.is_(True))
         if played_only:
@@ -769,26 +883,69 @@ class LibraryManager:
                 "tracks": [serialize_track(tr) for tr in tracks],
             }
 
-    def get_album_cover(self, album_id: int) -> tuple[bytes, str] | None:
-        from .metadata import extract_embedded_cover
+    def get_album_cover(self, album_id: int) -> tuple[bytes, str, str] | None:
+        """Resolve authentic album cover with cache -> embedded -> folder -> None priority."""
+        with self.db.session() as session:
+            paths = list(
+                session.execute(
+                    select(Track.file_path)
+                    .where(
+                        Track.album_id == album_id,
+                        Track.availability == FileAvailability.PRESENT.value,
+                    )
+                    .order_by(asc(Track.disc_number), asc(Track.track_number), asc(Track.id))
+                    .limit(5)
+                ).scalars().all()
+            )
+        return self.cover_cache.resolve_and_cache(
+            album_id,
+            paths,
+            is_authorized=self.is_track_path_authorized,
+        )
+
+    def get_cover_cache_stats(self) -> dict[str, Any]:
+        return self.cover_cache.get_stats()
+
+    def purge_cover_cache(self, *, remove_all: bool = False) -> dict[str, Any]:
+        valid_ids: set[int] | None = None
+        if not remove_all:
+            with self.db.session() as session:
+                valid_ids = {int(aid) for aid in session.execute(select(Album.id)).scalars().all()}
+        return self.cover_cache.purge(valid_album_ids=valid_ids, remove_all=remove_all)
+
+    def update_track_metadata(
+        self,
+        track_id: int,
+        patch: dict[str, Any],
+        *,
+        confirm_write: bool = False,
+    ) -> dict[str, Any]:
+        """Explicit opt-in tag editor: strictly requires confirm_write=True and authorized path."""
+        if confirm_write is not True:
+            raise ValueError("Confirmation explicite requise avant de modifier les tags d'un fichier audio.")
 
         with self.db.session() as session:
-            paths = session.execute(
-                select(Track.file_path)
-                .where(
-                    Track.album_id == album_id,
-                    Track.availability == FileAvailability.PRESENT.value,
-                )
-                .order_by(asc(Track.disc_number), asc(Track.track_number), asc(Track.id))
-                .limit(5)
-            ).scalars().all()
-        for path in paths:
-            if not self.is_track_path_authorized(path):
-                continue
-            cover = extract_embedded_cover(path)
-            if cover is not None:
-                return cover
-        return None
+            track = session.get(Track, track_id)
+            if track is None:
+                raise LookupError("Piste introuvable.")
+            file_path = track.file_path
+            location_id = track.location_id
+            old_album_id = track.album_id
+
+        if not self.is_track_path_authorized(file_path):
+            raise PermissionError("Accès refusé : fichier hors des emplacements autorisés.")
+
+        written_fields = write_track_tags(file_path, patch, confirm_write=True)
+        # Re-index strictly from disk so DB remains faithful to actual file tags.
+        self.indexer.index_single_file(location_id, file_path, force=True)
+        if old_album_id is not None:
+            self.cover_cache.invalidate(old_album_id)
+        updated = self.get_track(track_id)
+        self._emit(
+            "library_notification",
+            {"action": "track_metadata_updated", "track_id": track_id, "fields": written_fields},
+        )
+        return {"track": updated, "written_fields": written_fields}
 
     def get_genres(self) -> list[dict[str, Any]]:
         with self.db.session() as session:
@@ -862,3 +1019,16 @@ class LibraryManager:
                 if description is not None:
                     row.description = description
                 row.updated_at = utcnow()
+
+    def load_setting_from_db(self, key: str, default: Any = None) -> Any:
+        import json
+
+        with self.db.session() as session:
+            row = session.get(ApplicationSetting, key)
+            if row is None:
+                return default
+            try:
+                return json.loads(row.value_json)
+            except (json.JSONDecodeError, TypeError):
+                return default
+

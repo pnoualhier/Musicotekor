@@ -79,3 +79,75 @@ def update_settings(payload: SettingsUpdateRequest, services: AppServices = Depe
         "config_path": str(services.config.path),
         "settings": updated,
     }
+
+
+class BackupCreateRequest(BaseModel):
+    label: str = "manual"
+
+
+class BackupRestoreRequest(BaseModel):
+    filename: str
+    confirm_restore: bool = False
+
+
+@router.get("/backups")
+def get_backups(services: AppServices = Depends(get_services)):
+    from ...database.backup import list_backups, resolve_backups_dir
+
+    db_path = services.library.db.db_path
+    return {
+        "backups_dir": str(resolve_backups_dir(db_path)),
+        "items": list_backups(db_path),
+    }
+
+
+@router.post("/backups", status_code=201)
+def create_backup(
+    payload: BackupCreateRequest | None = None,
+    services: AppServices = Depends(get_services),
+):
+    from ...database.backup import backup_sqlite_file
+
+    label = payload.label if payload is not None else "manual"
+    try:
+        result = backup_sqlite_file(services.library.db.db_path, label=label)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=400, detail="Aucune base SQLite initialisée à sauvegarder.")
+    return result
+
+
+@router.post("/backups/restore")
+def restore_backup(payload: BackupRestoreRequest, services: AppServices = Depends(get_services)):
+    from ...database.backup import restore_backup_file
+    from ...utils.security import SecurityValidationError
+
+    if payload.confirm_restore is not True:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirmation explicite requise (confirm_restore=true) avant de restaurer la base de données.",
+        )
+    db_path = services.library.db.db_path
+    # Stop active scan and dispose SQLAlchemy pool before overwriting SQLite database file.
+    services.library.stop_scan()
+    services.library.db.dispose()
+    try:
+        result = restore_backup_file(db_path, payload.filename)
+    except SecurityValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    finally:
+        services.library.db.initialize()
+
+    services.ws_manager.broadcast_threadsafe(
+        "library_notification",
+        {"action": "database_restored", "restored_from": payload.filename},
+    )
+    return result
+

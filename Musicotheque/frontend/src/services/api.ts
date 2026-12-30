@@ -4,6 +4,10 @@ import type {
   AppSettings,
   Artist,
   AudioEngineInfo,
+  BackupEntry,
+  CoverCacheStats,
+  DuplicateGroup,
+  DuplicateMode,
   Genre,
   HealthResponse,
   LibraryStats,
@@ -126,6 +130,11 @@ export interface TracksQuery {
   location_id?: number;
   availability?: string;
   file_format?: string;
+  year_min?: number;
+  year_max?: number;
+  duration_min?: number;
+  duration_max?: number;
+  has_cover?: boolean;
   favorite_only?: boolean;
   played_only?: boolean;
   sort_by?: string;
@@ -143,6 +152,33 @@ export const api = {
   getTracks: (query: TracksQuery = {}) =>
     request<PaginatedResponse<Track>>(`/api/library/tracks${buildQuery(query as Record<string, string | number | boolean | undefined>)}`),
   getTrack: (trackId: number) => request<Track>(`/api/library/tracks/${trackId}`),
+  updateTrackMetadata: (
+    trackId: number,
+    patch: {
+      title?: string | null;
+      artist?: string | null;
+      album?: string | null;
+      album_artist?: string | null;
+      genre?: string | null;
+      year?: number | null;
+      track_number?: number | null;
+      disc_number?: number | null;
+      composer?: string | null;
+      author?: string | null;
+      comment?: string | null;
+    },
+    confirmWrite: boolean
+  ) =>
+    request<{ track: Track; written_fields: string[] }>(`/api/library/tracks/${trackId}/metadata`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...patch, confirm_write: confirmWrite }),
+    }),
+  getCoverCacheStats: () => request<CoverCacheStats>('/api/library/covers/cache'),
+  purgeCoverCache: (removeAll = false) =>
+    request<{ removed_files: number; freed_bytes: number }>('/api/library/covers/cache/purge', {
+      method: 'POST',
+      body: JSON.stringify({ remove_all: removeAll }),
+    }),
   getFavorites: (search?: string, offset = 0, limit = 200) =>
     request<PaginatedResponse<Track>>(`/api/library/favorites${buildQuery({ search, offset, limit })}`),
   setFavorite: (trackId: number, isFavorite?: boolean) =>
@@ -156,8 +192,8 @@ export const api = {
     request<PaginatedResponse<Album>>(`/api/library/albums${buildQuery(params)}`),
   getAlbumDetail: (albumId: number) => request<AlbumDetail>(`/api/library/albums/${albumId}`),
   getGenres: () => request<{ items: Genre[] }>('/api/library/genres'),
-  getDuplicates: (mode: 'metadata' | 'exact' = 'metadata') =>
-    request<{ mode: string; groups: Array<{ count: number; tracks: Track[] }> }>(
+  getDuplicates: (mode: DuplicateMode = 'metadata') =>
+    request<{ mode: string; groups: DuplicateGroup[] }>(
       `/api/library/duplicates${buildQuery({ mode })}`
     ),
 
@@ -185,6 +221,14 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  relinkLocation: (locationId: number, newPath: string) =>
+    request<ScanLocation & { tracks_remapped?: number; tracks_present_after_relink?: number }>(
+      `/api/locations/${locationId}/relink`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ new_path: newPath }),
+      }
+    ),
   deleteLocation: (locationId: number) =>
     request<{ deleted: boolean; id: number }>(`/api/locations/${locationId}`, {
       method: 'DELETE',
@@ -233,6 +277,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ volume: Math.round(volume) }),
     }),
+  setMute: (muted?: boolean) =>
+    request<PlayerStatus>('/api/player/mute', {
+      method: 'POST',
+      body: JSON.stringify(muted === undefined ? {} : { muted }),
+    }),
   setShuffle: (enabled: boolean) =>
     request<PlayerStatus>('/api/player/shuffle', {
       method: 'POST',
@@ -276,11 +325,25 @@ export const api = {
       body: JSON.stringify({ track_ids: trackIds }),
     }),
 
-  // Settings
+  // Settings & Backups
   getSettings: () => request<SettingsResponse>('/api/settings'),
   updateSettings: (patch: Partial<AppSettings>) =>
     request<SettingsResponse>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
+  getBackups: () => request<{ backups_dir: string; items: BackupEntry[] }>('/api/settings/backups'),
+  createBackup: (label = 'manual') =>
+    request<BackupEntry & { integrity?: string }>('/api/settings/backups', {
+      method: 'POST',
+      body: JSON.stringify({ label }),
+    }),
+  restoreBackup: (filename: string, confirmRestore: boolean) =>
+    request<{ restored_from: string; safety_backup: string | null; integrity: string }>(
+      '/api/settings/backups/restore',
+      {
+        method: 'POST',
+        body: JSON.stringify({ filename, confirm_restore: confirmRestore }),
+      }
+    ),
 };

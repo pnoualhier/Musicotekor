@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **30/12/2026** — après l'intégration de **Musicotekor Culture (Chansonor)** et **Musicotekor Discovery**.
+> Dernière mise à jour : **30/12/2026** — après la consolidation **Musicotekor Core** (faisant suite à **Culture (Chansonor)** et **Discovery**).
 
 ---
 
@@ -171,6 +171,31 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 - **Frontend (`Musicotheque/frontend/src/`)** : `types/culture.ts`, `services/cultureApi.ts`, `components/culture/CultureMediaFrame.tsx` (mode hors ligne par défaut, opt-in Wikimedia explicite), `views/CultureView.tsx` + `views/culture/` (`CultureHomeView`, `CultureArtistsView`, `CultureAlbumsView`, `CultureSongsView`, `CultureExploreViews`, `CultureMatchesView`), entrée `Culture` dans `Sidebar.tsx`, recherche transversale dans `GlobalSearchBar.tsx`, câblage dans `App.tsx`.
 - **Limites honnêtes** : pas de tableaux séparés d'anecdotes dans le bundle public Chansonor ; règles JS dynamiques de `collections` non exécutées côté serveur ; `.venv` Python non présent dans le conteneur courant (compilations `py_compile`, tests de normalisation/snapshot et build Vite `Musicotheque/frontend/dist` exécutés ; `pytest` complet à relancer dans l'environnement Debian avec `.venv`).
 
+### 3.12 🛡️ Module Core — Consolidation — 30/12/2026
+
+- **Base de données (migration `005_core_consolidation.py`, idempotente)** :
+  - Colonnes ajoutées à `tracks` : `relative_path`, `track_total`, `composer`, `author`, `comment`, `musicbrainz_track_id`, `musicbrainz_album_id`, `musicbrainz_artist_id`, `isrc`, `has_cover`, `cover_source`.
+  - Colonnes ajoutées à `scan_history` : `files_skipped`, `duration_seconds`.
+  - 5 nouveaux index : `ix_tracks_isrc`, `ix_tracks_has_cover`, `ix_tracks_year`, `ix_tracks_duration`, `ix_tracks_mb_track`.
+- **Sauvegarde et restauration SQLite (`backend/database/backup.py`)** :
+  - API en ligne SQLite dans le répertoire XDG `backups/` (`get_backups_dir()`), conservation automatique des **20 dernières** sauvegardes.
+  - Sauvegarde automatique `pre-migration-XXX` avant exécution de migrations en attente sur une base déjà peuplée (`migrator.py`).
+  - Restauration sécurisée (`GET/POST /api/settings/backups`, `POST /api/settings/backups/restore`) exigeant `confirm_restore: true`, validation stricte du nom de fichier confinée au dossier `backups/`, vérification `PRAGMA integrity_check`, arrêt du scan et fermeture du pool avant remplacement, puis instantané de sécurité `pre-restore`.
+- **Scanner, métadonnées & pochettes** :
+  - `metadata.py` : lecture étendue en lecture seule + `find_folder_cover()` (`cover`/`folder`/`front`/`album` `.jpg/.jpeg/.png/.webp`, max 12 Mio, non-symlink) + `write_track_tags(..., confirm_write=False)` strictement opt-in (refus API 400 sans `confirm_write: true`).
+  - `cover_cache.py` : cache local XDG (`album_{id}.img` + `.meta.json`), priorité `cache → intégrée → dossier → aucune`, stats et purge (`GET /api/library/covers/cache`, `POST /api/library/covers/cache/purge`), en-tête HTTP `X-Cover-Source`.
+  - `indexer.py` & `library_manager.py` : `relative_path`, `files_skipped`, `duration_seconds`, reliaison non destructive `relink_location` (`POST /api/locations/{id}/relink`) préservant IDs, favoris, playlists, historique et liens Culture.
+  - `duplicate_detector.py` : modes `metadata`, `probable` (NFKD ±2 s), `size` et `exact` (SHA-256), strictement en lecture seule.
+- **Lecteur & interface Core** :
+  - `audio_player.py` & `main.py` : `restore_queue` persistant dans `application_settings` (`player_queue_state`) sans lecture automatique, bannière d'avertissement si des pistes restaurées manquent ou ne sont plus autorisées, mode muet `POST /api/player/mute`.
+  - UI : `TagEditorModal.tsx` (confirmation explicite avant écriture), panneau « Plus de filtres » dans `AllMusicView.tsx` (`year_min`/`year_max`/`duration_min`/`duration_max`/`has_cover`), sections Sauvegardes/Cache pochettes/Doublons/Reliaison/`restore_queue`/Historique enrichi dans `SettingsView.tsx`.
+- **Scripts & tests** : `scripts/uninstall.sh` (`--remove-venv`, `--remove-cache`, `--remove-data` avec confirmation `oui`, fichiers musicaux jamais touchés) et `tests/test_core_consolidation.py` (6 tests).
+- **Procédure manuelle de sauvegarde / restauration** :
+  - *Via l'interface* : **Paramètres → Sauvegardes de la base locale** → « Créer une sauvegarde » ou « Restaurer » → « Confirmer restauration ».
+  - *Via l'API* : `POST /api/settings/backups` puis `POST /api/settings/backups/restore` avec `{"filename": "<fichier>.db", "confirm_restore": true}`.
+  - *En ligne de commande (hors application)* : copier la base depuis `~/.local/share/musicotheque/` (avec arrêt préalable de l'app ou via `sqlite3 musicotheque.db ".backup '/chemin/sauvegarde.db'"`).
+- **Limites restantes (honnêteté de vérification)** : dans le conteneur AI Studio, `Musicotheque/.venv` / `pip` / `pytest` / `mutagen` / `fastapi` / `sqlalchemy` ne sont pas installés : `test_core_consolidation.py`, `test_culture_module.py` et `test_discovery_module.py` sont vérifiés en syntaxe (`py_compile`) mais doivent être exécutés sur Debian via `./Musicotheque/scripts/run_tests.sh`. Les moteurs audio matériels (`vlc`, `qt`, `mpv`, `ffplay`) ne sont pas testables matériellement dans ce conteneur.
+
 ---
 
 ## 4. 🧠 Décisions techniques à respecter
@@ -196,9 +221,9 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 | 2 | ✅ ~~`.pytest_cache` versionné~~ | **Corrigé le 29/12/2026** : retiré de l'index Git ; `.gitignore` racine complété (Python, `.venv`, caches, `*.db*`, IDE). |
 | 3 | ✅ ~~READMEs obsolètes~~ | **Corrigé le 28/12/2026** : `Musicotheque/frontend/README.md` et `Musicotheque/desktop/README.md` reflètent désormais la Mission 2. |
 | 4 | ✅ ~~Écarts doc ↔ code~~ | **Corrigé le 28/12/2026** : `Musicotheque/README.md` documente `sort_by`/`sort_dir`, `is_favorite`, `queue_ids`, `items`+`tracks` et les raccourcis réellement implémentés (`Ctrl+K`, `Échap`, menus Qt `Ctrl+O`/`F5`/`F11`/`Ctrl+0`/`Ctrl+Q`). Le dossier `Musicotheque/data/` (vide, les données réelles vont en XDG) n'était pas versionné car Git ignore les dossiers vides : `data/.gitkeep` ajouté le 29/12/2026 pour qu'il existe dans tout clone. |
-| 5 | ⏸️ `player.restore_queue` | Présent dans la config, **non implémenté**. |
-| 6 | 🧬 Doublons sans interface | `api.ts` expose l'appel mais aucune vue ne l'utilise. |
-| 7 | 🖼️ Pochettes non mises en cache | Extraction Mutagen à chaque requête (cache HTTP 1 h seulement) ; pas de `cover.jpg`/`folder.jpg`. |
+| 5 | ✅ ~~`player.restore_queue`~~ | **Corrigé le 30/12/2026** (Core) : persisté dans `application_settings` (`player_queue_state`), restauré sans auto-lecture avec avertissement si des pistes manquent. |
+| 6 | ✅ ~~Doublons sans interface~~ | **Corrigé le 30/12/2026** (Core) : panneau lecture seule dans `SettingsView.tsx` avec modes `metadata`, `probable`, `size` et `exact`. |
+| 7 | ✅ ~~Pochettes non mises en cache~~ | **Corrigé le 30/12/2026** (Core) : cache XDG (`cover_cache.py`), pochettes de dossier (`cover.jpg`/`folder.jpg`/`front.jpg`/`album.jpg`) et purge dans `SettingsView.tsx`. |
 | 8 | 🔊 Moteurs réels non testés | Seul `null` tourne en CI ; `vlc`/`qt`/`mpv`/`ffplay` non couverts. |
 | 9 | 🧪 Pas de tests frontend | Ni Vitest ni tests E2E ; seule la compilation TypeScript est vérifiée. |
 | 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
@@ -226,19 +251,19 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 
 ### 6.2 🔧 Fonctionnalités manquantes (backend + interface)
 
-- [ ] 🧬 **Vue Doublons** (modes métadonnées / exact, avertissement sur la durée du mode exact, tri par groupe).
-- [ ] ⏸️ **`restore_queue`** : persister file, index, position et réglages ; restaurer au démarrage.
+- [x] 🧬 **Vue Doublons** (modes `metadata` / `probable` / `size` / `exact`, lecture seule dans `SettingsView.tsx`).
+- [x] ⏸️ **`restore_queue`** : persisté (`player_queue_state`), restauré au démarrage sans lecture automatique.
 - [ ] ⌨️ **Raccourcis clavier globaux** : `Espace` lecture/pause, `←/→` seek, `Ctrl+←/→` piste préc./suiv., `↑/↓` volume, `M` muet (hors champs de saisie).
 - [x] 📊 Vues « Les plus écoutés », statistiques avancées, historique d'écoute dédié, playlists intelligentes, radios locales, notes/tags d'ambiance & jeux (implémentés dans le module **Discovery**, migration `004`).
-- [ ] 💽 Affichage plus visible des pistes / emplacements indisponibles et action « Rescanner cet emplacement ».
+- [x] 💽 Reliaison d'emplacements / disques déplacés (`POST /api/locations/{id}/relink`) et bouton « Rescanner ce dossier » dans `SettingsView.tsx`.
 - [ ] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique).
 - [ ] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord).
 - [ ] 🎧 Option de lecture dans le navigateur via `/stream` (utile en mode `--browser` sur une autre sortie audio).
 
 ### 6.3 🖼️ Pochettes & métadonnées
 
-- [ ] Cache de pochettes miniatures en XDG (`~/.cache/musicotheque/covers/`), invalidé par mtime.
-- [ ] Prise en charge de `cover.jpg` / `folder.jpg` / `front.jpg` du dossier de l'album (lecture seule).
+- [x] Cache de pochettes en XDG (`cover_cache.py`, stats & purge).
+- [x] Prise en charge de `cover` / `folder` / `front` / `album` (`.jpg`/`.jpeg`/`.png`/`.webp`) du dossier de l'album (lecture seule, max 12 Mio).
 - [ ] Pochettes pour les artistes (dérivées des albums).
 - [ ] Paroles `.lrc` / tags de paroles en lecture seule.
 - [ ] ReplayGain (lecture des tags) et normalisation côté lecteur.
@@ -294,8 +319,8 @@ Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements sys
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # exécute aussi test_culture_module.py et test_discovery_module.py
+./scripts/run_tests.sh       # exécute aussi test_culture_module.py, test_discovery_module.py et test_core_consolidation.py
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
-**Prochaine étape recommandée :** exécuter `./scripts/run_tests.sh` dans le `.venv` Debian pour valider `test_culture_module.py` et `test_discovery_module.py` de bout en bout, puis §6.1 (CI) et §6.2 (vue Doublons, `restore_queue`, raccourcis clavier).
+**Prochaine étape recommandée :** exécuter `./scripts/run_tests.sh` dans le `.venv` Debian pour valider `test_culture_module.py`, `test_discovery_module.py` et `test_core_consolidation.py` de bout en bout, puis §6.1 (CI) et §6.2 (raccourcis clavier globaux, import/export M3U8).

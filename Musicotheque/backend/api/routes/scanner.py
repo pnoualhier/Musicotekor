@@ -31,6 +31,10 @@ class LocationUpdateRequest(BaseModel):
     is_removable: bool | None = Field(default=None)
 
 
+class LocationRelinkRequest(BaseModel):
+    new_path: str = Field(..., min_length=1, max_length=4096)
+
+
 @scanner_router.get("/status")
 def get_scanner_status(services: AppServices = Depends(get_services)):
     return {
@@ -94,6 +98,23 @@ def update_location(
         location_id,
         payload.model_dump(exclude_unset=True),
     )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Emplacement introuvable.")
+    return updated
+
+
+@locations_router.post("/{location_id}/relink")
+def relink_location(
+    location_id: int,
+    payload: LocationRelinkRequest,
+    services: AppServices = Depends(get_services),
+):
+    try:
+        updated = services.library.relink_location(location_id, payload.new_path)
+    except SecurityValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Emplacement introuvable.")
     return updated

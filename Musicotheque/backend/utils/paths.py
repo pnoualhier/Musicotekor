@@ -68,6 +68,30 @@ def get_database_path() -> Path:
     return get_data_dir() / "musicotheque.db"
 
 
+def get_cache_dir() -> Path:
+    """Return XDG cache directory (~/.cache/musicotheque or override)."""
+    override = os.environ.get("MUSICOTHEQUE_CACHE_DIR", "").strip()
+    path = Path(override).expanduser() if override else _xdg_base("XDG_CACHE_HOME", ".cache") / APP_NAME
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_cover_cache_dir() -> Path:
+    """Return local cover art cache directory."""
+    path = get_cache_dir() / "covers"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_backups_dir() -> Path:
+    """Return dedicated directory for SQLite backups."""
+    override = os.environ.get("MUSICOTHEQUE_BACKUPS_DIR", "").strip()
+    path = Path(override).expanduser() if override else get_data_dir() / "backups"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_log_file() -> Path:
     """Return path to rotating application log file."""
     return get_log_dir() / "musicotheque.log"
+

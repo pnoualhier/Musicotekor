@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +39,18 @@ def normalize_key(value: str | None) -> str:
     return " ".join((value or "").strip().lower().split())
 
 
+def _compute_relative_path(file_path: str, root_path: str | None) -> str | None:
+    if not root_path:
+        return None
+    try:
+        rel = os.path.relpath(file_path, root_path)
+        if rel.startswith(".."):
+            return None
+        return rel
+    except ValueError:
+        return None
+
+
 @dataclass(slots=True)
 class IndexSummary:
     location_id: int
@@ -48,6 +61,8 @@ class IndexSummary:
     files_updated: int = 0
     files_unchanged: int = 0
     files_missing: int = 0
+    files_skipped: int = 0
+    duration_seconds: float = 0.0
     errors_count: int = 0
     errors: list[str] = field(default_factory=list)
 
@@ -160,7 +175,14 @@ class LibraryIndexer:
             session.flush()
         return genre
 
-    def _apply_metadata_to_track(self, session: Session, track: Track, meta: TrackMetadata) -> None:
+    def _apply_metadata_to_track(
+        self,
+        session: Session,
+        track: Track,
+        meta: TrackMetadata,
+        *,
+        location_root: str | None = None,
+    ) -> None:
         artist = self._get_or_create_artist(session, meta.artist)
         album_artist = self._get_or_create_artist(session, meta.album_artist) if meta.album_artist else artist
         album = self._get_or_create_album(
@@ -172,6 +194,8 @@ class LibraryIndexer:
         genre = self._get_or_create_genre(session, meta.genre)
 
         track.filename = meta.filename
+        if location_root is not None:
+            track.relative_path = _compute_relative_path(meta.file_path, location_root)
         track.file_format = meta.file_format
         track.file_size = meta.file_size
         track.file_mtime = meta.file_mtime
@@ -182,7 +206,17 @@ class LibraryIndexer:
         track.genre_id = genre.id if genre else None
         track.year = meta.year
         track.track_number = meta.track_number
+        track.track_total = meta.track_total
         track.disc_number = meta.disc_number
+        track.composer = meta.composer
+        track.author = meta.author
+        track.comment = meta.comment
+        track.musicbrainz_track_id = meta.musicbrainz_track_id
+        track.musicbrainz_album_id = meta.musicbrainz_album_id
+        track.musicbrainz_artist_id = meta.musicbrainz_artist_id
+        track.isrc = meta.isrc
+        track.has_cover = bool(meta.has_cover)
+        track.cover_source = meta.cover_source
         track.duration_seconds = meta.duration_seconds
         track.bitrate_kbps = meta.bitrate_kbps
         track.sample_rate_hz = meta.sample_rate_hz
@@ -283,12 +317,12 @@ class LibraryIndexer:
                     title=meta.title,
                     indexed_at=utcnow(),
                 )
-                self._apply_metadata_to_track(session, track, meta)
+                self._apply_metadata_to_track(session, track, meta, location_root=location.path)
                 session.add(track)
                 return "added"
 
             track.location_id = location_id
-            self._apply_metadata_to_track(session, track, meta)
+            self._apply_metadata_to_track(session, track, meta, location_root=location.path)
             return "updated"
 
     def _set_track_availability(self, file_path: str, status: str) -> bool:
@@ -333,10 +367,12 @@ class LibraryIndexer:
                 select(Track).where(Track.file_path == resolved_src)
             ).scalar_one_or_none()
 
+            location = session.get(ScanLocation, location_id)
+            loc_root = location.path if location is not None else None
             if src_track is not None and dest_existing is None:
                 src_track.location_id = location_id
                 src_track.file_path = resolved_dest
-                self._apply_metadata_to_track(session, src_track, meta)
+                self._apply_metadata_to_track(session, src_track, meta, location_root=loc_root)
                 return "moved"
 
             if src_track is not None and dest_existing is not None:
@@ -345,12 +381,12 @@ class LibraryIndexer:
                 src_track.missing_since = utcnow()
                 src_track.updated_at = utcnow()
                 dest_existing.location_id = location_id
-                self._apply_metadata_to_track(session, dest_existing, meta)
+                self._apply_metadata_to_track(session, dest_existing, meta, location_root=loc_root)
                 return "updated"
 
             if dest_existing is not None:
                 dest_existing.location_id = location_id
-                self._apply_metadata_to_track(session, dest_existing, meta)
+                self._apply_metadata_to_track(session, dest_existing, meta, location_root=loc_root)
                 return "updated"
 
             # Source wasn't indexed yet — index destination as new.
@@ -364,7 +400,7 @@ class LibraryIndexer:
                 title=meta.title,
                 indexed_at=utcnow(),
             )
-            self._apply_metadata_to_track(session, new_track, meta)
+            self._apply_metadata_to_track(session, new_track, meta, location_root=loc_root)
             session.add(new_track)
             return "added"
 
@@ -450,17 +486,20 @@ class LibraryIndexer:
                     }
                 )
 
+        t_start = time.monotonic()
         scan_result = scanner.scan_directory(
             root_path,
             cancel_event=cancel_event,
             progress_callback=_on_discover,
         )
         summary.files_discovered = len(scan_result.files)
+        summary.files_skipped = int(scan_result.files_skipped)
         summary.errors_count += len(scan_result.errors)
         summary.errors.extend(f"{e.path}: {e.message}" for e in scan_result.errors[:50])
 
         if scan_result.cancelled:
             summary.status = "cancelled"
+            summary.duration_seconds = round(time.monotonic() - t_start, 3)
             self._finalize_history(history_id, summary)
             return summary
 
@@ -539,12 +578,12 @@ class LibraryIndexer:
                             title=meta.title,
                             indexed_at=utcnow(),
                         )
-                        self._apply_metadata_to_track(session, track, meta)
+                        self._apply_metadata_to_track(session, track, meta, location_root=root_path)
                         session.add(track)
                         summary.files_added += 1
                     else:
                         track.location_id = location_id
-                        self._apply_metadata_to_track(session, track, meta)
+                        self._apply_metadata_to_track(session, track, meta, location_root=root_path)
                         if is_new:
                             summary.files_added += 1
                         else:
@@ -589,15 +628,18 @@ class LibraryIndexer:
                 location.status = FileAvailability.PRESENT.value
                 location.last_error = None
 
+        summary.duration_seconds = round(time.monotonic() - t_start, 3)
         self._finalize_history(history_id, summary)
         logger.info(
-            "Scan %s terminé (location=%d) : %d découverts, %d ajoutés, %d maj, %d inchangés, %d absents, %d erreurs.",
+            "Scan %s terminé (location=%d, %.2fs) : %d découverts, %d ajoutés, %d maj, %d inchangés, %d ignorés, %d absents, %d erreurs.",
             scan_type,
             location_id,
+            summary.duration_seconds,
             summary.files_discovered,
             summary.files_added,
             summary.files_updated,
             summary.files_unchanged,
+            summary.files_skipped,
             summary.files_missing,
             summary.errors_count,
         )
@@ -615,5 +657,7 @@ class LibraryIndexer:
             history.files_updated = summary.files_updated
             history.files_unchanged = summary.files_unchanged
             history.files_missing = summary.files_missing
+            history.files_skipped = summary.files_skipped
+            history.duration_seconds = summary.duration_seconds
             history.errors_count = summary.errors_count
             history.error_summary = "\n".join(summary.errors[:20]) if summary.errors else None

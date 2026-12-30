@@ -83,10 +83,23 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         ws_manager.bind_loop(asyncio.get_running_loop())
         library_manager.startup(start_watcher=start_watcher)
+        if bool(config.get("player", {}).get("restore_queue", False)):
+            saved_queue = library_manager.load_setting_from_db("player_queue_state")
+            if saved_queue:
+                audio_player.restore_queue_state(saved_queue)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
         try:
             yield
         finally:
+            try:
+                if bool(config.get("player", {}).get("restore_queue", False)):
+                    library_manager.sync_setting_to_db(
+                        "player_queue_state",
+                        audio_player.export_queue_state(),
+                        description="État de la file de lecture restaurable au démarrage",
+                    )
+            except Exception as exc:
+                logger.warning("Impossible de sauvegarder la file de lecture : %s", exc)
             audio_player.close()
             library_manager.shutdown()
             logger.info("Musicotheque backend arrêté proprement.")

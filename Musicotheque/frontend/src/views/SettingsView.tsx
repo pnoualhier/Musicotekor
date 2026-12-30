@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  Copy,
+  Database,
   Eye,
   EyeOff,
   FolderPlus,
   HardDrive,
+  Link2,
   RefreshCw,
   RotateCcw,
   Square,
@@ -14,12 +17,16 @@ import { api } from '../services/api';
 import type {
   AppSettings,
   AudioEngineInfo,
+  BackupEntry,
+  CoverCacheStats,
+  DuplicateGroup,
+  DuplicateMode,
   ScanHistoryEntry,
   ScanLocation,
   ScannerProgress,
   WatcherStatus,
 } from '../types/musicotheque';
-import { availabilityLabel, formatDateTime } from '../utils/format';
+import { availabilityLabel, formatFileSize, formatDateTime, formatDuration } from '../utils/format';
 
 interface SettingsViewProps {
   scannerProgress: ScannerProgress | null;
@@ -50,14 +57,25 @@ export function SettingsView({
   const [resyncSeconds, setResyncSeconds] = useState(300);
   const [busy, setBusy] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
+  const [relinkId, setRelinkId] = useState<number | null>(null);
+  const [relinkPath, setRelinkPath] = useState('');
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupsDir, setBackupsDir] = useState('');
+  const [confirmRestoreFile, setConfirmRestoreFile] = useState<string | null>(null);
+  const [coverCache, setCoverCache] = useState<CoverCacheStats | null>(null);
+  const [dupMode, setDupMode] = useState<DuplicateMode>('metadata');
+  const [dupGroups, setDupGroups] = useState<DuplicateGroup[] | null>(null);
+  const [dupLoading, setDupLoading] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [locRes, histRes, engRes, setRes] = await Promise.all([
+      const [locRes, histRes, engRes, setRes, bkpRes, cacheRes] = await Promise.all([
         api.getLocations(),
         api.getScanHistory(20),
         api.getEngines(),
         api.getSettings(),
+        api.getBackups().catch(() => ({ backups_dir: '', items: [] })),
+        api.getCoverCacheStats().catch(() => null),
       ]);
       setLocations(locRes.items);
       setHistory(histRes.items);
@@ -66,6 +84,9 @@ export function SettingsView({
       setConfigPath(setRes.config_path);
       setExcludedText((setRes.settings.excluded_directories ?? []).join(', '));
       setResyncSeconds(setRes.settings.watcher?.resync_interval_seconds ?? 300);
+      setBackups(bkpRes.items);
+      setBackupsDir(bkpRes.backups_dir);
+      setCoverCache(cacheRes);
     } catch (err) {
       onNotify('error', 'Erreur chargement paramètres', err instanceof Error ? err.message : undefined);
     }
@@ -193,6 +214,99 @@ export function SettingsView({
     }
   };
 
+  const handleToggleRestoreQueue = async () => {
+    if (!settings) return;
+    try {
+      await api.updateSettings({
+        player: {
+          ...settings.player,
+          restore_queue: !settings.player.restore_queue,
+        },
+      });
+      await loadAll();
+      onNotify(
+        'success',
+        !settings.player.restore_queue
+          ? 'Restauration de file activée'
+          : 'Restauration de file désactivée'
+      );
+    } catch (err) {
+      onNotify('error', 'Mise à jour impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleRelinkLocation = async (locId: number) => {
+    const cleaned = relinkPath.trim();
+    if (!cleaned) return;
+    try {
+      const res = await api.relinkLocation(locId, cleaned);
+      setRelinkId(null);
+      setRelinkPath('');
+      onNotify(
+        'success',
+        'Disque relié',
+        `${res.tracks_remapped ?? 0} piste(s) remappée(s), ${res.tracks_present_after_relink ?? 0} présente(s).`
+      );
+      await loadAll();
+      onLibraryChanged();
+    } catch (err) {
+      onNotify('error', 'Reliaison impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleCreateBackup = async () => {
+    try {
+      const res = await api.createBackup('manual');
+      onNotify('success', 'Sauvegarde créée', res.filename);
+      await loadAll();
+    } catch (err) {
+      onNotify('error', 'Sauvegarde impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleRestoreBackup = async (filename: string) => {
+    try {
+      const res = await api.restoreBackup(filename, true);
+      setConfirmRestoreFile(null);
+      onNotify(
+        'success',
+        'Base restaurée',
+        res.safety_backup ? `Instantané de sécurité : ${res.safety_backup}` : res.restored_from
+      );
+      await loadAll();
+      onLibraryChanged();
+    } catch (err) {
+      onNotify('error', 'Restauration impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handlePurgeCoverCache = async (removeAll = false) => {
+    try {
+      const res = await api.purgeCoverCache(removeAll);
+      onNotify(
+        'info',
+        'Cache des pochettes nettoyé',
+        `${res.removed_files} fichier(s) retiré(s) (${formatFileSize(res.freed_bytes)} libérés).`
+      );
+      await loadAll();
+    } catch (err) {
+      onNotify('error', 'Nettoyage impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleScanDuplicates = async (mode: DuplicateMode = dupMode) => {
+    setDupMode(mode);
+    setDupLoading(true);
+    try {
+      const res = await api.getDuplicates(mode);
+      setDupGroups(res.groups);
+    } catch (err) {
+      onNotify('error', 'Analyse doublons impossible', err instanceof Error ? err.message : undefined);
+    } finally {
+      setDupLoading(false);
+    }
+  };
+
   const scanRunning = Boolean(scannerProgress?.running);
 
   return (
@@ -286,7 +400,8 @@ export function SettingsView({
                 {scanRunning ? `Scan en cours (${scannerProgress.phase})` : 'Dernier scan terminé'}
               </span>
               <span className="font-mono-tabular text-slate-500 dark:text-slate-400">
-                {scannerProgress.discovered} découverts · {scannerProgress.added} ajoutés · {scannerProgress.updated} maj · {scannerProgress.errors_count} err.
+                {scannerProgress.discovered} découverts · {scannerProgress.added} ajoutés · {scannerProgress.updated} maj · {scannerProgress.skipped ?? 0} ignorés
+                {scannerProgress.duration_seconds ? ` · ${scannerProgress.duration_seconds.toFixed(1)}s` : ''} · {scannerProgress.errors_count} err.
               </span>
             </div>
             {scanRunning && scannerProgress.current_path && (
@@ -408,9 +523,22 @@ export function SettingsView({
                       disabled={scanRunning || !loc.enabled}
                       onClick={() => handleStartScan(false, [loc.id])}
                       aria-label="Scanner ce dossier"
+                      title="Rescanner ce dossier"
                       className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRelinkId(relinkId === loc.id ? null : loc.id);
+                        setRelinkPath(loc.path);
+                      }}
+                      aria-label="Relier ce disque à un nouveau chemin"
+                      title="Relier ce disque (point de montage modifié)"
+                      className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
                     </button>
                     {confirmRemoveId === loc.id ? (
                       <div className="flex items-center gap-1">
@@ -440,6 +568,31 @@ export function SettingsView({
                       </button>
                     )}
                   </div>
+                  {relinkId === loc.id && (
+                    <div className="w-full sm:col-span-full mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={relinkPath}
+                        onChange={(e) => setRelinkPath(e.target.value)}
+                        placeholder="Nouveau chemin absolu du disque monté"
+                        className="flex-1 min-w-[220px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1.5 text-xs font-mono-tabular"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRelinkLocation(loc.id)}
+                        className="px-3 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                      >
+                        Relier sans perdre les liens
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRelinkId(null)}
+                        className="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -488,6 +641,165 @@ export function SettingsView({
             );
           })}
         </div>
+
+        <label className="flex items-center gap-2 pt-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(settings?.player?.restore_queue)}
+            onChange={handleToggleRestoreQueue}
+            className="accent-teal-600"
+          />
+          Restaurer automatiquement la file de lecture au démarrage (sans lancer la lecture)
+        </label>
+      </section>
+
+      {/* SQLite Backups & Cover Cache */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Database className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              Sauvegardes de la base locale et cache des pochettes
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono-tabular break-all">
+              {backupsDir || 'Répertoire backups/'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreateBackup}
+              className="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold whitespace-nowrap"
+            >
+              Créer une sauvegarde
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePurgeCoverCache(false)}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              Purger pochettes inutilisées
+            </button>
+          </div>
+        </div>
+
+        {coverCache && (
+          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            Cache pochettes : {coverCache.items} image(s) · {formatFileSize(coverCache.size_bytes)}
+          </p>
+        )}
+
+        {backups.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">Aucune sauvegarde disponible.</p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden text-xs">
+            {backups.map((bkp) => (
+              <div key={bkp.filename} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono-tabular font-medium text-slate-800 dark:text-slate-200 truncate">
+                    {bkp.filename}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {formatDateTime(bkp.created_at)} · {formatFileSize(bkp.size_bytes)}
+                  </p>
+                </div>
+                {confirmRestoreFile === bkp.filename ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreBackup(bkp.filename)}
+                      className="px-2.5 py-1 rounded-md bg-amber-600 text-white font-semibold"
+                    >
+                      Confirmer restauration
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRestoreFile(null)}
+                      className="px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRestoreFile(bkp.filename)}
+                    className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Restaurer
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Duplicates detection (strictly read-only) */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Copy className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              Détection des doublons (lecture seule)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Aucun fichier n&apos;est jamais supprimé automatiquement.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={dupMode}
+              onChange={(e) => setDupMode(e.target.value as DuplicateMode)}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1.5 text-xs"
+            >
+              <option value="metadata">Métadonnées exactes</option>
+              <option value="probable">Doublons probables (±2 s)</option>
+              <option value="size">Taille identique</option>
+              <option value="exact">Empreinte SHA-256</option>
+            </select>
+            <button
+              type="button"
+              disabled={dupLoading}
+              onClick={() => handleScanDuplicates(dupMode)}
+              className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+            >
+              {dupLoading ? 'Analyse…' : 'Analyser'}
+            </button>
+          </div>
+        </div>
+
+        {dupGroups !== null && (
+          dupGroups.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Aucun doublon détecté avec ce critère.
+            </p>
+          ) : (
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {dupGroups.map((group, idx) => (
+                <div
+                  key={`${group.key || group.hash || idx}`}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161A23] p-3 space-y-1.5 text-xs"
+                >
+                  <div className="font-semibold text-slate-800 dark:text-slate-200">
+                    Groupe {idx + 1} · {group.count} fichiers
+                  </div>
+                  {group.tracks.map((tr) => (
+                    <div key={tr.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate max-w-md text-slate-700 dark:text-slate-300">
+                        {tr.artist ? `${tr.artist} — ` : ''}{tr.title}
+                        <span className="font-mono-tabular text-slate-400 ml-2">{tr.file_path}</span>
+                      </span>
+                      <span className="font-mono-tabular text-slate-500 shrink-0">
+                        {tr.file_format.toUpperCase()} · {formatDuration(tr.duration_seconds)} · {formatFileSize(tr.file_size)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )
+        )}
       </section>
 
       {/* Exclusions & periodic resync */}
@@ -551,7 +863,9 @@ export function SettingsView({
                   <th className="py-2 px-2 text-right font-medium">Découverts</th>
                   <th className="py-2 px-2 text-right font-medium">Ajoutés</th>
                   <th className="py-2 px-2 text-right font-medium">Maj</th>
+                  <th className="py-2 px-2 text-right font-medium">Ignorés</th>
                   <th className="py-2 px-2 text-right font-medium">Absents</th>
+                  <th className="py-2 px-2 text-right font-medium">Durée</th>
                   <th className="py-2 pl-2 text-right font-medium">Erreurs</th>
                 </tr>
               </thead>
@@ -566,7 +880,11 @@ export function SettingsView({
                     <td className="py-2 px-2 text-right">{entry.files_discovered}</td>
                     <td className="py-2 px-2 text-right">{entry.files_added}</td>
                     <td className="py-2 px-2 text-right">{entry.files_updated}</td>
+                    <td className="py-2 px-2 text-right">{entry.files_skipped ?? 0}</td>
                     <td className="py-2 px-2 text-right">{entry.files_missing}</td>
+                    <td className="py-2 px-2 text-right">
+                      {entry.duration_seconds != null ? `${entry.duration_seconds.toFixed(1)}s` : '—'}
+                    </td>
                     <td className="py-2 pl-2 text-right text-amber-600 dark:text-amber-400">
                       {entry.errors_count > 0 ? entry.errors_count : '0'}
                     </td>

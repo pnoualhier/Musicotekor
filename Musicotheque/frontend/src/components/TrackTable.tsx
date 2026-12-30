@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronUp,
+  Edit3,
   Heart,
   ListPlus,
   MoreHorizontal,
@@ -26,6 +27,7 @@ interface TrackTableProps {
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
+  onEditMetadata?: (track: Track) => void;
   onRemoveFromPlaylist?: (track: Track) => void;
   onMoveInPlaylist?: (index: number, direction: 'up' | 'down') => void;
   showIndex?: boolean;
@@ -59,6 +61,7 @@ export function TrackTable({
   onToggleFavorite,
   onAddToQueue,
   onOpenPlaylistPicker,
+  onEditMetadata,
   onRemoveFromPlaylist,
   onMoveInPlaylist,
   showIndex = false,
@@ -320,6 +323,19 @@ export function TrackTable({
             <Heart className={`w-3.5 h-3.5 ${menu.track.is_favorite ? 'fill-rose-500 text-rose-500' : ''}`} />
             {menu.track.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
           </button>
+          {onEditMetadata && (
+            <button
+              type="button"
+              onClick={() => {
+                onEditMetadata(menu.track);
+                setMenu(null);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              Modifier les tags…
+            </button>
+          )}
           {onRemoveFromPlaylist && (
             <>
               <div className="my-1 border-t border-slate-100 dark:border-slate-800" />

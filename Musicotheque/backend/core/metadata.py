@@ -47,12 +47,41 @@ class TrackMetadata:
     genre: str | None = None
     year: int | None = None
     track_number: int | None = None
+    track_total: int | None = None
     disc_number: int | None = None
+    composer: str | None = None
+    author: str | None = None
+    comment: str | None = None
+    musicbrainz_track_id: str | None = None
+    musicbrainz_album_id: str | None = None
+    musicbrainz_artist_id: str | None = None
+    isrc: str | None = None
+    has_cover: bool = False
+    cover_source: str | None = None
     duration_seconds: float | None = None
     bitrate_kbps: int | None = None
     sample_rate_hz: int | None = None
     channels: int | None = None
     metadata_error: str | None = None
+
+
+FOLDER_COVER_NAMES = ("cover", "folder", "front", "album")
+FOLDER_COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+MAX_FOLDER_COVER_BYTES = 12 * 1024 * 1024  # 12 MiB safety cap
+
+WRITABLE_TAG_FIELDS = (
+    "title",
+    "artist",
+    "album",
+    "album_artist",
+    "genre",
+    "year",
+    "track_number",
+    "disc_number",
+    "composer",
+    "author",
+    "comment",
+)
 
 
 def _clean_text(value: Any) -> str | None:
@@ -131,6 +160,16 @@ def _parse_int_prefix(raw: Any) -> int | None:
         return None
 
 
+def _parse_int_pair(raw: str | None) -> tuple[int | None, int | None]:
+    """Parse values like '3/12' into (3, 12)."""
+    if not raw:
+        return None, None
+    parts = str(raw).split("/", 1)
+    first = _parse_int_prefix(parts[0])
+    total = _parse_int_prefix(parts[1]) if len(parts) > 1 else None
+    return first, total if (total is not None and total > 0) else None
+
+
 def _parse_year(raw: str | None) -> int | None:
     if not raw:
         return None
@@ -146,18 +185,19 @@ def _parse_year(raw: str | None) -> int | None:
     return None
 
 
-def _parse_mp4_tuple(tags: Any, key: str) -> int | None:
+def _parse_mp4_tuple(tags: Any, key: str) -> tuple[int | None, int | None]:
     try:
         val = tags.get(key)
         if not val:
-            return None
+            return None, None
         first = val[0]
         if isinstance(first, tuple) and first:
-            num = int(first[0])
-            return num if num > 0 else None
-        return _parse_int_prefix(first)
+            num = int(first[0]) if first[0] else None
+            total = int(first[1]) if len(first) > 1 and first[1] else None
+            return (num if num and num > 0 else None), (total if total and total > 0 else None)
+        return _parse_int_prefix(first), None
     except Exception:
-        return None
+        return None, None
 
 
 def _normalize_format(path: Path, audio: Any | None) -> str:
@@ -167,6 +207,90 @@ def _normalize_format(path: Path, audio: Any | None) -> str:
     if audio is not None and audio.mime:
         return str(audio.mime[0]).split("/")[-1].lower()
     return "unknown"
+
+
+def _detect_embedded_cover(audio: Any) -> bool:
+    """Quickly detect whether Mutagen audio object contains embedded cover art."""
+    if getattr(audio, "pictures", None):
+        return True
+    tags = getattr(audio, "tags", None)
+    if not tags:
+        return False
+    try:
+        for key in tags.keys():
+            lk = str(key).lower()
+            if str(key).startswith("APIC") or lk in ("covr", "metadata_block_picture"):
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def find_folder_cover(file_path: str | os.PathLike[str]) -> tuple[Path, str] | None:
+    """Locate an authentic cover image adjacent to an audio file (cover/folder/front/album)."""
+    resolved = Path(os.path.realpath(str(file_path)))
+    parent = resolved.parent
+    if not parent.is_dir():
+        return None
+
+    mime_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }
+    try:
+        entries = list(os.scandir(parent))
+    except OSError:
+        return None
+
+    by_lower: dict[str, Path] = {}
+    for entry in entries:
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            by_lower[entry.name.lower()] = Path(entry.path)
+        except OSError:
+            continue
+
+    for base_name in FOLDER_COVER_NAMES:
+        for ext in FOLDER_COVER_EXTS:
+            candidate = by_lower.get(f"{base_name}{ext}")
+            if candidate is None:
+                continue
+            try:
+                size = candidate.stat().st_size
+                if 0 < size <= MAX_FOLDER_COVER_BYTES:
+                    return candidate, mime_map[ext]
+            except OSError:
+                continue
+    return None
+
+
+def _extract_id3_ufid_or_txxx(tags: Any, desc_keys: tuple[str, ...]) -> str | None:
+    lower_targets = {d.lower() for d in desc_keys}
+    try:
+        for key, value in tags.items():
+            key_str = str(key)
+            if key_str.startswith("TXXX:"):
+                desc = key_str[5:].strip().lower()
+                if desc in lower_targets:
+                    return _clean_text(value)
+    except Exception:
+        return None
+    return None
+
+
+def _extract_id3_comment(tags: Any) -> str | None:
+    try:
+        for key, value in tags.items():
+            if str(key).startswith("COMM"):
+                cleaned = _clean_text(value)
+                if cleaned:
+                    return cleaned
+    except Exception:
+        return None
+    return None
 
 
 def extract_metadata(file_path: str | os.PathLike[str], stat_result: os.stat_result | None = None) -> TrackMetadata:
@@ -203,6 +327,14 @@ def extract_metadata(file_path: str | os.PathLike[str], stat_result: os.stat_res
         return meta
 
     meta.file_format = _normalize_format(resolved, audio)
+
+    # Detect cover availability strictly read-only.
+    if _detect_embedded_cover(audio):
+        meta.has_cover = True
+        meta.cover_source = "embedded"
+    elif find_folder_cover(resolved) is not None:
+        meta.has_cover = True
+        meta.cover_source = "folder"
 
     # Technical stream properties
     info = getattr(audio, "info", None)
@@ -269,23 +401,82 @@ def extract_metadata(file_path: str | os.PathLike[str], stat_result: os.stat_res
     )
     meta.year = _parse_year(raw_year)
 
-    # Track number (supports ID3 TRCK, Vorbis tracknumber, MP4 trkn, ASF WM/TrackNumber)
-    mp4_track = _parse_mp4_tuple(tags, "trkn")
+    # Track number & total (supports ID3 TRCK '3/12', Vorbis tracknumber/tracktotal, MP4 trkn, ASF)
+    mp4_track, mp4_total = _parse_mp4_tuple(tags, "trkn")
     if mp4_track is not None:
         meta.track_number = mp4_track
+        meta.track_total = mp4_total
     else:
-        meta.track_number = _parse_int_prefix(
+        tr_num, tr_tot = _parse_int_pair(
             _extract_first(tags, ("TRCK", "tracknumber", "track", "WM/TrackNumber"))
         )
+        meta.track_number = tr_num
+        if tr_tot is not None:
+            meta.track_total = tr_tot
+        else:
+            meta.track_total = _parse_int_prefix(
+                _extract_first(tags, ("tracktotal", "totaltracks"))
+            )
 
     # Disc number (supports ID3 TPOS, Vorbis discnumber, MP4 disk, ASF WM/PartOfSet)
-    mp4_disc = _parse_mp4_tuple(tags, "disk")
+    mp4_disc, _ = _parse_mp4_tuple(tags, "disk")
     if mp4_disc is not None:
         meta.disc_number = mp4_disc
     else:
         meta.disc_number = _parse_int_prefix(
             _extract_first(tags, ("TPOS", "discnumber", "disc", "WM/PartOfSet"))
         )
+
+    # Extended editorial/technical tags (strictly local file tags, distinct from Culture catalog).
+    meta.composer = _extract_first(tags, ("TCOM", "composer", "\xa9wrt", "WM/Composer"))
+    meta.author = _extract_first(tags, ("TEXT", "lyricist", "author", "writer", "WM/Writer"))
+    meta.comment = _extract_first(tags, ("comment", "description", "\xa9cmt")) or _extract_id3_comment(tags)
+    meta.isrc = _extract_first(
+        tags,
+        ("TSRC", "isrc", "WM/ISRC", "----:com.apple.iTunes:ISRC"),
+    ) or _extract_id3_ufid_or_txxx(tags, ("isrc",))
+    if meta.isrc:
+        meta.isrc = meta.isrc.strip().upper()[:32]
+
+    meta.musicbrainz_track_id = (
+        _extract_first(
+            tags,
+            (
+                "musicbrainz_trackid",
+                "musicbrainz_recordingid",
+                "----:com.apple.iTunes:MusicBrainz Track Id",
+            ),
+        )
+        or _extract_id3_ufid_or_txxx(tags, ("musicbrainz track id", "musicbrainz_trackid"))
+    )
+    meta.musicbrainz_album_id = (
+        _extract_first(
+            tags,
+            (
+                "musicbrainz_albumid",
+                "----:com.apple.iTunes:MusicBrainz Album Id",
+            ),
+        )
+        or _extract_id3_ufid_or_txxx(tags, ("musicbrainz album id", "musicbrainz_albumid"))
+    )
+    meta.musicbrainz_artist_id = (
+        _extract_first(
+            tags,
+            (
+                "musicbrainz_artistid",
+                "----:com.apple.iTunes:MusicBrainz Artist Id",
+            ),
+        )
+        or _extract_id3_ufid_or_txxx(tags, ("musicbrainz artist id", "musicbrainz_artistid"))
+    )
+
+    # Normalize UUID lengths to prevent oversized DB fields.
+    if meta.musicbrainz_track_id:
+        meta.musicbrainz_track_id = meta.musicbrainz_track_id.strip()[:64]
+    if meta.musicbrainz_album_id:
+        meta.musicbrainz_album_id = meta.musicbrainz_album_id.strip()[:64]
+    if meta.musicbrainz_artist_id:
+        meta.musicbrainz_artist_id = meta.musicbrainz_artist_id.strip()[:64]
 
     return meta
 
@@ -356,4 +547,131 @@ def extract_embedded_cover(file_path: str | os.PathLike[str]) -> tuple[bytes, st
         pass
 
     return None
+
+
+def write_track_tags(
+    file_path: str | os.PathLike[str],
+    patch: dict[str, Any],
+    *,
+    confirm_write: bool = False,
+) -> list[str]:
+    """Explicit opt-in tag writer. NEVER invoked during scan or indexing.
+
+    Raises ValueError unless confirm_write is strictly True.
+    Returns the list of field names actually written.
+    """
+    if confirm_write is not True:
+        raise ValueError("Confirmation explicite requise avant de modifier les tags d'un fichier audio.")
+
+    resolved = Path(os.path.realpath(str(file_path)))
+    if not resolved.is_file():
+        raise FileNotFoundError("Fichier audio introuvable sur le disque.")
+
+    filtered = {k: v for k, v in patch.items() if k in WRITABLE_TAG_FIELDS}
+    if not filtered:
+        raise ValueError("Aucun tag modifiable fourni.")
+
+    audio = MutagenFile(str(resolved), easy=False)
+    if audio is None:
+        raise ValueError("Format audio non reconnu ou non modifiable.")
+
+    if getattr(audio, "tags", None) is None:
+        try:
+            audio.add_tags()
+        except Exception as exc:
+            raise ValueError(f"Impossible d'initialiser les tags pour ce fichier : {exc}") from exc
+
+    tags = audio.tags
+    ext = resolved.suffix.lower()
+    written: list[str] = []
+
+    if ext in (".mp3", ".wav", ".aiff", ".aif"):
+        from mutagen.id3 import COMM, TALB, TCOM, TCON, TDRC, TEXT, TIT2, TPE1, TPE2, TPOS, TRCK
+
+        frame_map = {
+            "title": ("TIT2", TIT2),
+            "artist": ("TPE1", TPE1),
+            "album": ("TALB", TALB),
+            "album_artist": ("TPE2", TPE2),
+            "genre": ("TCON", TCON),
+            "year": ("TDRC", TDRC),
+            "track_number": ("TRCK", TRCK),
+            "disc_number": ("TPOS", TPOS),
+            "composer": ("TCOM", TCOM),
+            "author": ("TEXT", TEXT),
+        }
+        for field, value in filtered.items():
+            if field == "comment":
+                tags.delall("COMM")
+                if value not in (None, ""):
+                    tags.add(COMM(encoding=3, lang="eng", desc="", text=[str(value).strip()]))
+                written.append(field)
+                continue
+            frame_id, frame_cls = frame_map[field]
+            tags.delall(frame_id)
+            if value not in (None, ""):
+                tags.add(frame_cls(encoding=3, text=[str(value).strip()]))
+            written.append(field)
+
+    elif ext in (".flac", ".ogg", ".oga", ".opus"):
+        vorbis_map = {
+            "title": "title",
+            "artist": "artist",
+            "album": "album",
+            "album_artist": "albumartist",
+            "genre": "genre",
+            "year": "date",
+            "track_number": "tracknumber",
+            "disc_number": "discnumber",
+            "composer": "composer",
+            "author": "lyricist",
+            "comment": "comment",
+        }
+        for field, value in filtered.items():
+            key = vorbis_map[field]
+            if value in (None, ""):
+                if key in tags:
+                    del tags[key]
+            else:
+                tags[key] = [str(value).strip()]
+            written.append(field)
+
+    elif ext in (".m4a", ".mp4", ".aac"):
+        mp4_text_map = {
+            "title": "\xa9nam",
+            "artist": "\xa9ART",
+            "album": "\xa9alb",
+            "album_artist": "aART",
+            "genre": "\xa9gen",
+            "year": "\xa9day",
+            "composer": "\xa9wrt",
+            "comment": "\xa9cmt",
+            "author": "\xa9aut",
+        }
+        for field, value in filtered.items():
+            if field == "track_number":
+                if value in (None, ""):
+                    tags.pop("trkn", None)
+                else:
+                    tags["trkn"] = [(int(value), 0)]
+                written.append(field)
+            elif field == "disc_number":
+                if value in (None, ""):
+                    tags.pop("disk", None)
+                else:
+                    tags["disk"] = [(int(value), 0)]
+                written.append(field)
+            else:
+                atom = mp4_text_map[field]
+                if value in (None, ""):
+                    tags.pop(atom, None)
+                else:
+                    tags[atom] = [str(value).strip()]
+                written.append(field)
+    else:
+        raise ValueError(f"Écriture des tags non supportée pour le format '{ext}'.")
+
+    audio.save()
+    return written
+
 

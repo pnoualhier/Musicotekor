@@ -18,6 +18,7 @@ export interface Track {
   id: number;
   location_id: number;
   file_path: string;
+  relative_path?: string | null;
   filename: string;
   file_format: string;
   file_size: number;
@@ -33,7 +34,17 @@ export interface Track {
   genre: string | null;
   year: number | null;
   track_number: number | null;
+  track_total?: number | null;
   disc_number: number | null;
+  composer?: string | null;
+  author?: string | null;
+  comment?: string | null;
+  musicbrainz_track_id?: string | null;
+  musicbrainz_album_id?: string | null;
+  musicbrainz_artist_id?: string | null;
+  isrc?: string | null;
+  has_cover?: boolean | null;
+  cover_source?: string | null;
   duration_seconds: number | null;
   bitrate_kbps: number | null;
   sample_rate_hz: number | null;
@@ -144,6 +155,8 @@ export interface ScannerProgress {
   updated: number;
   unchanged: number;
   missing: number;
+  skipped?: number;
+  duration_seconds?: number;
   errors_count: number;
   current_path: string;
   started_at: string | null;
@@ -162,6 +175,8 @@ export interface ScanHistoryEntry {
   files_updated: number;
   files_unchanged: number;
   files_missing: number;
+  files_skipped?: number;
+  duration_seconds?: number | null;
   errors_count: number;
   error_summary: string | null;
 }
@@ -200,13 +215,48 @@ export interface PlayerStatus {
   position_seconds: number;
   duration_seconds: number;
   volume: number;
+  muted?: boolean;
   shuffle: boolean;
   repeat_mode: RepeatMode;
   current_track: Track | null;
   queue_length: number;
   queue_index: number;
   last_error: string | null;
+  restore_warning?: string | null;
   engine: AudioEngineInfo;
+}
+
+export type DuplicateMode = 'metadata' | 'size' | 'probable' | 'exact';
+
+export interface DuplicateGroup {
+  match_type?: string;
+  key?: string;
+  hash?: string;
+  count: number;
+  tracks: Array<{
+    id: number;
+    title: string;
+    artist: string | null;
+    album: string | null;
+    file_path: string;
+    file_size: number;
+    file_format: string;
+    duration_seconds: number | null;
+    bitrate_kbps?: number | null;
+  }>;
+}
+
+export interface BackupEntry {
+  filename: string;
+  size_bytes: number;
+  label: string;
+  created_at: string;
+}
+
+export interface CoverCacheStats {
+  cache_dir: string;
+  items: number;
+  size_bytes: number;
 }
 
 export interface QueueSnapshot {

@@ -126,7 +126,10 @@ class AudioPlayer:
         self._state: PlaybackState = PlaybackState.STOPPED
         self._current_track: dict[str, Any] | None = None
         self._last_error: str | None = None
+        self._restore_warning: str | None = None
         self._volume: int = self._engine.set_volume(max(0, min(int(initial_volume), 100)))
+        self._muted: bool = self._volume == 0
+        self._last_nonzero_volume: int = self._volume if self._volume > 0 else 80
 
         # Active listening session tracking
         self._session_track_id: int | None = None
@@ -284,6 +287,7 @@ class AudioPlayer:
                 self._current_track = track
                 self._state = PlaybackState.PLAYING
                 self._last_error = None
+                self._restore_warning = None
                 self._session_track_id = target_id
                 self._session_started_at = datetime.now(timezone.utc)
                 self._session_source = (source or "library").strip()[:64]
@@ -379,7 +383,29 @@ class AudioPlayer:
 
     def set_volume(self, volume: int) -> dict[str, Any]:
         with self._lock:
-            self._volume = self._engine.set_volume(max(0, min(int(volume), 100)))
+            clamped = max(0, min(int(volume), 100))
+            if clamped > 0:
+                self._last_nonzero_volume = clamped
+                self._muted = False
+            else:
+                self._muted = True
+            self._volume = self._engine.set_volume(clamped)
+            status = self.get_status()
+        self._emit_state()
+        return status
+
+    def set_muted(self, muted: bool | None = None) -> dict[str, Any]:
+        with self._lock:
+            target_muted = (not self._muted) if muted is None else bool(muted)
+            if target_muted:
+                if self._volume > 0:
+                    self._last_nonzero_volume = self._volume
+                self._volume = self._engine.set_volume(0)
+                self._muted = True
+            else:
+                restore_vol = self._last_nonzero_volume if self._last_nonzero_volume > 0 else 80
+                self._volume = self._engine.set_volume(restore_vol)
+                self._muted = False
             status = self.get_status()
         self._emit_state()
         return status
@@ -396,6 +422,94 @@ class AudioPlayer:
         self._emit_state()
         return status
 
+    def export_queue_state(self) -> dict[str, Any]:
+        """Serialize queue items, active track, position, shuffle, and repeat mode for persistence."""
+        with self._lock:
+            snap = self.queue.snapshot()
+            pos = 0.0
+            try:
+                pos = float(self._engine.get_position() or 0.0)
+            except Exception:
+                pos = 0.0
+            return {
+                "items": [int(i) for i in snap["items"]],
+                "current_index": int(snap["current_index"]),
+                "current_track_id": int(self._current_track["id"]) if self._current_track else None,
+                "position_seconds": round(max(0.0, pos), 2),
+                "shuffle": bool(snap["shuffle"]),
+                "repeat_mode": str(snap["repeat_mode"]),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def restore_queue_state(self, state: dict[str, Any] | None) -> dict[str, Any]:
+        """Restore persisted queue without auto-playing; warn explicitly if tracks are missing/inaccessible."""
+        if not isinstance(state, dict):
+            return {"restored": False, "warning": None, "count": 0}
+        raw_items = state.get("items") or []
+        valid_ids = [int(i) for i in raw_items if isinstance(i, int) or (isinstance(i, str) and i.isdigit())]
+        if not valid_ids:
+            return {"restored": False, "warning": None, "count": 0}
+
+        start_index = int(state.get("current_index", 0) or 0)
+        start_index = max(0, min(start_index, len(valid_ids) - 1))
+        saved_track_id = state.get("current_track_id")
+        if saved_track_id in valid_ids:
+            start_index = valid_ids.index(saved_track_id)
+
+        warning: str | None = None
+        missing_count = 0
+        restored_track: dict[str, Any] | None = None
+
+        with self._lock:
+            self.queue.set_shuffle(bool(state.get("shuffle", False)))
+            repeat_mode = str(state.get("repeat_mode", "off"))
+            if repeat_mode in ("off", "one", "all"):
+                self.queue.set_repeat_mode(repeat_mode)
+            self.queue.set_queue(valid_ids, start_index=start_index)
+
+            target_id = valid_ids[start_index]
+            for tid in valid_ids:
+                tr = self._track_resolver(tid)
+                if tr is None:
+                    missing_count += 1
+                    continue
+                fp = tr.get("file_path") or ""
+                if not fp or not os.path.isfile(fp) or not self._path_authorizer(fp):
+                    missing_count += 1
+                if tid == target_id:
+                    restored_track = tr
+
+            if restored_track is not None:
+                fp = restored_track.get("file_path") or ""
+                if not fp or not os.path.isfile(fp):
+                    warning = (
+                        f"File restaurée : la piste « {restored_track.get('title', target_id)} » "
+                        "est actuellement introuvable ou sur un disque déconnecté."
+                    )
+                elif not self._path_authorizer(fp):
+                    warning = (
+                        f"File restaurée : la piste « {restored_track.get('title', target_id)} » "
+                        "n'est plus dans un emplacement autorisé."
+                    )
+                else:
+                    self._current_track = restored_track
+                    self._state = PlaybackState.STOPPED
+            else:
+                warning = "File restaurée, mais la piste active précédente n'existe plus dans la bibliothèque."
+
+            if not warning and missing_count > 0:
+                warning = (
+                    f"File restaurée ({len(valid_ids)} titres), mais {missing_count} "
+                    "fichier(s) sont actuellement inaccessibles ou absents."
+                )
+
+            self._restore_warning = warning
+            if warning:
+                logger.warning(warning)
+
+        self._emit_state()
+        return {"restored": True, "warning": warning, "count": len(valid_ids), "missing_count": missing_count}
+
     def get_status(self) -> dict[str, Any]:
         with self._lock:
             duration = self._engine.get_duration()
@@ -410,12 +524,14 @@ class AudioPlayer:
                 "position_seconds": round(position, 2),
                 "duration_seconds": round(duration, 2),
                 "volume": self._volume,
+                "muted": self._muted,
                 "shuffle": self.queue.snapshot()["shuffle"],
                 "repeat_mode": self.queue.snapshot()["repeat_mode"],
                 "current_track": self._current_track,
                 "queue_length": self.queue.snapshot()["length"],
                 "queue_index": self.queue.snapshot()["current_index"],
                 "last_error": self._last_error,
+                "restore_warning": self._restore_warning,
                 "engine": {
                     "name": info.name,
                     "display_name": info.display_name,

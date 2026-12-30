@@ -140,3 +140,116 @@ class DuplicateDetector:
             for digest, items in by_hash.items()
             if len(items) > 1
         ]
+
+    def find_by_size(self) -> list[dict[str, Any]]:
+        """Group present tracks sharing identical byte size (fast pre-check, never auto-deletes)."""
+        with self.db.session() as session:
+            tracks = session.execute(
+                select(Track)
+                .options(joinedload(Track.artist), joinedload(Track.album))
+                .where(Track.availability == FileAvailability.PRESENT.value)
+                .where(Track.file_size > 0)
+            ).scalars().all()
+
+        by_size: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for tr in tracks:
+            by_size[int(tr.file_size)].append(
+                {
+                    "id": tr.id,
+                    "title": tr.title,
+                    "artist": tr.artist.name if tr.artist else None,
+                    "album": tr.album.title if tr.album else None,
+                    "file_path": tr.file_path,
+                    "file_size": tr.file_size,
+                    "file_format": tr.file_format,
+                    "duration_seconds": tr.duration_seconds,
+                    "bitrate_kbps": tr.bitrate_kbps,
+                }
+            )
+        return [
+            {
+                "match_type": "size",
+                "key": str(size),
+                "count": len(items),
+                "tracks": items,
+            }
+            for size, items in sorted(by_size.items(), key=lambda kv: kv[0], reverse=True)
+            if len(items) > 1
+        ]
+
+    def find_probable(self, *, duration_tolerance_seconds: float = 2.0) -> list[dict[str, Any]]:
+        """Group likely duplicates by normalized (artist, title) with ±2s duration tolerance."""
+        import re
+        import unicodedata
+
+        def _norm(text: str | None) -> str:
+            if not text:
+                return ""
+            nfd = unicodedata.normalize("NFKD", text.lower())
+            ascii_only = "".join(ch for ch in nfd if not unicodedata.combining(ch))
+            cleaned = re.sub(r"[^a-z0-9]+", " ", ascii_only)
+            return " ".join(cleaned.split())
+
+        with self.db.session() as session:
+            tracks = session.execute(
+                select(Track)
+                .options(joinedload(Track.artist), joinedload(Track.album))
+                .where(Track.availability == FileAvailability.PRESENT.value)
+            ).scalars().all()
+
+        buckets: dict[tuple[str, str], list[Track]] = defaultdict(list)
+        for tr in tracks:
+            title_k = _norm(tr.title)
+            if not title_k:
+                continue
+            artist_k = _norm(tr.artist.name if tr.artist else "")
+            buckets[(artist_k, title_k)].append(tr)
+
+        groups: list[dict[str, Any]] = []
+        for (artist_k, title_k), items in buckets.items():
+            if len(items) < 2:
+                continue
+            # Sub-cluster by duration within tolerance.
+            items_sorted = sorted(items, key=lambda t: t.duration_seconds if t.duration_seconds is not None else -1.0)
+            clusters: list[list[Track]] = []
+            for tr in items_sorted:
+                placed = False
+                for cluster in clusters:
+                    ref = cluster[0]
+                    if tr.duration_seconds is None or ref.duration_seconds is None:
+                        cluster.append(tr)
+                        placed = True
+                        break
+                    if abs(tr.duration_seconds - ref.duration_seconds) <= duration_tolerance_seconds:
+                        cluster.append(tr)
+                        placed = True
+                        break
+                if not placed:
+                    clusters.append([tr])
+
+            for idx, cluster in enumerate(clusters):
+                if len(cluster) < 2:
+                    continue
+                groups.append(
+                    {
+                        "match_type": "probable",
+                        "key": f"{artist_k}|{title_k}|{idx}",
+                        "count": len(cluster),
+                        "tracks": [
+                            {
+                                "id": tr.id,
+                                "title": tr.title,
+                                "artist": tr.artist.name if tr.artist else None,
+                                "album": tr.album.title if tr.album else None,
+                                "file_path": tr.file_path,
+                                "file_size": tr.file_size,
+                                "file_format": tr.file_format,
+                                "duration_seconds": tr.duration_seconds,
+                                "bitrate_kbps": tr.bitrate_kbps,
+                            }
+                            for tr in cluster
+                        ],
+                    }
+                )
+        return groups
+

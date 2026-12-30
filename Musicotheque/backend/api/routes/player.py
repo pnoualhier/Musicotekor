@@ -27,6 +27,10 @@ class VolumeRequest(BaseModel):
     volume: int = Field(..., ge=0, le=100)
 
 
+class MuteRequest(BaseModel):
+    muted: bool | None = None
+
+
 class ShuffleRequest(BaseModel):
     enabled: bool
 
@@ -164,6 +168,12 @@ def set_volume(payload: VolumeRequest, services: AppServices = Depends(get_servi
     status = services.player.set_volume(payload.volume)
     services.config.update({"player": {"volume": status["volume"]}})
     return status
+
+
+@router.post("/mute")
+def set_mute(payload: MuteRequest | None = None, services: AppServices = Depends(get_services)):
+    desired = payload.muted if payload is not None else None
+    return services.player.set_muted(desired)
 
 
 @router.post("/shuffle")
