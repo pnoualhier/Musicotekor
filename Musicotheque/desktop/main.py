@@ -180,13 +180,77 @@ def has_qt_webengine() -> bool:
         return False
 
 
-def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None) -> int:
+APP_ICON_NAME = "musicotekor"
+DESKTOP_FILE_NAME = "musicotekor"
+
+BACKEND_EXIT_MESSAGES = {
+    3: (
+        "Un autre backend Musicotekor utilise déjà votre bibliothèque mais ne répond pas sur {url}.\n"
+        "S'il s'agit du service utilisateur, vérifiez-le avec : systemctl --user status musicotekor"
+    ),
+    4: (
+        "La base de données n'a pas pu être mise à jour. Elle n'a pas été modifiée par la migration "
+        "en échec, et une sauvegarde a été faite avant toute mise à jour.\nDétails dans le journal : {log}"
+    ),
+}
+
+
+def describe_backend_failure(exc: Exception, base_url: str) -> str:
+    """Human-readable explanation for a backend that could not start."""
+    try:
+        from backend.utils.paths import get_log_file
+
+        log = str(get_log_file())
+    except Exception:
+        log = "~/.local/state/musicotekor/logs/"
+    code = getattr(exc, "returncode", None)
+    if code in BACKEND_EXIT_MESSAGES:
+        return BACKEND_EXIT_MESSAGES[code].format(url=base_url, log=log)
+    if isinstance(exc, TimeoutError):
+        return f"{exc}\nLe port est peut-être occupé par un autre programme (option --port).\nJournal : {log}"
+    return f"{exc}\nJournal : {log}"
+
+
+class BackendStartError(RuntimeError):
+    def __init__(self, message: str, returncode: int | None = None) -> None:
+        super().__init__(message)
+        self.returncode = returncode
+
+
+def _create_qt_app(argv: list[str]):
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+
+    # argv[0] becomes the X11 WM_CLASS instance name: "musicotekor" (not "main.py"), so that the
+    # desktop environment links the window to musicotekor.desktop (StartupWMClass) and its icon.
+    app = QApplication.instance() or QApplication([DESKTOP_FILE_NAME, *argv[1:]])
+    app.setApplicationName("Musicotekor")
+    app.setApplicationDisplayName("Musicothèque")
+    app.setOrganizationName("Musicotekor")
+    app.setDesktopFileName(DESKTOP_FILE_NAME)  # Wayland/X11: links the window to musicotekor.desktop
+    app.setWindowIcon(QIcon.fromTheme(APP_ICON_NAME, QIcon.fromTheme("audio-x-generic")))
+    return app
+
+
+def _show_startup_error(message: str) -> None:
+    try:
+        from PySide6.QtWidgets import QMessageBox
+
+        QMessageBox.critical(None, "Musicotekor ne peut pas démarrer", message)
+    except Exception:
+        pass
+
+
+def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None, guard=None) -> int:
     """Launch the native PySide6 + Qt WebEngine window."""
     from PySide6.QtCore import QTimer, QUrl
     from PySide6.QtGui import QAction, QKeySequence
+    from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMenu, QMessageBox, QSystemTrayIcon
+
+    from desktop.integration import TrackNotifier, load_prefs, notification_text, save_prefs
 
     parsed_base = urllib.parse.urlparse(base_url)
     allowed_netloc = parsed_base.netloc.lower()
@@ -204,14 +268,13 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None)
                 return True
             return False
 
-    app = QApplication(sys.argv)
-    app.setApplicationName("Musicothèque")
-    app.setOrganizationName("Musicothèque")
-    if hasattr(app, "setDesktopFileName"):
-        app.setDesktopFileName("musicotheque")
+    app = _create_qt_app(sys.argv)
+    app.setQuitOnLastWindowClosed(False)  # quitting is explicit (window close or tray "Quitter")
+    prefs = load_prefs()
 
     window = QMainWindow()
     window.setWindowTitle("Musicothèque")
+    window.setWindowIcon(app.windowIcon())
     window.setMinimumSize(960, 640)
     window.resize(1320, 840)
 
@@ -239,6 +302,22 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None)
         except Exception:
             pass
         stop_backend_subprocess(backend_proc)
+        if guard is not None:
+            guard.release()
+
+    really_quitting = {"value": False}
+
+    def quit_app() -> None:
+        really_quitting["value"] = True
+        window.close()
+        app.quit()
+
+    def activate_window() -> None:
+        if window.isMinimized() or not window.isVisible():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
 
     def add_folder() -> None:
         folder = QFileDialog.getExistingDirectory(
@@ -272,7 +351,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None)
     file_menu.addSeparator()
     quit_action = QAction("&Quitter", window)
     quit_action.setShortcut(QKeySequence("Ctrl+Q"))
-    quit_action.triggered.connect(window.close)
+    quit_action.triggered.connect(quit_app)
     file_menu.addAction(quit_action)
 
     view_menu = menu_bar.addMenu("&Affichage")
@@ -302,6 +381,118 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None)
     zoom_reset.triggered.connect(lambda: view.setZoomFactor(1.0))
     view_menu.addAction(zoom_reset)
 
+    # ---- Tray icon, track notifications, desktop preferences -----------------
+    tray_supported = QSystemTrayIcon.isSystemTrayAvailable()
+    notifier = TrackNotifier(APP_ICON_NAME) if TrackNotifier.available() else None
+    tray = QSystemTrayIcon(app.windowIcon(), window) if tray_supported else None
+    net = QNetworkAccessManager(window)
+    player_state: dict[str, Any] = {"state": None, "track_id": "unset", "track": None}
+
+    options_menu = menu_bar.addMenu("&Options")
+    tray_pref = QAction("Réduire dans la zone de notification à la fermeture", window)
+    tray_pref.setCheckable(True)
+    tray_pref.setChecked(bool(prefs["close_to_tray"]) and tray_supported)
+    tray_pref.setEnabled(tray_supported)
+    if not tray_supported:
+        tray_pref.setText(tray_pref.text() + " (non prise en charge par ce bureau)")
+    notif_pref = QAction("Notifications de changement de piste", window)
+    notif_pref.setCheckable(True)
+    notif_pref.setChecked(bool(prefs["notifications"]))
+    notif_pref.setEnabled(notifier is not None or tray is not None)
+
+    def store_prefs() -> None:
+        prefs["close_to_tray"] = tray_pref.isChecked()
+        prefs["notifications"] = notif_pref.isChecked()
+        try:
+            save_prefs(prefs)
+        except OSError as exc:
+            print(f"Préférences du bureau non enregistrées : {exc}", file=sys.stderr)
+
+    tray_pref.toggled.connect(lambda _c: store_prefs())
+    notif_pref.toggled.connect(lambda _c: store_prefs())
+    options_menu.addAction(tray_pref)
+    options_menu.addAction(notif_pref)
+
+    def player_command(action: str) -> None:
+        req = QNetworkRequest(QUrl(f"{base_url}/api/player/{action}"))
+        req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
+        reply = net.post(req, b"{}" if action == "play" else b"")
+        reply.finished.connect(reply.deleteLater)
+
+    def toggle_play() -> None:
+        player_command("pause" if player_state["state"] in ("playing", "paused") else "play")
+
+    now_playing = QAction("Aucune lecture en cours", window)
+    now_playing.setEnabled(False)
+    play_action = QAction("Lecture / Pause", window)
+    play_action.triggered.connect(toggle_play)
+    prev_action = QAction("Piste précédente", window)
+    prev_action.triggered.connect(lambda: player_command("previous"))
+    next_action = QAction("Piste suivante", window)
+    next_action.triggered.connect(lambda: player_command("next"))
+    show_action = QAction("Afficher Musicotekor", window)
+    show_action.triggered.connect(activate_window)
+    tray_quit = QAction("Quitter", window)
+    tray_quit.triggered.connect(quit_app)
+
+    if tray is not None:
+        tray_menu = QMenu(window)
+        for act in (now_playing, None, play_action, prev_action, next_action, None, show_action, tray_quit):
+            tray_menu.addSeparator() if act is None else tray_menu.addAction(act)
+        tray.setContextMenu(tray_menu)
+        tray.setToolTip("Musicotekor")
+        tray.activated.connect(
+            lambda reason: activate_window() if reason == QSystemTrayIcon.ActivationReason.Trigger else None
+        )
+        tray.show()
+
+    def on_status(reply) -> None:
+        reply.deleteLater()
+        if reply.error() != QNetworkReply.NetworkError.NoError:
+            return
+        try:
+            status = json.loads(bytes(reply.readAll().data()).decode("utf-8"))
+        except ValueError:
+            return
+        track = status.get("current_track") or None
+        track_id = track.get("id") if track else None
+        player_state["state"] = status.get("state")
+        play_action.setText("Pause" if status.get("state") == "playing" else "Lecture")
+        if track_id != player_state["track_id"]:
+            first_poll = player_state["track_id"] == "unset"
+            player_state["track_id"] = track_id
+            if track:
+                summary, body = notification_text(track)
+                now_playing.setText(f"♪ {summary}" + (f" — {body}" if body else ""))
+                if tray is not None:
+                    tray.setToolTip(f"Musicotekor — {summary}")
+                if (
+                    not first_poll
+                    and notif_pref.isChecked()
+                    and status.get("state") == "playing"
+                    and not window.isActiveWindow()
+                ):
+                    if notifier is not None:
+                        notifier.notify(summary, body)
+                    elif tray is not None:
+                        tray.showMessage(summary, body, app.windowIcon(), 5000)
+            else:
+                now_playing.setText("Aucune lecture en cours")
+                if tray is not None:
+                    tray.setToolTip("Musicotekor")
+
+    def poll_status() -> None:
+        reply = net.get(QNetworkRequest(QUrl(f"{base_url}/api/player/status")))
+        reply.finished.connect(lambda r=reply: on_status(r))
+
+    status_timer = QTimer(window)
+    status_timer.timeout.connect(poll_status)
+    status_timer.start(1500)
+    QTimer.singleShot(300, poll_status)
+
+    if guard is not None:
+        guard.listen(activate_window)
+
     help_menu = menu_bar.addMenu("&Aide")
     about_action = QAction("À propos de Musicothèque", window)
     about_action.triggered.connect(
@@ -318,15 +509,23 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None)
     original_close_event = window.closeEvent
 
     def on_close_event(event) -> None:
+        if not really_quitting["value"] and tray is not None and tray_pref.isChecked() and tray.isVisible():
+            event.ignore()
+            window.hide()
+            return
+        status_timer.stop()
+        if tray is not None:
+            tray.hide()
         cleanup()
         original_close_event(event)
+        app.quit()
 
     window.closeEvent = on_close_event  # type: ignore[method-assign]
     app.aboutToQuit.connect(cleanup)
 
     # Allow SIGINT/SIGTERM from terminal to cleanly close the Qt event loop.
     def _handle_signal(_signum, _frame) -> None:
-        QTimer.singleShot(0, window.close)
+        QTimer.singleShot(0, quit_app)
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
@@ -412,6 +611,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Ne pas démarrer le backend (suppose qu'il tourne déjà).",
     )
     parser.add_argument(
+        "--paths",
+        action="store_true",
+        help="Afficher l'emplacement des données personnelles (configuration, base, cache, journaux) et quitter.",
+    )
+    parser.add_argument(
+        "--version",
+        action="store_true",
+        help="Afficher la version et quitter.",
+    )
+    parser.add_argument(
         "--timeout",
         type=float,
         default=25.0,
@@ -422,6 +631,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.version:
+        from backend import __version__
+
+        print(f"Musicotekor {__version__}")
+        return 0
+    if args.paths:
+        from backend.utils.paths import describe_paths
+
+        for key, value in describe_paths().items():
+            print(f"{key:12} {value}")
+        return 0
     try:
         base_url = build_base_url(args.host, args.port)
     except ValueError as exc:
@@ -437,6 +657,22 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
+    qt_mode = not args.backend_only and not args.browser and has_qt_webengine()
+    guard = None
+    if qt_mode:
+        from desktop.integration import DesktopInstanceGuard
+
+        _create_qt_app(sys.argv)
+        guard = DesktopInstanceGuard()
+        if not guard.try_become_primary():
+            if DesktopInstanceGuard.activate_primary(guard.socket_path):
+                print("Musicotekor est déjà ouvert : la fenêtre existante a été mise au premier plan.")
+                return 0
+            message = "Une autre fenêtre Musicotekor est en cours d'ouverture ou ne répond pas."
+            print(message, file=sys.stderr)
+            _show_startup_error(message)
+            return 1
+
     backend_proc: subprocess.Popen[bytes] | None = None
     existing_health = check_backend_health(base_url, timeout=1.0)
     if existing_health is None:
@@ -447,8 +683,15 @@ def main(argv: list[str] | None = None) -> int:
             backend_proc = start_backend_subprocess(args.host, args.port)
             wait_for_backend(base_url, timeout=args.timeout, proc=backend_proc)
         except Exception as exc:
-            print(f"Échec du démarrage du backend local : {exc}", file=sys.stderr)
+            if backend_proc is not None and backend_proc.poll() is not None:
+                exc = BackendStartError(str(exc), backend_proc.returncode)
+            message = describe_backend_failure(exc, base_url)
+            print(f"Échec du démarrage du backend local : {message}", file=sys.stderr)
             stop_backend_subprocess(backend_proc)
+            if qt_mode:
+                _show_startup_error(message)
+            if guard is not None:
+                guard.release()
             return 1
     else:
         print(f"Connexion à l'instance locale existante sur {base_url} (moteur={existing_health.get('engine')}).")
@@ -459,15 +702,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.browser:
         return _run_browser_fallback(base_url, backend_proc, open_browser=True)
 
-    if has_qt_webengine():
-        return _run_qt_desktop(base_url, backend_proc)
+    if qt_mode:
+        return _run_qt_desktop(base_url, backend_proc, guard)
 
     fallback_msg = (
         "Qt WebEngine (PySide6) n'est pas disponible dans cet environnement.\n"
         "Repli automatique vers le navigateur système.\n"
         "Pour activer la fenêtre desktop native sous Debian :\n"
-        "  pip install -r desktop/requirements.txt\n"
-        "  (ou : sudo apt install python3-pyside6.qtwidgets python3-pyside6.qtwebenginewidgets)"
+        "  sudo apt install python3-pyside6.qtwebenginewidgets\n"
+        "  (ou, en développement : pip install -r desktop/requirements.txt)"
     )
     return _run_browser_fallback(base_url, backend_proc, open_browser=True, reason=fallback_msg)
 

@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Musicotekor
+Source: https://github.com/pnoualhier/Musicotekor
+Comment: The repository does not contain a LICENSE file yet. Until the author
+ chooses one, all rights are reserved by the author; this package is meant for
+ personal installation only, not for redistribution in a Debian archive.
+
+Files: *
+Copyright: 2026 Musicotekor authors
+License: not-yet-specified
+ No license has been chosen by the author yet (see the repository).

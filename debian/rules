@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+# Musicotekor: private Python application installed in /usr/lib/musicotekor.
+# The frontend is built beforehand (npm, see packaging/build-deb.sh): the package only
+# ships the compiled Musicotheque/frontend/dist, no Node.js at runtime.
+
+export PYBUILD_DISABLE = 1
+APPDIR = debian/musicotekor/usr/lib/musicotekor
+
+%:
+	dh $@ --with python3
+
+override_dh_auto_configure override_dh_auto_build override_dh_auto_install:
+	@test -f Musicotheque/frontend/dist/index.html || { \
+	  echo "ERREUR : Musicotheque/frontend/dist est absent. Lancez packaging/build-deb.sh" \
+	       "(ou : cd Musicotheque/frontend && npm ci && npm run build)." >&2; exit 1; }
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cd Musicotheque && MUSICOTHEQUE_AUDIO_ENGINE=null PYTHONDONTWRITEBYTECODE=1 \
+	  python3 -m pytest -p no:cacheprovider -q tests/
+endif
+
+override_dh_install:
+	dh_install --exclude=__pycache__ --exclude=.pyc --exclude=requirements.txt --exclude=README.md
+	chmod 755 debian/musicotekor/usr/bin/musicotekor
+
+override_dh_python3:
+	dh_python3 /usr/lib/musicotekor
+
+# The optional user service is installed but never enabled nor started by the package.
+override_dh_installsystemduser:

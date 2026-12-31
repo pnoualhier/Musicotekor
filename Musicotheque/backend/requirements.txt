@@ -17,6 +17,10 @@ watchdog>=4.0.0,<7.0.0
 # python-vlc>=3.0.20123      # Requires system package: libvlc5 / vlc
 # PySide6>=6.7.0             # Optional Qt Multimedia engine (also used in Mission 2 desktop)
 
+# Desktop integration (optional at runtime: MPRIS, track notifications).
+# Debian package: python3-dbus-fast. Without it, the app runs without these features.
+dbus-fast>=2.0,<4
+
 # Testing
 pytest>=8.0.0,<9.0.0
 pytest-asyncio>=0.23.0,<1.0.0

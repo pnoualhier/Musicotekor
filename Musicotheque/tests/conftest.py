@@ -107,6 +107,19 @@ def generate_audio_file(
     return target
 
 
+@pytest.fixture(autouse=True)
+def _never_touch_real_user_dirs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs with private XDG folders: the user's real config, database, cover
+    cache and logs are never read nor written, even by tests that build the app directly."""
+    root = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(root))
+    for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(var, str(root / var.lower()))
+    for var in ("CONFIG_DIR", "DATA_DIR", "LOG_DIR", "CACHE_DIR", "CONFIG_FILE", "DB_PATH", "BACKUPS_DIR"):
+        monkeypatch.delenv(f"MUSICOTHEQUE_{var}", raising=False)
+    monkeypatch.setenv("MUSICOTEKOR_MPRIS", "0")
+
+
 @pytest.fixture
 def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     config_dir = tmp_path / "xdg_config"
@@ -118,6 +131,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, A
     monkeypatch.setenv("MUSICOTHEQUE_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("MUSICOTHEQUE_DATA_DIR", str(data_dir))
     monkeypatch.setenv("MUSICOTHEQUE_LOG_DIR", str(log_dir))
+    monkeypatch.setenv("MUSICOTHEQUE_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("MUSICOTHEQUE_AUDIO_ENGINE", "null")
 
     config_path = config_dir / "config.json"

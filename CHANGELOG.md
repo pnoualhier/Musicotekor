@@ -8,6 +8,34 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+### 📦 Phase 1 — Paquet Debian et intégration au bureau (31/12/2026)
+
+#### ✨ Ajouté
+- 📦 **Paquet Debian natif** `musicotekor_1.0.0_all.deb` (`debian/`, debhelper 13, `dh_python3`) : `sudo apt install ./musicotekor_1.0.0_all.deb`. Dépendances = paquets Debian 13 (FastAPI, SQLAlchemy 2, PySide6/Qt WebEngine, VLC…), frontend précompilé, aucune dépendance téléchargée au lancement. La suite `pytest` tourne pendant la construction contre les bibliothèques Debian.
+- 🚀 Lanceur **`musicotekor`** (`--browser`, `--backend-only`, `--paths`, `--version`), entrée de menu **Musicotekor**, **icône** créée pour l'occasion (16 → 512 px + SVG ; le dépôt n'en avait pas).
+- 🔒 **Instance unique** : un second lancement restaure la fenêtre existante ; un seul backend par base SQLite. Verrous `flock` libérés par le noyau après un plantage.
+- 🔔 **Zone de notification** (titre, lecture/pause, précédent, suivant, afficher, quitter) et option « réduire dans la zone de notification » (désactivée par défaut, grisée si le bureau n'en a pas) ; **notifications** de changement de piste désactivables (menu **Options**).
+- 🎛️ **MPRIS** (`org.mpris.MediaPlayer2.musicotekor`) : touches multimédias et panneaux média pilotent le **lecteur Core** (lecture, pause, suivant, précédent, arrêt, position, volume, métadonnées, pochette).
+- ⚙️ Service **systemd utilisateur** facultatif (`systemctl --user enable --now musicotekor.service`), jamais activé par le paquet.
+- 🔁 CI : jobs `deb` (construction, tests Debian, inspection, artefact `musicotekor-deb`), `deb-install` (installation → mise à jour → remove → purge en conteneur vierge), `deb-gui` (fenêtre Qt sous Xvfb).
+- 🧪 `tests/test_desktop_integration.py` (16 tests) et `packaging/tests/` (inspection 26/26, installation → purge 37/37, graphique 22/22).
+- 📚 `docs/PACKAGING_DEBIAN.md`, `INSTALLATION_DEBIAN.md`, `DESKTOP_INTEGRATION.md`, `UNINSTALLATION_AND_DATA_PRESERVATION.md`, `PHASE_1_DEBIAN_PACKAGING_REPORT.md` ; section « Installation sur Debian » du README.
+
+#### 🔄 Modifié
+- 📁 Dossiers XDG renommés **`musicotekor`** ; les dossiers `musicotheque` existants sont **réutilisés sur place** (rien n'est déplacé).
+- 🗄️ Migrations : la sauvegarde préalable est désormais **obligatoire** (sinon aucune migration) et l'échec produit un message explicite (migration en cause, sauvegarde disponible).
+
+#### 🐛 Corrigé
+- 🗄️ **Migration en échec à moitié appliquée** : le pilote `sqlite3` validait immédiatement les `CREATE`/`ALTER` ; chaque migration est maintenant atomique (`BEGIN` explicite).
+- 🪟 La fenêtre s'annonçait `WM_CLASS "main.py"` et n'était pas reliée à son entrée de menu.
+- 🧪 Deux fichiers de tests écrivaient dans les vrais dossiers `~/.cache` et `~/.local/state` de l'utilisateur ; tous les tests sont désormais isolés.
+
+#### ✅ Vérifié (31/12/2026)
+- Local : `pytest` **57 passed** · `tsc` OK · Vitest 5 passed · build OK.
+- Paquet, conteneurs `debian:trixie` vierges : construction (56 passed, 1 ignoré) · inspection 26/26 · installation → purge **37/37** (données et musique identiques à chaque étape) · test graphique **22/22**.
+- Non vérifié : vrai bureau GNOME/KDE, Wayland, zone de notification réelle, touches multimédias physiques, son réel, `lintian`.
+
+
 ### 🎮 Décision — blind test (31/12/2026)
 - La lecture des extraits du blind test dans le navigateur (`<audio>` + `/stream`, hors du lecteur Core) est **conservée comme exception** sur décision de l'utilisateur : elle évite de remplacer la file d'attente en cours.
 - Exception inscrite dans `CONTEXT.md` (§4 n° 6), commentée dans `DiscoveryGamesView.tsx`, et protégée par le test `test_blind_test_exception_does_not_touch_core_player_or_history` : lecture Core en cours, file d'attente, historique d'écoute et compteurs restent inchangés.

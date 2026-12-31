@@ -80,8 +80,8 @@ jobs:
           cache: pip
           cache-dependency-path: Musicotheque/backend/requirements.txt
 
-      - name: Paquets système (ffmpeg génère les fichiers audio de test)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Paquets système (ffmpeg génère les fichiers audio de test ; dbus pour les tests MPRIS)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg dbus
 
       - name: Dépendances Python
         run: |
@@ -104,3 +104,96 @@ jobs:
           name: pytest-report-py${{ matrix.python-version }}
           path: Musicotheque/pytest-report.xml
           if-no-files-found: ignore
+
+  deb:
+    name: Paquet Debian (construction et inspection, Debian 13)
+    needs: frontend
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Outils de construction Debian
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git dpkg-dev debhelper dh-python
+
+      - uses: actions/checkout@v7
+
+      - name: Récupérer le build frontend
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: Musicotheque/frontend/dist
+
+      - name: Dépendances de construction et de test (debian/control)
+        run: apt-get build-dep -y -qq ./
+
+      - name: Construire le paquet (la suite pytest tourne contre les bibliothèques Debian)
+        run: packaging/build-deb.sh --prebuilt-frontend
+
+      - name: Inspecter le paquet
+        run: packaging/tests/inspect-deb.sh dist-deb/musicotekor_*_all.deb
+
+      - name: Construire un candidat de mise à jour (test uniquement, jamais publié)
+        run: |
+          mkdir -p /tmp/upgrade && cp dist-deb/musicotekor_*_all.deb /tmp/upgrade/
+          V="$(dpkg-parsechangelog -S Version)+ci1"
+          { printf 'musicotekor (%s) unstable; urgency=medium\n\n  * CI upgrade test build.\n\n -- CI <ci@musicotekor.invalid>  %s\n\n' "$V" "$(date -R)"; cat debian/changelog; } > /tmp/changelog
+          cp debian/changelog /tmp/changelog.orig && cp /tmp/changelog debian/changelog
+          DEB_BUILD_OPTIONS=nocheck DEB_BUILD_PROFILES=nocheck dpkg-buildpackage -us -uc -b
+          cp ../musicotekor_${V}_all.deb /tmp/upgrade/
+          cp /tmp/changelog.orig debian/changelog
+
+      - name: Publier le paquet
+        uses: actions/upload-artifact@v7
+        with:
+          name: musicotekor-deb
+          path: |
+            dist-deb/*.deb
+            dist-deb/*.buildinfo
+            dist-deb/*.changes
+          retention-days: 14
+
+      - name: Publier le candidat de mise à jour (tests)
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-test-debs
+          path: /tmp/upgrade/*.deb
+          retention-days: 1
+
+  deb-install:
+    name: Paquet Debian (installation, mise à jour, remove, purge — conteneur vierge)
+    needs: deb
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: upgrade-test-debs
+          path: debs
+      - name: Installer, utiliser, mettre à jour, désinstaller, purger
+        run: |
+          OLD="$(ls debs/*.deb | grep -v '+ci1')"; NEW="$(ls debs/*+ci1*.deb)"
+          bash packaging/tests/install-upgrade-remove.sh "$PWD/$OLD" "$PWD/$NEW"
+
+  deb-gui:
+    name: Paquet Debian (fenêtre Qt, instance unique, MPRIS — Xvfb)
+    needs: deb
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: musicotekor-deb
+          path: debs
+      - name: Test graphique du paquet installé
+        run: bash packaging/tests/gui-smoke.sh "$PWD/$(ls debs/*.deb)"
+      - name: Capture d'écran
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gui-screenshot
+          path: /shots/window.xwd
+          if-no-files-found: ignore
+          retention-days: 3

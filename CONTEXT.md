@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **31/12/2026** — **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
+> Dernière mise à jour : **31/12/2026 (soir)** — **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
 
 ---
 
@@ -36,7 +36,9 @@
 | `0b5d475` | **Core — consolidation** (migration 005) : cache de pochettes, sauvegardes, doublons UI, `restore_queue`, filtres, reliaison, éditeur de tags. |
 | `ca90401` | **Stabilisation, partie 1** : bug de persistance Culture/Discovery corrigé, tests réparés (31/31), éditeur de tags durci, Vitest ajouté, scripts exécutables, docs harmonisées. Voir §3.13. |
 | `9433162` | **Stabilisation, partie 2** : CI GitHub Actions, éditeur de tags (fichier protégé → 403, total de pistes conservé), source `culture_discovery`, tests `test_tag_policy.py` et `test_cross_module_integration.py`, `docs/VALIDATION_DEBIAN.md`. |
-| *(ce commit)* | Clôture de la stabilisation : actions GitHub en `node24`, docs harmonisées (READMEs), résultat de la CI consigné, CONTEXT/README/CHANGELOG. |
+| `807c8e7` | Clôture de la stabilisation : actions GitHub en `node24`, docs harmonisées (READMEs), résultat de la CI consigné. |
+| `1597226` | Blind test : exception conservée (décision utilisateur) et protégée par un test. |
+| *(ce commit)* | **Phase 1 — paquet Debian** : `debian/`, `packaging/`, lanceur `musicotekor`, icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, dossiers XDG `musicotekor`, migrations atomiques avec sauvegarde obligatoire, jobs CI `deb*`, 5 documents. Voir §3.15. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -133,7 +135,7 @@ React 19 · TypeScript 5 · Vite 6 · Tailwind 4 · lucide-react. Dev sur `127.0
   - `GET/PUT /api/player/queue`, `POST /queue/add`, `DELETE /queue/{index}`, `POST /queue/clear` : la réponse retourne **`items`** (liste d'IDs) et **`tracks`** (pistes hydratées), **pas** `track_ids`.
 - WebSocket : `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`action`: `location_added`, `location_updated`, `location_removed`, `scan_completed`, `added`, `updated`, `missing`, `unavailable`, `reconnected`, `favorite_updated`).
 
-### 3.7 ⚙️ Configuration (`config/config.json` → `~/.config/musicotheque/`)
+### 3.7 ⚙️ Configuration (`config/config.json` → `~/.config/musicotekor/`, ou `~/.config/musicotheque/` s'il existe déjà)
 
 - `locations`, `supported_extensions` (9 formats), `excluded_directories`, `exclude_hidden_files: true`, `follow_symlinks: false`.
 - `watcher` : debounce 1 s, stabilité 0,4 s × 2 (timeout 30 s), resync 300 s, check déconnexion 10 s, 5 redémarrages max, backoff 5 s.
@@ -250,6 +252,25 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 **Dernière exécution locale (31/12/2026, Debian 13.8)** : `pytest` **40 passed** · `npm run lint` OK · Vitest **5 passed** · `npm run build` OK.
 
 
+### 3.15 📦 Phase 1 — Paquet Debian et intégration au bureau — 31/12/2026
+
+Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Guides : `docs/PACKAGING_DEBIAN.md`, `INSTALLATION_DEBIAN.md`, `DESKTOP_INTEGRATION.md`, `UNINSTALLATION_AND_DATA_PRESERVATION.md`.
+
+| Sujet | Ce qui a été fait |
+|---|---|
+| Paquet | `musicotekor_1.0.0_all.deb`, natif (`debian/`, debhelper 13, `dh_python3 /usr/lib/musicotekor`). Dépendances = **paquets Debian** (pas de pip embarqué). **Debian 13 minimum** : Debian 12 a SQLAlchemy 1.4, Pydantic 1, pas de PySide6 (vérifié dans `debian:bookworm`). `pytest` tourne **pendant la construction** contre les bibliothèques Debian (56 passed, 1 ignoré). |
+| Arborescence | `/usr/bin/musicotekor` (script), `/usr/lib/musicotekor/{backend,desktop,frontend/dist,config}`, `/usr/share/applications/musicotekor.desktop`, `/usr/share/icons/hicolor/*/apps/musicotekor.*`, `/usr/lib/systemd/user/musicotekor.service` (**jamais activé**). Aucun script de maintenance écrit à la main, **pas de `postrm`**, aucun fichier `/etc`. |
+| Construction | `packaging/build-deb.sh` (Debian 13), `packaging/docker-build.sh` (conteneur ; `--worktree` ; `MUSICOTEKOR_TEST_VERSION` pour un candidat de mise à jour). Le réseau Docker bridge de la machine de dev ne sort pas : `--network host`. |
+| Données | `backend/utils/paths.py` : dossiers **`musicotekor`** ; un dossier `musicotheque` existant est **réutilisé sur place** (jamais déplacé), chaque base XDG indépendamment. `describe_paths()` / `musicotekor --paths` sans effet de bord. |
+| Migrations | Sauvegarde pré-migration **obligatoire** (sinon aucune migration) ; `MigrationError` explicite ; **`BEGIN` explicite** : chaque migration est atomique (bug réel : le pilote `sqlite3` validait les `CREATE` d'une migration en échec). |
+| Instance unique | Backend : `flock` sur `<base>.lock` (code de sortie 3). Fenêtre : `flock` + `QLocalServer` dans `$XDG_RUNTIME_DIR` ; un 2ᵉ lancement restaure la fenêtre existante. Verrous libérés par le noyau après un plantage (testé avec `kill -9`). |
+| Fenêtre | `WM_CLASS = ("musicotekor", "Musicotekor")` (était `main.py`), `desktopFileName = musicotekor`, icône ; menu **Options** (réduire dans la zone de notification — désactivé par défaut et grisé si absente ; notifications) ; préférences `~/.config/musicotekor/desktop.json` ; erreurs de démarrage en boîte de dialogue. |
+| Zone de notification / notifications | `QSystemTrayIcon` (titre, lecture/pause, précédent, suivant, afficher, quitter) ; notifications `org.freedesktop.Notifications` via `python3-dbus-fast`, seulement si la fenêtre n'est pas active, remplacées d'une piste à l'autre. Pilotage du **lecteur Core** par l'API HTTP. |
+| MPRIS | `backend/player/mpris.py`, dans le backend, sur la boucle asyncio d'uvicorn, appelle directement `AudioPlayer` (aucun second moteur). Activé seulement par `backend.main.main()` (jamais par les tests via `create_app`) ; `MUSICOTEKOR_MPRIS=0` le coupe ; absent sans `python3-dbus-fast` ou sans bus. |
+| Tests | `tests/test_desktop_integration.py` (16) ; `conftest.py` : fixture `autouse` qui isole **tous** les dossiers XDG (2 fichiers de tests écrivaient dans `~/.cache` et `~/.local/state` réels). Scripts : `packaging/tests/inspect-deb.sh` (26/26), `install-upgrade-remove.sh` (37/37 : installation, usage, mise à jour sans réindexation, remove, réinstallation, purge — données et musique comparées par SHA-256), `gui-smoke.sh` (22/22 : Xvfb + openbox, D-Bus privé). |
+| CI | Jobs `deb` (construction + pytest Debian + inspection, artefact `musicotekor-deb` 14 j), `deb-install` et `deb-gui` (conteneurs vierges). Pas de GitHub Release automatique. |
+| Non vérifié | Zone de notification réelle, GNOME/KDE/Wayland, touches multimédias physiques, son réel, `lintian`, mise à jour depuis une version publiée (aucune n'existe). |
+
 ## 4. 🧠 Décisions techniques à respecter
 
 1. **FastAPI + SQLite WAL + SQLAlchemy 2.x**, pas de serveur de base externe.
@@ -262,6 +283,10 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 8. **Pochettes** : uniquement intégrées aux fichiers, lues à la volée (5 premières pistes présentes de l'album), sans cache disque pour l'instant.
 9. **Le frontend vit dans `Musicotheque/frontend/`** ; la racine n'est qu'une enveloppe AI Studio.
 10. **Ports** : backend 8765, Vite 5173, preview 4173 — tous sur `127.0.0.1`.
+11. **Paquet Debian** : dépendances = paquets Debian (pas de pip embarqué) ; Debian 13 minimum ; aucun script de maintenance écrit à la main ; **jamais** d'écriture ni de suppression dans `$HOME` par le paquet ; service utilisateur jamais activé automatiquement ; aucun sysctl installé.
+12. **Données utilisateur** : dossiers XDG `musicotekor`, ancien nom `musicotheque` réutilisé sur place. Ne jamais déplacer automatiquement des données utilisateur.
+13. **Migrations** : jamais sans sauvegarde préalable réussie ; chaque migration dans une transaction explicite (`BEGIN`).
+14. **Intégrations bureau** (MPRIS, zone de notification, notifications) : toujours via le lecteur Core ; toujours facultatives (l'application démarre sans elles).
 
 ---
 
@@ -373,11 +398,12 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 
 ### 6.4 🖥️ Intégration desktop Debian
 
-- [ ] 🎛️ **MPRIS** (D-Bus) : touches multimédia, applets GNOME/KDE, écran de verrouillage.
-- [ ] 🔔 Icône de zone de notification (`QSystemTrayIcon`) avec menu lecture/pause/suivant/quitter ; option « réduire dans la zone de notification ».
-- [ ] 💬 Notifications système au changement de piste.
-- [ ] 🖼️ Icône propre à l'application (remplacer `audio-x-generic`).
-- [ ] 🔒 Instance unique (empêcher deux fenêtres / deux backends).
+- [x] 🎛️ **MPRIS** (D-Bus) — Phase 1. Reste : `LoopStatus`/`Shuffle` en écriture, `Raise` (via le canal d'instance unique), `TrackList`.
+- [x] 🔔 Zone de notification et option « réduire dans la zone de notification » — Phase 1.
+- [x] 💬 Notifications au changement de piste — Phase 1.
+- [x] 🖼️ Icône propre (`packaging/icons/`) — Phase 1.
+- [x] 🔒 Instance unique (fenêtre et backend) — Phase 1.
+- [ ] ✋ **Valider sur un vrai bureau** : zone de notification (KDE/Xfce, GNOME + AppIndicator), Wayland (mise au premier plan), touches multimédias physiques, panneau média GNOME, son réel.
 - [ ] ⏭️ Gapless / crossfade selon le moteur.
 
 ### 6.5 🔎 Performance & recherche
@@ -396,10 +422,13 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 
 ### 6.7 📦 Packaging & distribution
 
-- [ ] Paquet **`.deb`** (dépendances `apt`, frontend précompilé, entrée de menu, icône).
-- [ ] Service **systemd utilisateur** optionnel pour le backend.
-- [ ] Fichier `sysctl` inotify optionnel.
-- [ ] Documentation utilisateur finale (premier lancement, ajout d'emplacements, sauvegarde/restauration, dépannage).
+- [x] Paquet **`.deb`** — Phase 1 (`docs/PACKAGING_DEBIAN.md`).
+- [x] Service **systemd utilisateur** facultatif — Phase 1.
+- [x] inotify : **documenté** (procédure facultative), aucun fichier sysctl installé — choix de la Phase 1.
+- [x] Documentation d'installation, de désinstallation et de dépannage (`docs/INSTALLATION_DEBIAN.md`…).
+- [ ] **Choisir une licence** (`LICENSE` + `debian/copyright`) et un **mainteneur** réel (`debian/control`, `debian/changelog` utilisent `maintainers@musicotekor.invalid`).
+- [ ] `lintian` sur le paquet ; mesurer la reproductibilité (`reprotest`).
+- [ ] Publication : décider d'une procédure de GitHub Release manuelle (rien d'automatique aujourd'hui).
 - [ ] Gestion de version unique (backend + frontend) et tags Git (`v1.0.0`…).
 
 ### 6.8 ✨ Idées pour plus tard
@@ -422,7 +451,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 41 passed (Core, Culture, Discovery, raccordements)
+./scripts/run_tests.sh       # attendu : 57 passed (Core, Culture, Discovery, raccordements, Phase 1)
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
@@ -430,4 +459,9 @@ cd Musicotheque
 cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 passed
 ```
 
-**Prochaine étape :** la stabilisation est traitée (§3.13, §3.14). Restent (§6.0) : les **validations manuelles** sur le bureau Debian (fenêtre Qt, moteurs audio réels) et les consigner dans `docs/VALIDATION_DEBIAN.md`, puis reprendre la feuille de route (§6.1 et suivants).
+```bash
+packaging/docker-build.sh --worktree              # paquet .deb dans dist-deb/ (conteneur Debian 13)
+packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.0_all.deb
+```
+
+**Prochaine étape :** la Phase 1 est terminée (§3.15). Restent : la **validation sur un vrai bureau** (§6.4), le choix d'une **licence** et d'un **mainteneur** (§6.7), puis la Phase 2 (non commencée).

@@ -1,0 +1,23 @@
+# Service utilisateur FACULTATIF : backend Musicotekor (127.0.0.1) au démarrage de session.
+# Il n'est PAS activé à l'installation du paquet. Pour l'activer :
+#     systemctl --user enable --now musicotekor.service
+# Pour le désactiver :
+#     systemctl --user disable --now musicotekor.service
+# La fenêtre (musicotekor) se connecte au backend déjà lancé et le laisse tourner à sa fermeture.
+[Unit]
+Description=Musicotekor — serveur local de la bibliothèque musicale (127.0.0.1)
+Documentation=file:///usr/share/doc/musicotekor/DESKTOP_INTEGRATION.md
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/lib/musicotekor PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WorkingDirectory=/usr/lib/musicotekor
+ExecStart=/usr/bin/python3 -m backend.main
+Restart=on-failure
+RestartSec=5
+# 3 = un autre backend utilise déjà la base ; 4 = migration de base en échec : ne pas boucler.
+RestartPreventExitStatus=3 4
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

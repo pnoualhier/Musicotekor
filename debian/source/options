@@ -1,0 +1,5 @@
+tar-ignore = .git
+tar-ignore = .venv
+tar-ignore = node_modules
+tar-ignore = __pycache__
+tar-ignore = .pytest_cache

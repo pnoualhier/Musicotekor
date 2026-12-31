@@ -24,7 +24,7 @@ logger = get_logger("core.watcher")
 INOTIFY_GUIDANCE = (
     "Limite inotify atteinte sur Debian. Augmentez-la avec : "
     "sudo sysctl -w fs.inotify.max_user_watches=524288 "
-    "(et ajoutez 'fs.inotify.max_user_watches=524288' dans /etc/sysctl.d/99-musicotheque.conf). "
+    "(et ajoutez 'fs.inotify.max_user_watches=524288' dans /etc/sysctl.d/90-musicotekor-inotify.conf). "
     "La resynchronisation périodique incrémentale reste active en relais."
 )
 

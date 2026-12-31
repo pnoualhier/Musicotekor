@@ -1,0 +1,63 @@
+Source: musicotekor
+Section: sound
+Priority: optional
+Maintainer: Musicotekor maintainers <maintainers@musicotekor.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3:any,
+               python3-fastapi <!nocheck>,
+               python3-uvicorn <!nocheck>,
+               python3-websockets <!nocheck>,
+               python3-pydantic <!nocheck>,
+               python3-sqlalchemy <!nocheck>,
+               python3-mutagen <!nocheck>,
+               python3-watchdog <!nocheck>,
+               python3-pytest <!nocheck>,
+               python3-httpx <!nocheck>,
+               python3-dbus-fast <!nocheck>,
+               dbus-daemon <!nocheck>,
+               ffmpeg <!nocheck>,
+Standards-Version: 4.7.0
+Homepage: https://github.com/pnoualhier/Musicotekor
+Vcs-Git: https://github.com/pnoualhier/Musicotekor.git
+Vcs-Browser: https://github.com/pnoualhier/Musicotekor
+Rules-Requires-Root: no
+
+Package: musicotekor
+Architecture: all
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-fastapi (>= 0.110),
+         python3-starlette,
+         python3-uvicorn,
+         python3-websockets,
+         python3-pydantic (>= 2),
+         python3-sqlalchemy (>= 2.0),
+         python3-mutagen (>= 1.45),
+         python3-watchdog (>= 4),
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtwidgets,
+         python3-pyside6.qtnetwork,
+         python3-pyside6.qtwebenginecore,
+         python3-pyside6.qtwebenginewidgets,
+         python3-vlc | mpv | ffmpeg,
+Recommends: python3-vlc,
+            vlc-plugin-base,
+            python3-dbus-fast,
+Suggests: mpv,
+          python3-pyside6.qtmultimedia,
+Description: local, offline music library and player
+ Musicotekor (Musicothèque) indexes the music folders you choose, without
+ moving, copying, renaming or deleting any file, and plays them with a local
+ player. It adds an editorial catalogue (Culture) and listening history,
+ smart playlists, radios and games (Discovery).
+ .
+ The interface runs in a native PySide6 / Qt WebEngine window (or in a web
+ browser). The backend listens on 127.0.0.1 only and needs no Internet
+ connection. Desktop integration: menu entry, single instance, tray icon,
+ track notifications and MPRIS media keys.
+ .
+ Personal data (SQLite database, settings, playlists, history) is kept in the
+ user's XDG folders and is never removed by uninstalling or purging the
+ package.

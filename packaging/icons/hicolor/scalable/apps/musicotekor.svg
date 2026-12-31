@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Musicotekor application icon. Colours from the interface accent (frontend/src/index.css). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="86" fill="#0f1218"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.13" stroke-width="3">
+    <circle cx="128" cy="128" r="72"/>
+    <circle cx="128" cy="128" r="60"/>
+    <circle cx="128" cy="128" r="48"/>
+  </g>
+  <path d="M 128 52 A 76 76 0 0 1 198 98" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="32" fill="#2dd4bf"/>
+  <circle cx="128" cy="128" r="8" fill="#0f1218"/>
+</svg>

@@ -13,7 +13,8 @@
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
 [![CI](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml)
-![Tests backend](https://img.shields.io/badge/pytest-41%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests backend](https://img.shields.io/badge/pytest-57%20passed-brightgreen?logo=pytest&logoColor=white)
+![Debian](https://img.shields.io/badge/paquet-.deb%20Debian%2013-A81D33?logo=debian&logoColor=white)
 ![Tests frontend](https://img.shields.io/badge/vitest-5%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
@@ -31,7 +32,8 @@
 - [🖼️ Interface](#️-interface)
 - [🗂️ Structure du dépôt](#️-structure-du-dépôt)
 - [🧰 Stack technique](#-stack-technique)
-- [⚙️ Installation (Debian)](#️-installation-debian)
+- [📦 Installation sur Debian](#-installation-sur-debian)
+- [⚙️ Installation de développement](#️-installation-de-développement)
 - [▶️ Lancement](#️-lancement)
 - [🔌 API REST & WebSocket](#-api-rest--websocket)
 - [🔊 Moteurs audio](#-moteurs-audio)
@@ -82,7 +84,8 @@
 | 🧭 **Discovery** | Historique fiable, statistiques, 12 playlists intelligentes, radios locales, recommandations explicables & 4 jeux hors ligne (migration 004) | ✅ Implémentée |
 | 🛡️ **Core (consolidation)** | Cache de pochettes, pochettes de dossier, sauvegardes, doublons UI, `restore_queue`, filtres avancés, reliaison, éditeur de tags (migration 005) | ✅ Implémentée |
 | 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : validations manuelles) |
-| 📦 **Suite** *(proposée)* | Packaging Debian, documentation utilisateur, MPRIS, raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
+| 📦 **Phase 1 — Paquet Debian** | Paquet `.deb`, lanceur `musicotekor`, menu & icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, CI | ✅ **Terminée** — rapport : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) (reste : validation sur un vrai bureau, licence) |
+| ✨ **Suite** *(proposée)* | Raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -150,7 +153,36 @@ Musicotekor/
 
 ---
 
-## ⚙️ Installation (Debian)
+## 📦 Installation sur Debian
+
+> Debian **13 (trixie)** ou plus récent (amd64 testé). Debian 12 n'est pas prise en charge : ses bibliothèques (SQLAlchemy 1.4, Pydantic 1, pas de PySide6) sont trop anciennes.
+
+**1. Récupérer le paquet** : onglet *Actions* → dernier run *CI* réussi → artefact **`musicotekor-deb`** ; ou le construire : `packaging/docker-build.sh` (→ `dist-deb/`).
+
+**2. Installer** (APT installe les dépendances : Qt WebEngine, FastAPI, VLC…) :
+
+```bash
+sudo apt install ./musicotekor_1.0.0_all.deb
+```
+
+**3. Lancer** : menu **Musicotekor**, ou `musicotekor` dans un terminal (`musicotekor --browser` pour le navigateur, `musicotekor --paths` pour voir où sont vos données).
+
+**Mettre à jour** : `sudo apt install ./musicotekor_<nouvelle_version>_all.deb` — base, réglages, playlists et historique conservés, sans réindexation ; sauvegarde automatique avant toute migration de la base.
+
+**Désinstaller** :
+
+```bash
+sudo apt remove musicotekor    # ou : sudo apt purge musicotekor
+```
+
+> 🛡️ **La désinstallation conserve vos données personnelles** (base SQLite, réglages, playlists, historique, données Culture et Discovery) **et ne touche jamais à vos fichiers musicaux**, y compris avec `purge`. Vérifié dans un conteneur Debian vierge : [`docs/UNINSTALLATION_AND_DATA_PRESERVATION.md`](docs/UNINSTALLATION_AND_DATA_PRESERVATION.md).
+
+Bureau : instance unique, icône de zone de notification (si le bureau en a une), notifications de piste désactivables, **MPRIS** (touches multimédias, panneau média de GNOME/KDE), service systemd utilisateur **facultatif et non activé** → [`docs/DESKTOP_INTEGRATION.md`](docs/DESKTOP_INTEGRATION.md).
+Guides : [installation](docs/INSTALLATION_DEBIAN.md) · [construction du paquet](docs/PACKAGING_DEBIAN.md).
+
+---
+
+## ⚙️ Installation de développement
 
 ### 1️⃣ Paquets système
 
@@ -354,14 +386,17 @@ Le son est joué **par le backend sur la machine**. Sélection automatique (`aut
 
 | Type | Variable / override | Défaut |
 |---|---|---|
-| ⚙️ Configuration | `XDG_CONFIG_HOME` / `MUSICOTHEQUE_CONFIG_DIR` | `~/.config/musicotheque/config.json` |
-| 🗄️ Base SQLite | `XDG_DATA_HOME` / `MUSICOTHEQUE_DATA_DIR` | `~/.local/share/musicotheque/musicotheque.db` |
-| 📜 Journaux | `XDG_STATE_HOME` / `MUSICOTHEQUE_LOG_DIR` | `~/.local/state/musicotheque/logs/musicotheque.log` |
+| ⚙️ Configuration | `XDG_CONFIG_HOME` / `MUSICOTHEQUE_CONFIG_DIR` | `~/.config/musicotekor/config.json` |
+| 🗄️ Base SQLite | `XDG_DATA_HOME` / `MUSICOTHEQUE_DATA_DIR` | `~/.local/share/musicotekor/musicotheque.db` |
+| 🖼️ Cache | `XDG_CACHE_HOME` / `MUSICOTHEQUE_CACHE_DIR` | `~/.cache/musicotekor/covers/` |
+| 📜 Journaux | `XDG_STATE_HOME` / `MUSICOTHEQUE_LOG_DIR` | `~/.local/state/musicotekor/logs/musicotheque.log` |
+
+> ♻️ Si un dossier à l'ancien nom `musicotheque` existe déjà (installation de développement), il est **réutilisé sur place** — rien n'est déplacé. `musicotekor --paths` affiche les emplacements réels.
 
 💾 Sauvegarder playlists, favoris, compteurs et paramètres (sans toucher à la musique) :
 
 ```bash
-tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.config}/musicotheque" "${XDG_DATA_HOME:-$HOME/.local/share}/musicotheque"
+tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/share/musicotekor   # ou « musicotheque » (voir --paths)
 ```
 
 ---
@@ -404,7 +439,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 
 | Suite | Local (Debian 13.8) | CI GitHub |
 |---|---|---|
-| 🐍 `pytest` (backend, 10 fichiers) | **41 passed**, 0 failed, 0 skipped | ✅ 41 passed (3.11) · ✅ 41 passed (3.13) — voir le badge CI |
+| 🐍 `pytest` (backend, 11 fichiers) | **57 passed**, 0 failed, 0 skipped | voir le badge CI (Python 3.11 et 3.13) |
+| 📦 Paquet Debian (conteneurs `debian:trixie`) | construction : 56 passed + 1 ignoré (bibliothèques Debian) · inspection 26/26 · installation → purge 37/37 · graphique 22/22 | jobs `deb`, `deb-install`, `deb-gui` |
 | ⚛️ `npm run lint` + `npm run build` | ✅ (⚠️ bundle JS 587 kB > 500 kB) | ✅ |
 | 🧪 `npm test` (Vitest) | **5 passed** | ✅ 5 passed |
 
@@ -422,6 +458,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 | `test_discovery_module.py` | Sessions d'écoute, bibliothèque vide, historique/stats, playlists intelligentes, radios, recommandations, jeux |
 | `test_tag_policy.py` | Politique des tags : scan sans modification, seuls les champs envoyés écrits, total conservé, fichier protégé → 403, absent → 404 |
 | `test_cross_module_integration.py` | Raccordements Core ↔ Culture ↔ Discovery : scénarios A–D et persistance après redémarrage |
+| `test_desktop_integration.py` | Phase 1 : dossiers XDG (ancien nom réutilisé sans déplacement), verrou du backend après plantage, migrations (sauvegarde obligatoire, échec atomique), MPRIS ↔ lecteur Core sur D-Bus privé, notifications, instance unique, fichiers de packaging |
+| `packaging/tests/*.sh` | Paquet : structure, installation, mise à jour, remove, purge, fenêtre Qt (Xvfb) |
 | `frontend/src/components/__tests__/` | Vitest : seuls les champs modifiés sont envoyés à l'éditeur de tags |
 
 ---
@@ -449,8 +487,9 @@ cd Musicotheque && ./scripts/run_tests.sh
 - [x] 🎮 Blind test : lecture d'extraits dans le navigateur conservée comme exception (n'affecte ni la file, ni l'historique)
 - [ ] ✋ Validations manuelles (fenêtre Qt, moteurs audio réels)
 - [ ] 🧹 Enveloppe AI Studio à la racine, licence
-- [ ] ⌨️ Raccourcis clavier globaux, 🎛️ MPRIS / touches multimédia, 🔔 icône de notification
-- [ ] 📦 Paquet `.deb`, service systemd utilisateur
+- [x] 📦 **Phase 1** : paquet `.deb`, menu & icônes, instance unique, 🔔 zone de notification & notifications, 🎛️ MPRIS / touches multimédias, service systemd utilisateur facultatif, CI du paquet
+- [ ] ✋ Validation de la Phase 1 sur un vrai bureau (GNOME/KDE, Wayland, zone de notification, touches physiques)
+- [ ] ⌨️ Raccourcis clavier globaux
 - [ ] ✨ Recherche FTS5, M3U, ReplayGain, gapless…
 
 👉 Liste exhaustive : [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire).
@@ -464,6 +503,11 @@ cd Musicotheque && ./scripts/run_tests.sh
 | 🧭 [`CONTEXT.md`](CONTEXT.md) | Contexte complet, décisions, contrats API, état, travaux restants |
 | 📝 [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
 | ✅ [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) | Rapport de validation Debian & CI |
+| 📦 [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) | Rapport de la Phase 1 (paquet Debian) |
+| 💿 [`docs/INSTALLATION_DEBIAN.md`](docs/INSTALLATION_DEBIAN.md) | Installer, lancer, mettre à jour, dépanner |
+| 🛠️ [`docs/PACKAGING_DEBIAN.md`](docs/PACKAGING_DEBIAN.md) | Construire le paquet, dépendances, compatibilité |
+| 🖥️ [`docs/DESKTOP_INTEGRATION.md`](docs/DESKTOP_INTEGRATION.md) | Menu, instance unique, zone de notification, notifications, MPRIS, systemd, inotify |
+| 🛡️ [`docs/UNINSTALLATION_AND_DATA_PRESERVATION.md`](docs/UNINSTALLATION_AND_DATA_PRESERVATION.md) | Désinstallation et préservation des données |
 | 🔧 [`Musicotheque/README.md`](Musicotheque/README.md) | Documentation technique détaillée |
 | ⚛️ [`Musicotheque/frontend/README.md`](Musicotheque/frontend/README.md) | Guide du frontend React/TypeScript |
 | 🖥️ [`Musicotheque/desktop/README.md`](Musicotheque/desktop/README.md) | Guide du lanceur PySide6 + Qt WebEngine |

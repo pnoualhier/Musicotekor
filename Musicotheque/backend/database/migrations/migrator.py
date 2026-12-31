@@ -15,6 +15,10 @@ from ..backup import backup_sqlite_file
 
 logger = get_logger("database.migrations")
 
+
+class MigrationError(RuntimeError):
+    """A schema migration could not be applied; the message says what state the database is in."""
+
 MIGRATION_MODULES = (
     "backend.database.migrations.001_initial",
     "backend.database.migrations.002_favorites",
@@ -59,33 +63,53 @@ def run_migrations(engine: Engine) -> list[dict[str, Any]]:
     if not pending:
         return []
 
-    # Create a safety backup automatically before migrating an existing populated database.
+    # Safety backup before migrating an existing database. It is a precondition: if it cannot
+    # be made, no migration runs and the database is left exactly as it was.
     db_file = engine.url.database
+    backup_path: str | None = None
     if applied and db_file and db_file != ":memory:":
+        target_version = pending[-1][0]
         try:
-            target_version = pending[-1][0]
-            backup_sqlite_file(Path(db_file), label=f"pre-migration-{target_version:03d}")
+            info = backup_sqlite_file(Path(db_file), label=f"pre-migration-{target_version:03d}")
+            backup_path = info["path"] if info else None
         except Exception as exc:
-            logger.warning("Sauvegarde pré-migration ignorée (non bloquante) : %s", exc)
+            raise MigrationError(
+                f"Sauvegarde de sécurité impossible avant la mise à jour de la base ({exc}). "
+                f"Aucune migration n'a été appliquée : la base {db_file} est intacte. "
+                "Vérifiez l'espace disque et les droits du dossier de sauvegardes."
+            ) from exc
 
     executed: list[dict[str, Any]] = []
     for version, name, module in pending:
         logger.info("Application de la migration %03d (%s)...", version, name)
-        with engine.begin() as conn:
-            module.upgrade(conn)
-            conn.execute(
-                text(
-                    "INSERT INTO schema_migrations (version, name, applied_at) "
-                    "VALUES (:version, :name, :applied_at)"
-                ),
-                {
-                    "version": version,
-                    "name": name,
-                    "applied_at": datetime.now(timezone.utc).isoformat(),
-                },
-            )
+        try:
+            _apply_one(engine, version, name, module)
+        except Exception as exc:
+            done = ", ".join(f"{e['version']:03d}" for e in executed) or "aucune"
+            raise MigrationError(
+                f"Échec de la migration {version:03d} ({name}) : {exc}. "
+                f"Cette migration a été annulée (transaction SQLite). Migrations appliquées avant l'échec : {done}. "
+                + (f"Sauvegarde d'avant mise à jour : {backup_path}." if backup_path else "")
+            ) from exc
         executed.append({"version": version, "name": name})
         logger.info("Migration %03d appliquée avec succès.", version)
 
     return executed
 
+
+def _apply_one(engine: Engine, version: int, name: str, module: Any) -> None:
+    """Apply one migration and record it, atomically (rolled back as a whole on failure)."""
+    with engine.begin() as conn:
+        if conn.dialect.name == "sqlite":
+            # Python's sqlite3 driver does not open a transaction before DDL (CREATE/ALTER),
+            # which would then be committed immediately and survive a failed migration.
+            # An explicit BEGIN makes the whole migration atomic.
+            conn.exec_driver_sql("BEGIN")
+        module.upgrade(conn)
+        conn.execute(
+            text(
+                "INSERT INTO schema_migrations (version, name, applied_at) "
+                "VALUES (:version, :name, :applied_at)"
+            ),
+            {"version": version, "name": name, "applied_at": datetime.now(timezone.utc).isoformat()},
+        )

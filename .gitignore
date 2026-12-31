@@ -27,3 +27,12 @@ htmlcov/
 .vscode/
 .idea/
 *.swp
+dist-deb/
+debian/musicotekor/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper.log
+debian/*.postinst.debhelper
+debian/*.prerm.debhelper

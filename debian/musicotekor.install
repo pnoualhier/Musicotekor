@@ -1,0 +1,8 @@
+Musicotheque/backend usr/lib/musicotekor/
+Musicotheque/desktop usr/lib/musicotekor/
+Musicotheque/config/config.json usr/lib/musicotekor/config/
+Musicotheque/frontend/dist usr/lib/musicotekor/frontend/
+packaging/musicotekor usr/bin/
+packaging/musicotekor.desktop usr/share/applications/
+packaging/icons/hicolor usr/share/icons/
+packaging/musicotekor.service usr/lib/systemd/user/

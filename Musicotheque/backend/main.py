@@ -41,6 +41,8 @@ def create_app(
     db_path: Path | None = None,
     preferred_engine: str | None = None,
     start_watcher: bool = True,
+    enable_mpris: bool = False,
+    public_base_url: str = "http://127.0.0.1:8765",
 ) -> FastAPI:
     """Create and configure the local Musicotheque FastAPI application."""
     config = ConfigManager(config_path=config_path)
@@ -60,11 +62,21 @@ def create_app(
     engine_choice = preferred_engine or os.environ.get("MUSICOTHEQUE_AUDIO_ENGINE") or player_cfg.get("preferred_engine", "auto")
     audio_engine = create_audio_engine(engine_choice)
     discovery_service = DiscoveryService(db)
+    # Every observer of the Core player state (WebSocket clients, MPRIS) is fed from this one hook.
+    state_listeners: list = [lambda st: ws_manager.broadcast_threadsafe("player_state", st)]
+
+    def _on_player_state(st: dict) -> None:
+        for listener in list(state_listeners):
+            try:
+                listener(st)
+            except Exception as exc:  # an observer must never break playback
+                logger.debug("Observateur de l'état du lecteur en erreur : %s", exc)
+
     audio_player = AudioPlayer(
         engine=audio_engine,
         track_resolver=library_manager.get_track,
         path_authorizer=library_manager.is_track_path_authorized,
-        on_state_change=lambda st: ws_manager.broadcast_threadsafe("player_state", st),
+        on_state_change=_on_player_state,
         on_track_played=library_manager.record_play,
         on_session_finished=lambda sess: discovery_service.record_session(**sess),
         initial_volume=int(player_cfg.get("volume", 80)),
@@ -87,10 +99,19 @@ def create_app(
             saved_queue = library_manager.load_setting_from_db("player_queue_state")
             if saved_queue:
                 audio_player.restore_queue_state(saved_queue)
+        mpris = None
+        if enable_mpris:
+            from backend.player.mpris import MprisBridge
+
+            mpris = MprisBridge(audio_player, public_base_url)
+            if await mpris.start():
+                state_listeners.append(mpris.notify_status)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
         try:
             yield
         finally:
+            if mpris is not None:
+                await mpris.stop()
             try:
                 if bool(config.get("player", {}).get("restore_queue", False)):
                     library_manager.sync_setting_to_db(
@@ -219,6 +240,10 @@ def create_app(
     return app
 
 
+EXIT_ALREADY_RUNNING = 3
+EXIT_DATABASE_ERROR = 4
+
+
 def main() -> None:
     cfg = ConfigManager().get_all()
     server_cfg = cfg.get("server", {})
@@ -230,8 +255,37 @@ def main() -> None:
             f"Refus de démarrer sur '{host}' : Musicothèque est restreint au réseau local (127.0.0.1)."
         )
 
-    app = create_app()
-    uvicorn.run(app, host=host, port=port, log_level="info", access_log=False)
+    from backend.database.migrations.migrator import MigrationError
+    from backend.utils.instance_lock import InstanceAlreadyRunning, InstanceLock, lock_path_for_database
+    from backend.utils.paths import get_database_path
+
+    db_path = get_database_path()
+    lock = InstanceLock(lock_path_for_database(db_path))
+    try:
+        lock.acquire()
+    except InstanceAlreadyRunning as exc:
+        print(f"Musicotekor : {exc}", file=sys.stderr)
+        raise SystemExit(EXIT_ALREADY_RUNNING) from None
+
+    try:
+        # Apply pending migrations before serving, so that a failure is reported clearly
+        # (and the database left as it was) instead of a generic startup error.
+        try:
+            preflight = DatabaseManager(db_path=db_path)
+            executed = preflight.initialize()
+            preflight.dispose()
+            if executed:
+                logger.info("Base mise à jour : migrations %s.", ", ".join(f"{e['version']:03d}" for e in executed))
+        except MigrationError as exc:
+            print(f"Musicotekor : {exc}", file=sys.stderr)
+            logger.error("%s", exc)
+            raise SystemExit(EXIT_DATABASE_ERROR) from None
+
+        display_host = f"[{host}]" if ":" in host else host
+        app = create_app(enable_mpris=True, public_base_url=f"http://{display_host}:{port}")
+        uvicorn.run(app, host=host, port=port, log_level="info", access_log=False)
+    finally:
+        lock.release()
 
 
 if __name__ == "__main__":

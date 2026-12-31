@@ -1,0 +1,28 @@
+#!/bin/sh
+# Musicotekor — lanceur du paquet Debian (/usr/bin/musicotekor).
+#
+#   musicotekor              fenêtre de bureau (PySide6 + Qt WebEngine)
+#   musicotekor --browser    interface dans le navigateur (Ctrl+C pour arrêter)
+#   musicotekor --paths      emplacement des données personnelles
+#   musicotekor --help       toutes les options
+#
+# Le backend écoute uniquement sur 127.0.0.1. Les données personnelles sont dans
+# ~/.config, ~/.local/share, ~/.cache et ~/.local/state (dossier musicotekor) :
+# le paquet n'y écrit jamais lui-même.
+set -e
+
+MUSICOTEKOR_HOME="${MUSICOTEKOR_HOME:-/usr/lib/musicotekor}"
+
+if [ ! -f "$MUSICOTEKOR_HOME/desktop/main.py" ] || [ ! -f "$MUSICOTEKOR_HOME/backend/main.py" ]; then
+    echo "Musicotekor : installation incomplète dans $MUSICOTEKOR_HOME." >&2
+    echo "Réinstallez le paquet : sudo apt install --reinstall musicotekor" >&2
+    exit 1
+fi
+
+# Only the Debian-packaged Python libraries are used (no ~/.local pip packages).
+PYTHONPATH="$MUSICOTEKOR_HOME${PYTHONPATH:+:$PYTHONPATH}"
+PYTHONNOUSERSITE=1
+PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH PYTHONNOUSERSITE PYTHONDONTWRITEBYTECODE
+
+exec /usr/bin/python3 -m desktop.main "$@"

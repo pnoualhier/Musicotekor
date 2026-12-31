@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Musicotekor
+GenericName=Music Player
+GenericName[fr]=Lecteur musical local
+Comment=Local, offline music library and player
+Comment[fr]=Bibliothèque et lecteur musical local, hors ligne
+Exec=musicotekor
+TryExec=musicotekor
+Icon=musicotekor
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;audio;player;library;flac;mp3;ogg;musique;bibliothèque;lecteur;
+StartupNotify=true
+StartupWMClass=musicotekor
+SingleMainWindow=true
