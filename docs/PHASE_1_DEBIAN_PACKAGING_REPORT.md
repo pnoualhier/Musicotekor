@@ -113,7 +113,7 @@ Aucune GitHub Release n'est publiée automatiquement.
 | Notifications de piste | ✅ | faux service de notification sur D-Bus privé |
 | Migration : sauvegarde obligatoire, échec atomique | ✅ | |
 | Verrou backend libéré après plantage | ✅ | |
-| CI GitHub (jobs `deb`, `deb-install`, `deb-gui`) | voir §I | résultat du run réel consigné après exécution |
+| CI GitHub (6 jobs dont `deb`, `deb-install`, `deb-gui`) | ✅ 6/6 | run 53043809034, voir §I |
 | Zone de notification réelle (icône, menu) | ⏹️ **non exécuté** | Xvfb n'a pas de zone de notification ; seul le cas « absente → option grisée » est exercé |
 | GNOME / KDE réels, Wayland, touches multimédias physiques, son réel | ⏹️ **non exécuté** | pas de session graphique ni de carte son dans les tests automatisés : validation manuelle |
 | Mise à jour depuis une **version publiée antérieure** | ⏹️ **non exécuté** | il n'en existe pas (premier paquet) ; simulée avec une version supérieure construite du même code |
@@ -146,7 +146,7 @@ Aucune GitHub Release n'est publiée automatiquement.
 
 ## H. Conclusion
 
-**Phase 1 : terminée — validée automatiquement, sous réserve de la validation manuelle sur un vrai bureau** (point G.3) et du résultat de la CI distante (§I).
+**Phase 1 : terminée — validée automatiquement, sous réserve de la validation manuelle sur un vrai bureau** (point G.3). La CI distante est verte (§I).
 Tous les critères de la section 16 vérifiables automatiquement sont remplis : paquet réel, installable sur Debian 13, dépendances gérées, menu, lanceur, backend local, fenêtre desktop, mode navigateur conservé, données conservées en mise à jour / remove / purge, musique intacte, tests existants verts, CI qui construit le paquet, documentation complète.
 
 ## Commandes
@@ -169,4 +169,15 @@ packaging/tests/run-container-tests.sh dist-deb/musicotekor_1.0.0_all.deb dist-d
 
 ## I. CI distante
 
-*Complété après l'exécution réelle du workflow.*
+Exécution réelle observée : run [53043809034](https://github.com/pnoualhier/Musicotekor/actions/runs/53043809034), commit `3d8af02` — **✅ succès, 6 jobs sur 6**.
+
+| Job | Résultat |
+|---|---|
+| Frontend (Node 22) | ✅ `tsc`, Vitest **5 passed**, build |
+| Backend Python 3.11 | ✅ **56 passed, 1 skipped** (instance unique de la fenêtre : PySide6 absent de ce job) |
+| Backend Python 3.13 | ✅ **56 passed, 1 skipped** (idem) |
+| Paquet Debian — construction (`debian:trixie`) | ✅ pytest à la construction **56 passed, 1 skipped** ; inspection OK ; paquet 600 Kio, 3 218 Kio installés |
+| Paquet Debian — installation → purge (conteneur vierge) | ✅ **37 réussis, 0 échec** |
+| Paquet Debian — test graphique Xvfb | ✅ **22 réussis, 0 échec** |
+
+Artefacts publiés : `musicotekor-deb` (le paquet, 14 jours), `gui-screenshot`, rapports JUnit. Aucune GitHub Release créée.
