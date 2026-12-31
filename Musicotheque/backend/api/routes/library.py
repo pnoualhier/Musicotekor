@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
+from ...core.metadata import TagWriteError
 from ..dependencies import AppServices, get_services
 
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -159,6 +160,8 @@ def update_track_metadata(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TagWriteError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.get("/tracks/{track_id}/stream")

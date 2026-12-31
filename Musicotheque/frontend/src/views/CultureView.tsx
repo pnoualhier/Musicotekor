@@ -40,8 +40,8 @@ export interface CultureDeepLink {
 interface CultureViewProps {
   deepLink: CultureDeepLink | null;
   refreshToken: number;
-  onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
+  onPlayTrack: (track: Track, context: Track[], source?: string) => void;
+  onPlayAll: (tracks: Track[], shuffle: boolean, source?: string) => void;
   onAddToQueue: (track: Track) => void;
   onToggleFavorite: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;

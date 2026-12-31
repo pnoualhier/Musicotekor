@@ -29,7 +29,7 @@ interface CultureSongsViewProps {
   initialAnalyzedOnly?: boolean;
   initialLocalOnly?: boolean;
   allowExternalImages: boolean;
-  onPlayTrack: (track: Track, context: Track[]) => void;
+  onPlayTrack: (track: Track, context: Track[], source?: string) => void;
   onAddToQueue: (track: Track) => void;
   onToggleFavorite: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
@@ -328,7 +328,7 @@ export function CultureSongsView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onPlayTrack(tr, playableTracks)}
+                        onClick={() => onPlayTrack(tr, playableTracks, 'culture_discovery')}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />

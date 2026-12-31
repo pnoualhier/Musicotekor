@@ -11,8 +11,8 @@ interface CultureAlbumsViewProps {
   onOpenArtist: (artistId: number) => void;
   onOpenSong: (songId: number) => void;
   allowExternalImages: boolean;
-  onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
+  onPlayTrack: (track: Track, context: Track[], source?: string) => void;
+  onPlayAll: (tracks: Track[], shuffle: boolean, source?: string) => void;
   onError: (msg: string) => void;
   refreshToken: number;
 }
@@ -189,7 +189,7 @@ export function CultureAlbumsView({
                 <>
                   <button
                     type="button"
-                    onClick={() => onPlayAll(detail.playable_tracks, false)}
+                    onClick={() => onPlayAll(detail.playable_tracks, false, 'culture_discovery')}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
@@ -197,7 +197,7 @@ export function CultureAlbumsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onPlayAll(detail.playable_tracks, true)}
+                    onClick={() => onPlayAll(detail.playable_tracks, true, 'culture_discovery')}
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -247,7 +247,7 @@ export function CultureAlbumsView({
                       {firstMatch ? (
                         <button
                           type="button"
-                          onClick={() => onPlayTrack(firstMatch.track, detail.playable_tracks)}
+                          onClick={() => onPlayTrack(firstMatch.track, detail.playable_tracks, 'culture_discovery')}
                           aria-label={`Lire ${sg.title}`}
                           className="w-7 h-7 rounded-full bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 hover:bg-teal-100 dark:hover:bg-teal-500/25"
                         >

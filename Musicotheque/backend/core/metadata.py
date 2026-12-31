@@ -549,6 +549,23 @@ def extract_embedded_cover(file_path: str | os.PathLike[str]) -> tuple[bytes, st
     return None
 
 
+class TagWriteError(RuntimeError):
+    """Raised when tags could not be written to disk (I/O or Mutagen failure)."""
+
+
+def _with_existing_total(new_value: Any, existing: Any) -> str:
+    """Keep an existing "n/total" total when the user only changes the number."""
+    new_text = str(new_value).strip()
+    if "/" in new_text:
+        return new_text
+    old_text = str(existing[0] if isinstance(existing, (list, tuple)) and existing else existing or "").strip()
+    if "/" in old_text:
+        total = old_text.split("/", 1)[1].strip()
+        if total:
+            return f"{new_text}/{total}"
+    return new_text
+
+
 def write_track_tags(
     file_path: str | os.PathLike[str],
     patch: dict[str, Any],
@@ -571,7 +588,16 @@ def write_track_tags(
     if not filtered:
         raise ValueError("Aucun tag modifiable fourni.")
 
-    audio = MutagenFile(str(resolved), easy=False)
+    if not os.access(resolved, os.W_OK):
+        raise PermissionError(
+            "Fichier protégé en écriture : les tags n'ont pas été modifiés "
+            "(vérifiez les droits du fichier ou un montage en lecture seule)."
+        )
+
+    try:
+        audio = MutagenFile(str(resolved), easy=False)
+    except MutagenError as exc:
+        raise ValueError(f"Fichier audio illisible : {exc}") from exc
     if audio is None:
         raise ValueError("Format audio non reconnu ou non modifiable.")
 
@@ -608,9 +634,13 @@ def write_track_tags(
                 written.append(field)
                 continue
             frame_id, frame_cls = frame_map[field]
+            text_value = str(value).strip() if value not in (None, "") else None
+            if text_value is not None and field in ("track_number", "disc_number"):
+                existing = tags.get(frame_id)
+                text_value = _with_existing_total(text_value, existing.text if existing else None)
             tags.delall(frame_id)
-            if value not in (None, ""):
-                tags.add(frame_cls(encoding=3, text=[str(value).strip()]))
+            if text_value is not None:
+                tags.add(frame_cls(encoding=3, text=[text_value]))
             written.append(field)
 
     elif ext in (".flac", ".ogg", ".oga", ".opus"):
@@ -633,7 +663,10 @@ def write_track_tags(
                 if key in tags:
                     del tags[key]
             else:
-                tags[key] = [str(value).strip()]
+                text_value = str(value).strip()
+                if field in ("track_number", "disc_number"):
+                    text_value = _with_existing_total(text_value, tags.get(key))
+                tags[key] = [text_value]
             written.append(field)
 
     elif ext in (".m4a", ".mp4", ".aac"):
@@ -653,13 +686,17 @@ def write_track_tags(
                 if value in (None, ""):
                     tags.pop("trkn", None)
                 else:
-                    tags["trkn"] = [(int(value), 0)]
+                    old = tags.get("trkn")
+                    total = int(old[0][1]) if old and len(old[0]) > 1 and old[0][1] else 0
+                    tags["trkn"] = [(int(value), total)]
                 written.append(field)
             elif field == "disc_number":
                 if value in (None, ""):
                     tags.pop("disk", None)
                 else:
-                    tags["disk"] = [(int(value), 0)]
+                    old = tags.get("disk")
+                    total = int(old[0][1]) if old and len(old[0]) > 1 and old[0][1] else 0
+                    tags["disk"] = [(int(value), total)]
                 written.append(field)
             else:
                 atom = mp4_text_map[field]
@@ -671,7 +708,17 @@ def write_track_tags(
     else:
         raise ValueError(f"Écriture des tags non supportée pour le format '{ext}'.")
 
-    audio.save()
+    try:
+        audio.save()
+    except MutagenError as exc:
+        cause = exc.__cause__ or exc.__context__
+        if isinstance(cause, PermissionError) or "Permission denied" in str(exc):
+            raise PermissionError(
+                "Fichier protégé en écriture : les tags n'ont pas été modifiés."
+            ) from exc
+        raise TagWriteError(f"Échec de l'écriture des tags : {exc}") from exc
+    except OSError as exc:
+        raise TagWriteError(f"Échec de l'écriture des tags : {exc}") from exc
     return written
 
 
