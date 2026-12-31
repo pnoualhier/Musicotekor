@@ -8,6 +8,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+### 🎮 Décision — blind test (31/12/2026)
+- La lecture des extraits du blind test dans le navigateur (`<audio>` + `/stream`, hors du lecteur Core) est **conservée comme exception** sur décision de l'utilisateur : elle évite de remplacer la file d'attente en cours.
+- Exception inscrite dans `CONTEXT.md` (§4 n° 6), commentée dans `DiscoveryGamesView.tsx`, et protégée par le test `test_blind_test_exception_does_not_touch_core_player_or_history` : lecture Core en cours, file d'attente, historique d'écoute et compteurs restent inchangés.
+- Suite backend : **41 tests**.
+
 ### 🧪 Stabilisation — partie 2 (31/12/2026, mission traitée)
 
 #### 🐛 Corrigé
@@ -32,7 +37,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Les nouveaux tests échouent bien sans les correctifs correspondants (2/4 pour les tags, 4/5 pour la persistance).
 
 #### ⏳ Reste ouvert
-- Décision sur le blind test (lecture `<audio>` hors du lecteur Core) · validations manuelles (fenêtre Qt, moteurs audio réels) · écriture atomique des tags (à discuter).
+- Validations manuelles (fenêtre Qt, moteurs audio réels) · écriture atomique des tags (à discuter).
 
 
 ### 🧪 Stabilisation — partie 1 (30/12/2026)

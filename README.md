@@ -13,7 +13,7 @@
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
 [![CI](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml)
-![Tests backend](https://img.shields.io/badge/pytest-40%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests backend](https://img.shields.io/badge/pytest-41%20passed-brightgreen?logo=pytest&logoColor=white)
 ![Tests frontend](https://img.shields.io/badge/vitest-5%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
@@ -81,7 +81,7 @@
 | 📖 **Culture (Chansonor)** | Catalogue culturel hors ligne (migration 003), import idempotent, rapprochement local, UI complète & recherche transversale | ✅ Implémentée |
 | 🧭 **Discovery** | Historique fiable, statistiques, 12 playlists intelligentes, radios locales, recommandations explicables & 4 jeux hors ligne (migration 004) | ✅ Implémentée |
 | 🛡️ **Core (consolidation)** | Cache de pochettes, pochettes de dossier, sauvegardes, doublons UI, `restore_queue`, filtres avancés, reliaison, éditeur de tags (migration 005) | ✅ Implémentée |
-| 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : décision blind test, validations manuelles) |
+| 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : validations manuelles) |
 | 📦 **Suite** *(proposée)* | Packaging Debian, documentation utilisateur, MPRIS, raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
@@ -404,7 +404,7 @@ cd Musicotheque && ./scripts/run_tests.sh
 
 | Suite | Local (Debian 13.8) | CI GitHub |
 |---|---|---|
-| 🐍 `pytest` (backend, 10 fichiers) | **40 passed**, 0 failed, 0 skipped | ✅ 40 passed (3.11) · ✅ 40 passed (3.13) |
+| 🐍 `pytest` (backend, 10 fichiers) | **41 passed**, 0 failed, 0 skipped | ✅ 41 passed (3.11) · ✅ 41 passed (3.13) — voir le badge CI |
 | ⚛️ `npm run lint` + `npm run build` | ✅ (⚠️ bundle JS 587 kB > 500 kB) | ✅ |
 | 🧪 `npm test` (Vitest) | **5 passed** | ✅ 5 passed |
 
@@ -446,7 +446,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 - [x] 📖 Culture (Chansonor) · 🧭 Discovery · 🛡️ Core (consolidation)
 - [x] 🧬 Écran Doublons · ⏸️ `restore_queue` · 🖼️ cache de pochettes & `cover.jpg`
 - [x] 🧪 **Stabilisation** : politique des tags · tests réels Debian · CI GitHub Actions · raccordements Core/Culture/Discovery · [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)
-- [ ] 🎮 Décider du blind test (lecteur Core ou exception documentée) · ✋ validations manuelles (fenêtre Qt, moteurs audio réels)
+- [x] 🎮 Blind test : lecture d'extraits dans le navigateur conservée comme exception (n'affecte ni la file, ni l'historique)
+- [ ] ✋ Validations manuelles (fenêtre Qt, moteurs audio réels)
 - [ ] 🧹 Enveloppe AI Studio à la racine, licence
 - [ ] ⌨️ Raccourcis clavier globaux, 🎛️ MPRIS / touches multimédia, 🔔 icône de notification
 - [ ] 📦 Paquet `.deb`, service systemd utilisateur

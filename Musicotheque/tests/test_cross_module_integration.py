@@ -264,3 +264,46 @@ def test_culture_and_discovery_data_survive_restart(isolated_env: dict[str, Any]
         assert "Années 70 (test)" in names
         assert client2.get("/api/discovery/radios").json()["items"]
         assert client2.get(f"/api/discovery/tracks/{tracks['Barbara']['id']}/prefs").json()["rating"] == 5
+
+
+def test_blind_test_exception_does_not_touch_core_player_or_history(isolated_env: dict[str, Any]) -> None:
+    """Exception documentée (décision du 31/12/2026) : le blind test lit ses extraits dans le
+    navigateur (`<audio>` + `/stream`), hors du lecteur Core. En contrepartie, il ne doit
+    modifier ni la lecture en cours, ni la file d'attente, ni l'historique, ni les compteurs.
+    """
+    app = _make_app(isolated_env)
+    with TestClient(app) as client:
+        tracks = _seed(client, isolated_env["music_dir"])
+        ids = [t["id"] for t in tracks.values()]
+
+        # L'utilisateur écoute quelque chose avec le lecteur Core, puis met en pause.
+        assert client.post("/api/player/play", json={"queue_ids": ids, "start_index": 1}).status_code == 200
+        assert client.post("/api/player/pause").status_code == 200
+        status_before = client.get("/api/player/status").json()
+        queue_before = client.get("/api/player/queue").json()["items"]
+        counts_before = {t["id"]: t["play_count"] for t in client.get("/api/library/tracks").json()["items"]}
+        history_before = len(_history(client))
+
+        game = client.get("/api/discovery/games/blind-test", params={"count": 3, "clip_seconds": 5})
+        assert game.status_code == 200, game.text
+        rounds = game.json()["rounds"]
+        assert rounds, "Le blind test doit proposer des extraits de la bibliothèque locale"
+        for rnd in rounds:
+            assert rnd["track_id"] in ids  # uniquement des fichiers locaux
+            assert rnd["stream_url"] == f"/api/library/tracks/{rnd['track_id']}/stream"
+            # Ce que fait l'élément <audio> : lecture HTTP Range, en lecture seule.
+            clip = client.get(rnd["stream_url"], headers={"Range": "bytes=0-1023"})
+            assert clip.status_code == 206
+            check = client.post(
+                "/api/discovery/games/blind-test/check",
+                json={"track_id": rnd["track_id"], "mode": "title", "answer": "réponse au hasard"},
+            )
+            assert check.status_code == 200, check.text
+
+        status_after = client.get("/api/player/status").json()
+        assert status_after["current_track"]["id"] == status_before["current_track"]["id"]
+        assert status_after["state"] == status_before["state"]
+        assert client.get("/api/player/queue").json()["items"] == queue_before
+        assert len(_history(client)) == history_before
+        counts_after = {t["id"]: t["play_count"] for t in client.get("/api/library/tracks").json()["items"]}
+        assert counts_after == counts_before

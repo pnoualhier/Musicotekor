@@ -39,7 +39,7 @@ npm run build                       # tsc --noEmit && vite build
 
 | Suite | Réussis | Échoués | Ignorés |
 |---|---|---|---|
-| 🐍 `pytest` — 10 fichiers, 40 tests | **40** | 0 | 0 |
+| 🐍 `pytest` — 10 fichiers, 41 tests | **41** | 0 | 0 |
 | ⚛️ `npm run lint` (TypeScript) | ✅ | — | — |
 | 🧪 Vitest — 1 fichier, 5 tests | **5** | 0 | 0 |
 | 📦 `npm run build` | ✅ | — | — |
@@ -57,7 +57,7 @@ Détail backend :
 | `test_tag_policy.py` | 4 | Core — **politique des tags** : scan sans modification, seuls les champs envoyés écrits, total de pistes conservé, fichier protégé → 403, fichier absent → 404 |
 | `test_culture_module.py` | 3 | Culture — import Chansonor réel et idempotent, droits médias, absence de paroles, rapprochement, multi-versions, ambiguïté, confirmation manuelle |
 | `test_discovery_module.py` | 6 | Discovery — significativité des écoutes, bibliothèque vide, historique/stats, playlists intelligentes, radios, recommandations, jeux |
-| `test_cross_module_integration.py` | 5 | **Raccordements** — scénarios A, B, C, D et persistance après redémarrage |
+| `test_cross_module_integration.py` | 6 | **Raccordements** — scénarios A, B, C, D, persistance après redémarrage, exception du blind test |
 
 Avertissements non bloquants : `StarletteDeprecationWarning` (httpx + `starlette.testclient`) ; bundle JS de 587 kB (> 500 kB) au build Vite.
 
@@ -92,6 +92,7 @@ Aucun test n'a été désactivé, aucune assertion n'a été affaiblie.
 | Core → Culture | Piste locale → informations Culture via la recherche transversale ; piste Core sans champ éditorial, genre local conservé ; fiche Culture sans chemin de fichier | ✅ scénario C |
 | Données incomplètes | Discovery vide, piste sans correspondance Culture lisible, album sans pochette (404 + détail OK), playlist avec fichier disparu (`missing`, lecture refusée en 4xx avec message) | ✅ scénario D |
 | Persistance | Après redémarrage : catalogue, liens, historique, playlist intelligente, radio, note | ✅ |
+| Blind test (exception conservée, décision du 31/12/2026) | Génération, extrait lu par HTTP Range (206) comme le fait `<audio>`, réponse : lecture Core en cours, file, historique et compteurs **inchangés** | ✅ `test_blind_test_exception_does_not_touch_core_player_or_history` |
 | Interface | Les vues Discovery passent leurs sources (`radio`, `smart_playlist`, `recommendation`, `history`, `culture_discovery`) ; aucune n'écrit l'historique directement (pas de double comptage) | ✅ lecture du code |
 
 ---
@@ -103,7 +104,6 @@ Aucun test n'a été désactivé, aucune assertion n'a été affaiblie.
 | Sortie audio réelle (`vlc`, `qt`, `mpv`, `ffplay`) | Les tests utilisent le moteur `null` (pas de carte son en CI) | Manuelle : `./scripts/launch.sh`, Paramètres → Lecture audio, lire un titre avec chaque moteur |
 | Fenêtre PySide6 / Qt WebEngine | Nécessite une session graphique | Manuelle : `./scripts/launch.sh` (menus, ajout de dossier, fermeture propre) |
 | Rendu des écrans React (états de chargement, erreurs, écrans vides) | Pas de tests de composants (jsdom/Testing Library) ni E2E | Manuelle, ou Playwright plus tard |
-| Blind test Discovery | Lit les extraits via `<audio>` dans le navigateur, **hors du lecteur Core** ; n'alimente pas l'historique | Décision à prendre (voir `CONTEXT.md`) |
 | Python 3.11 (Debian 12) | Non installé sur cette machine | Couvert par la CI (matrice 3.11 / 3.13) |
 
 ---

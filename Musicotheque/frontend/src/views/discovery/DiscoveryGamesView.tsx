@@ -312,6 +312,13 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
 
   return (
     <div className="space-y-6">
+      {/*
+        Exception documentée (décision du 31/12/2026, voir CONTEXT.md §4) : les extraits du
+        blind test sont lus ici, dans le navigateur, et non par le lecteur Core, pour ne pas
+        remplacer la file d'attente de l'utilisateur. En contrepartie, ce lecteur ne doit
+        jamais alimenter l'historique ni les statistiques (garanti par
+        tests/test_cross_module_integration.py::test_blind_test_exception_…).
+      */}
       <audio ref={audioRef} preload="none" className="hidden" />
 
       {/* Game selector */}

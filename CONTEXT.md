@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **31/12/2026** — **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Reste ouvert : décision sur le blind test et validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
+> Dernière mise à jour : **31/12/2026** — **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
 
 ---
 
@@ -245,7 +245,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 
 **Raccordements vérifiés à la lecture du code** : toutes les lectures Culture et Discovery passent par `handlePlayTrack`/`handlePlayAll` d'`App.tsx` → `POST /api/player/play` (lecteur Core) ; l'historique est alimenté **uniquement** par le hook `on_session_finished` de `AudioPlayer` → `DiscoveryService.record_session` (aucun envoi direct depuis l'interface, donc pas de double comptage) ; `compute_session_flags` distingue `skipped` / `interrupted` / `completed` et la significativité.
 
-**Exception connue** : le blind test (`DiscoveryGamesView.tsx`) lit ses extraits avec un `<audio>` caché sur `/api/library/tracks/{id}/stream`, **hors du lecteur Core**. Il n'écrit pas dans l'historique (pas de pollution des statistiques) et ne remplace pas la file d'attente de l'utilisateur. Le faire passer par le lecteur Core remplacerait la file en cours : **décision à prendre par l'utilisateur** (§6.0).
+**Exception assumée** : le blind test (`DiscoveryGamesView.tsx`) lit ses extraits avec un `<audio>` caché sur `/api/library/tracks/{id}/stream`, **hors du lecteur Core**. Il n'écrit pas dans l'historique (pas de pollution des statistiques) et ne remplace pas la file d'attente de l'utilisateur. **Décision de l'utilisateur (31/12/2026) : garder cette exception** (le faire passer par Core remplacerait la file en cours). Elle est inscrite au §4 n° 6, commentée dans le code et protégée par un test de non-régression.
 
 **Dernière exécution locale (31/12/2026, Debian 13.8)** : `pytest` **40 passed** · `npm run lint` OK · Vitest **5 passed** · `npm run build` OK.
 
@@ -257,7 +257,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 3. **Indexation incrémentale** sur (`file_size`, `file_mtime`) ; SHA-256 uniquement à la demande.
 4. **Disponibilité** `present` / `missing` (+ `inaccessible`, `disconnected` acceptés par l'API) ; aucune suppression automatique.
 5. **Moteur audio abstrait** : nouveau moteur = nouvelle classe dans `engine_factory.py`.
-6. **Lecture côté serveur** : le son sort de la machine via le moteur ; le frontend **pilote** le lecteur, il ne joue pas l'audio lui-même (le flux `/stream` existe mais n'est pas utilisé par l'UI).
+6. **Lecture côté serveur** : le son sort de la machine via le moteur ; le frontend **pilote** le lecteur Core, il ne joue pas l'audio lui-même. **Seule exception, décidée par l'utilisateur le 31/12/2026** : le blind test (`DiscoveryGamesView.tsx`) lit ses extraits dans le navigateur (`<audio>` + `/api/library/tracks/{id}/stream`) pour ne pas remplacer la file d'attente en cours. Conditions de l'exception, vérifiées par `tests/test_cross_module_integration.py::test_blind_test_exception_does_not_touch_core_player_or_history` : ne modifie ni la lecture en cours, ni la file, ni l'historique d'écoute, ni les compteurs. Toute autre fonctionnalité doit passer par le lecteur Core.
 7. **Événements** : tout changement visible passe par le WebSocket.
 8. **Pochettes** : uniquement intégrées aux fichiers, lues à la volée (5 premières pistes présentes de l'album), sans cache disque pour l'instant.
 9. **Le frontend vit dans `Musicotheque/frontend/`** ; la racine n'est qu'une enveloppe AI Studio.
@@ -284,7 +284,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 | 13 | 📜 Pas de licence | Les fichiers AI Studio portent un en-tête Apache-2.0 : à confirmer et ajouter `LICENSE`. |
 | 14 | ✅ ~~Pas de CI~~ | `.github/workflows/ci.yml` ajouté le 31/12/2026 (§3.14). |
 | 15 | 🐛 ~~Écritures Culture/Discovery jamais persistées~~ | **Corrigé le 30/12/2026** (§3.13). Leçon : **toute écriture doit utiliser `db.session(write=True)`** — à vérifier en revue de code et idéalement par un test/lint. |
-| 16 | 🎧 Lecture parallèle dans le blind test | `DiscoveryGamesView` lit des extraits via `<audio>` + `/stream`, **hors du lecteur Core** (n'alimente pas l'historique, ne touche pas à la file). **Décision utilisateur en attente** : conserver comme exception documentée ou passer par le lecteur Core (au prix de remplacer la file en cours). |
+| 16 | ✅ Lecture parallèle dans le blind test | **Exception conservée** (décision du 31/12/2026, §4 n° 6) ; conditions garanties par `test_blind_test_exception_does_not_touch_core_player_or_history`. |
 | 17 | 📦 Bundle frontend lourd | `index-*.js` = 587 kB (138 kB gzip), avertissement Vite > 500 kB. Découpage (`import()` dynamique des vues Culture/Discovery) à envisager plus tard — hors périmètre de la stabilisation. |
 | 18 | ✍️ Éditeur de tags — cas limites | ✅ Fichier protégé → 403 et total conservé (31/12/2026). Reste : écriture non atomique (Mutagen écrit en place). |
 | 19 | 🧪 Tests désalignés venus d'AI Studio | Les tests Culture/Discovery/Core avaient été écrits sans pouvoir être exécutés (pas de `.venv` dans le conteneur AI Studio) : **toujours exécuter `./scripts/run_tests.sh` sous Debian avant de considérer une fonctionnalité validée**. |
@@ -331,7 +331,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 - [x] **Core → Culture** : piste sans correspondance Culture toujours lisible ; données éditoriales (Chansonor), métadonnées locales et données calculées clairement distinguées dans l'UI et l'API.
 - [x] **Discovery → Core** : radios et playlists intelligentes ne renvoient que des pistes `present` ; lecture/file d'attente via le lecteur Core ; favoris réutilisés.
 - [x] **Core → Discovery** : vérifier le hook de session d'écoute dans `AudioPlayer` (démarrage, fin réelle, suivant, interruption, répétition, source radio/playlist/Culture) ; **une mise en file d'attente ne compte pas comme une écoute** ; pas de doublons ; persistance après redémarrage.
-- [ ] **Blind test** : la lecture d'extraits via `<audio>`/`/stream` contourne le lecteur Core (point §5 n°16) — décider avec l'utilisateur : passer par le lecteur Core, ou documenter l'exception (jeu = aperçu non comptabilisé comme écoute) et vérifier qu'il n'alimente pas l'historique.
+- [x] **Blind test** : exception **conservée** sur décision de l'utilisateur (31/12/2026) ; documentée (§4 n° 6, commentaire dans `DiscoveryGamesView.tsx`) et protégée par un test (lecture, file, historique et compteurs inchangés).
 - [~] **Culture ↔ Discovery** : radios par artiste/style et recommandations testées avec et sans catalogue (scénario D, `test_discovery_module.py`) ; quiz et radio par décennie sans catalogue encore à couvrir par un test dédié.
 - [x] Scénarios A (depuis Culture), B (depuis Discovery), C (depuis la bibliothèque), D (données incomplètes : sans correspondance, sans pochette, playlist avec fichiers indisponibles, historique vide) → un test d'intégration par scénario dans `tests/test_cross_module_integration.py`.
 - [x] Corriger uniquement les raccordements défectueux trouvés (source Culture), avec test de non-régression.
@@ -422,7 +422,7 @@ Mission en 4 objectifs (cadrage fourni par l'utilisateur, « prompt maître ») 
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 40 passed (Core, Culture, Discovery, raccordements)
+./scripts/run_tests.sh       # attendu : 41 passed (Core, Culture, Discovery, raccordements)
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
@@ -430,4 +430,4 @@ cd Musicotheque
 cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 passed
 ```
 
-**Prochaine étape :** la stabilisation est traitée (§3.13, §3.14). Restent (§6.0) : **décider du sort du blind test**, faire les **validations manuelles** sur le bureau Debian (fenêtre Qt, moteurs audio réels) et les consigner dans `docs/VALIDATION_DEBIAN.md`, puis reprendre la feuille de route (§6.1 et suivants).
+**Prochaine étape :** la stabilisation est traitée (§3.13, §3.14). Restent (§6.0) : les **validations manuelles** sur le bureau Debian (fenêtre Qt, moteurs audio réels) et les consigner dans `docs/VALIDATION_DEBIAN.md`, puis reprendre la feuille de route (§6.1 et suivants).
