@@ -41,7 +41,17 @@ as_alice 'mkdir -p ~/Musique-test/Album && cd ~/Musique-test/Album && for i in 1
 music_sums() { (cd /home/alice/Musique-test && find . -type f -printf '%p %s %T@\n' | sort; find . -type f -exec sha256sum {} + | sort); }
 music_sums > /tmp/music.before
 start_backend() { as_alice 'nohup musicotekor --backend-only > ~/backend.log 2>&1 &'; for _ in $(seq 60); do curl -sf $API/health >/dev/null && return 0; sleep 0.5; done; cat /home/alice/backend.log; return 1; }
-stop_backend() { pkill -TERM -u alice -f "desktop.main" || true; for _ in $(seq 40); do pgrep -u alice -f "backend.main|desktop.main" >/dev/null || return 0; sleep 0.25; done; return 1; }
+stop_backend() {
+  local t0=$SECONDS
+  pkill -TERM -u alice -f "[d]esktop.main" || true
+  for _ in $(seq 120); do
+    if ! pgrep -u alice -f "[b]ackend.main|[d]esktop.main" >/dev/null; then echo "    (arrêt en $((SECONDS-t0)) s)"; return 0; fi
+    sleep 0.25
+  done
+  echo "    Processus encore présents après $((SECONDS-t0)) s :"; ps -u alice -o pid,stat,etime,args | sed 's/^/      /'
+  echo "    Fin du journal du backend :"; tail -25 /home/alice/backend.log | sed 's/^/      /'
+  return 1
+}
 check "le backend démarre" start_backend
 check "écoute uniquement sur 127.0.0.1:8765" bash -c 'ss -ltnH | awk "{print \$4}" | grep ":8765$" | grep -qx "127.0.0.1:8765" && ! ss -ltnH | awk "{print \$4}" | grep ":8765$" | grep -vqx "127.0.0.1:8765"'
 check "une seconde instance du backend est refusée" bash -c 'su alice -c "cd /usr/lib/musicotekor && PYTHONPATH=/usr/lib/musicotekor MUSICOTHEQUE_PORT=8799 timeout 20 python3 -m backend.main; echo exit=\$?" > /tmp/second.log 2>&1; grep -q "utilise déjà" /tmp/second.log && grep -q "exit=3" /tmp/second.log' 
@@ -76,7 +86,7 @@ check "le backend redémarre sur les mêmes données" start_backend
 check "toujours 3 pistes, la playlist et l'historique" bash -c "[ \"\$(curl -sf $API/library/tracks | jq '.items|length')\" = 3 ] && curl -sf $API/playlists | jq -e '.. | .name? // empty' | grep -q 'Ma playlist de test'"
 sleep 2
 check "pas de réindexation complète au redémarrage (scans et pistes identiques)" bash -c "diff <(grep -E '^(scans|tracks_rows)' /tmp/db.before) <(sqlite3 '$DB' \"SELECT 'scans',count(*) FROM scan_history; SELECT 'tracks_rows',group_concat(id||':'||file_mtime||':'||coalesce(indexed_at,'')||':'||coalesce(updated_at,'')) FROM tracks;\")"
-stop_backend
+check "arrêt propre du backend (après mise à jour)" stop_backend
 check "fichiers musicaux inchangés" bash -c 'music_sums() { (cd /home/alice/Musique-test && find . -type f -printf "%p %s %T@\n" | sort; find . -type f -exec sha256sum {} + | sort); }; music_sums | diff -q - /tmp/music.before'
 db_state > /tmp/db.before   # reference after upgrade (no change expected below)
 
@@ -91,7 +101,7 @@ step "5. Réinstallation : les données sont retrouvées"
 apt-get install -y -qq "$NEW_DEB" >/dev/null
 check "le backend démarre" start_backend
 check "3 pistes et la playlist retrouvées" bash -c "[ \"\$(curl -sf $API/library/tracks | jq '.items|length')\" = 3 ] && curl -sf $API/playlists | grep -q 'Ma playlist de test'"
-stop_backend
+check "arrêt propre du backend (après réinstallation)" stop_backend
 
 step "6. Purge : apt purge musicotekor"
 apt-get purge -y -qq musicotekor >/dev/null
