@@ -38,7 +38,9 @@
 | `9433162` | **Stabilisation, partie 2** : CI GitHub Actions, éditeur de tags (fichier protégé → 403, total de pistes conservé), source `culture_discovery`, tests `test_tag_policy.py` et `test_cross_module_integration.py`, `docs/VALIDATION_DEBIAN.md`. |
 | `807c8e7` | Clôture de la stabilisation : actions GitHub en `node24`, docs harmonisées (READMEs), résultat de la CI consigné. |
 | `1597226` | Blind test : exception conservée (décision utilisateur) et protégée par un test. |
-| *(ce commit)* | **Phase 1 — paquet Debian** : `debian/`, `packaging/`, lanceur `musicotekor`, icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, dossiers XDG `musicotekor`, migrations atomiques avec sauvegarde obligatoire, jobs CI `deb*`, 5 documents. Voir §3.15. |
+| `3d8af02` | **Phase 1 — paquet Debian** : `debian/`, `packaging/`, lanceur `musicotekor`, icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, dossiers XDG `musicotekor`, migrations atomiques avec sauvegarde obligatoire, jobs CI `deb*`, 5 documents. Voir §3.15. |
+| `e2c889f` | Tag **v1.0.0** : première GitHub Release avec le `.deb` (test d'installation : arrêt du backend contrôlé et diagnostiqué). |
+| *(ce commit)* | **v1.0.1** : licence **MIT** (`LICENSE`, `debian/copyright`), versions alignées en 1.0.1, procédure de release documentée. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -48,7 +50,7 @@
 
 ## 3. ✅ Ce qui a été fait
 
-Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.0` (`backend/__init__.py`), frontend `1.0.0` (`frontend/package.json`).
+Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.1` (`backend/__init__.py`), frontend `1.0.1` (`frontend/package.json`).
 
 ### 3.1 🏗️ Mission 1 — Backend (`Musicotheque/backend/`)
 
@@ -306,7 +308,7 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 | 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
 | 11 | 📏 Bornes de versions | `websockets<16`, `pytest<9`, `watchdog<7`, etc. à revoir. |
 | 12 | 🔐 Pas d'authentification | Tout processus local peut appeler l'API ; acceptable en mono-utilisateur, à réévaluer. |
-| 13 | 📜 Pas de licence | Les fichiers AI Studio portent un en-tête Apache-2.0 : à confirmer et ajouter `LICENSE`. |
+| 13 | 📜 ~~Pas de licence~~ | **MIT** depuis la 1.0.1 (31/12/2026). Seul `src/App.tsx` (enveloppe AI Studio, hors paquet) garde son en-tête Apache-2.0 d'origine ; le catalogue Chansonor reste une donnée tierce, hors MIT. |
 | 14 | ✅ ~~Pas de CI~~ | `.github/workflows/ci.yml` ajouté le 31/12/2026 (§3.14). |
 | 15 | 🐛 ~~Écritures Culture/Discovery jamais persistées~~ | **Corrigé le 30/12/2026** (§3.13). Leçon : **toute écriture doit utiliser `db.session(write=True)`** — à vérifier en revue de code et idéalement par un test/lint. |
 | 16 | ✅ Lecture parallèle dans le blind test | **Exception conservée** (décision du 31/12/2026, §4 n° 6) ; conditions garanties par `test_blind_test_exception_does_not_touch_core_player_or_history`. |
@@ -371,7 +373,7 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 - [x] Corriger `Musicotheque/README.md` (`sort_by`/`sort_dir`, `is_favorite`, raccourcis clavier réels) et enrichir la présentation (badges, icônes).
 - [x] Corriger `test_mission2_integration.py` pour envoyer strictement `is_favorite`, `sort_by` et `sort_dir`.
 - [ ] Décider du sort de l'enveloppe AI Studio (racine) ; si conservée : `dev` sur `127.0.0.1`, retirer `@google/genai`/`express`/`dotenv`, corriger `metadata.json`.
-- [ ] Ajouter `LICENSE` (clarifier Apache-2.0 vs autre licence choisie).
+- [x] `LICENSE` : MIT (1.0.1, 31/12/2026).
 - [ ] `pyproject.toml` (métadonnées, `ruff`, `mypy`), `pre-commit`, `eslint`/`prettier` côté frontend.
 - [x] CI GitHub Actions (31/12/2026, §3.14).
 - [ ] Corriger la dépréciation `httpx`/`TestClient`.
@@ -426,9 +428,10 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 - [x] Service **systemd utilisateur** facultatif — Phase 1.
 - [x] inotify : **documenté** (procédure facultative), aucun fichier sysctl installé — choix de la Phase 1.
 - [x] Documentation d'installation, de désinstallation et de dépannage (`docs/INSTALLATION_DEBIAN.md`…).
-- [ ] **Choisir une licence** (`LICENSE` + `debian/copyright`) et un **mainteneur** réel (`debian/control`, `debian/changelog` utilisent `maintainers@musicotekor.invalid`).
+- [x] Licence **MIT** (`LICENSE`, `debian/copyright`) — 1.0.1.
+- [ ] Un **mainteneur** réel (`debian/control`, `debian/changelog` utilisent `maintainers@musicotekor.invalid`).
 - [ ] `lintian` sur le paquet ; mesurer la reproductibilité (`reprotest`).
-- [ ] Publication : décider d'une procédure de GitHub Release manuelle (rien d'automatique aujourd'hui).
+- [x] Publication manuelle documentée (`docs/PACKAGING_DEBIAN.md` §7) : releases **v1.0.0** et **v1.0.1** publiées le 31/12/2026 avec le `.deb` de la CI et sa somme SHA-256.
 - [ ] Gestion de version unique (backend + frontend) et tags Git (`v1.0.0`…).
 
 ### 6.8 ✨ Idées pour plus tard
@@ -461,7 +464,7 @@ cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 pas
 
 ```bash
 packaging/docker-build.sh --worktree              # paquet .deb dans dist-deb/ (conteneur Debian 13)
-packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.0_all.deb
+packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.1_all.deb
 ```
 
-**Prochaine étape :** la Phase 1 est terminée (§3.15). Restent : la **validation sur un vrai bureau** (§6.4), le choix d'une **licence** et d'un **mainteneur** (§6.7), puis la Phase 2 (non commencée).
+**Prochaine étape :** la Phase 1 est terminée (§3.15). Releases **v1.0.0** et **v1.0.1** publiées (licence MIT). Restent : la **validation sur un vrai bureau** (§6.4), un **mainteneur** réel (§6.7), puis la Phase 2 (non commencée).

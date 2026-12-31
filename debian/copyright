@@ -1,11 +1,34 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Musicotekor
 Source: https://github.com/pnoualhier/Musicotekor
-Comment: The repository does not contain a LICENSE file yet. Until the author
- chooses one, all rights are reserved by the author; this package is meant for
- personal installation only, not for redistribution in a Debian archive.
 
 Files: *
-Copyright: 2026 Musicotekor authors
-License: not-yet-specified
- No license has been chosen by the author yet (see the repository).
+Copyright: 2026 Musicotekor contributors
+License: Expat
+
+Files: Musicotheque/backend/culture/data/chansonor_catalog.json
+Copyright: Chansonor (https://chansonor.swinux.ch/)
+License: other
+ Offline snapshot of editorial metadata attributed to Chansonor; it is not
+ covered by the MIT license of Musicotekor. It contains no protected lyrics
+ and no images: only metadata (source, author, credit, license, original URL).
+ See the "license_note" field of the file.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.

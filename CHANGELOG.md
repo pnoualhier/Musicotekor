@@ -8,6 +8,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+## [1.0.1] — 2026-12-31 — 📜 Licence MIT
+
+### 📜 Licence
+- Le projet est désormais distribué sous **licence MIT** (`LICENSE`). `debian/copyright` passe en `Expat` ; le catalogue hors ligne Chansonor (`chansonor_catalog.json`) y est listé à part, comme donnée tierce non couverte par la licence MIT.
+
+### 🔄 Modifié
+- Version alignée en **1.0.1** : backend (`__version__`), frontend (`package.json`), paquet Debian (`debian/changelog`).
+- Test d'installation : l'arrêt du backend est un contrôle à part entière (30 s maximum), avec temps mesuré et diagnostic en cas d'échec (39 contrôles au lieu de 37).
+- `docs/PACKAGING_DEBIAN.md` : procédure de publication manuelle d'une release.
+
+> 🏷️ Le tag **v1.0.0** (commit `e2c889f`, première GitHub Release, paquet de la Phase 1) regroupe tout ce qui figure ci-dessous jusqu'à la Mission 2 ; la 1.0.1 y ajoute la licence.
+
+
 ### 📦 Phase 1 — Paquet Debian et intégration au bureau (31/12/2026)
 
 #### ✨ Ajouté
@@ -201,7 +214,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## [0.0.0] — 2026-12-28 — 🌱 Initial commit
 - README générique Google AI Studio.
 
-[Non publié]: https://github.com/pnoualhier/Musicotekor/compare/3f9a447...HEAD
+[Non publié]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/pnoualhier/Musicotekor/compare/b3e95d4...3f9a447
 [0.1.0]: https://github.com/pnoualhier/Musicotekor/compare/9fd24e4...b3e95d4
 [0.0.0]: https://github.com/pnoualhier/Musicotekor/commit/9fd24e4

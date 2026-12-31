@@ -19,7 +19,8 @@
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
 ![Stabilisation](https://img.shields.io/badge/stabilisation-termin%C3%A9e-success)
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
 
 </div>
 
@@ -44,6 +45,7 @@
 - [🩺 Dépannage](#-dépannage)
 - [🗺️ Feuille de route](#️-feuille-de-route)
 - [📚 Documentation](#-documentation)
+- [📜 Licence](#-licence)
 
 ---
 
@@ -157,12 +159,12 @@ Musicotekor/
 
 > Debian **13 (trixie)** ou plus récent (amd64 testé). Debian 12 n'est pas prise en charge : ses bibliothèques (SQLAlchemy 1.4, Pydantic 1, pas de PySide6) sont trop anciennes.
 
-**1. Récupérer le paquet** : onglet *Actions* → dernier run *CI* réussi → artefact **`musicotekor-deb`** ; ou le construire : `packaging/docker-build.sh` (→ `dist-deb/`).
+**1. Récupérer le paquet** : page des [**Releases**](https://github.com/pnoualhier/Musicotekor/releases/latest) → `musicotekor_<version>_all.deb` (et sa somme `.sha256` : `sha256sum -c musicotekor_<version>_all.deb.sha256`) ; ou l'artefact `musicotekor-deb` d'un run *CI* ; ou le construire : `packaging/docker-build.sh` (→ `dist-deb/`).
 
 **2. Installer** (APT installe les dépendances : Qt WebEngine, FastAPI, VLC…) :
 
 ```bash
-sudo apt install ./musicotekor_1.0.0_all.deb
+sudo apt install ./musicotekor_1.0.1_all.deb
 ```
 
 **3. Lancer** : menu **Musicotekor**, ou `musicotekor` dans un terminal (`musicotekor --browser` pour le navigateur, `musicotekor --paths` pour voir où sont vos données).
@@ -519,3 +521,10 @@ cd Musicotheque && ./scripts/run_tests.sh
 🎶 *Fait pour écouter sa musique, pas pour la toucher.* 🎶
 
 </div>
+
+---
+
+## 📜 Licence
+
+Musicotekor est distribué sous **licence MIT** : voir [`LICENSE`](LICENSE).
+Le catalogue hors ligne `Musicotheque/backend/culture/data/chansonor_catalog.json` contient des métadonnées éditoriales attribuées à [Chansonor](https://chansonor.swinux.ch/) : il n'est pas couvert par la licence MIT (détails dans [`debian/copyright`](debian/copyright)).

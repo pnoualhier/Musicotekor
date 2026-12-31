@@ -100,15 +100,15 @@ packaging/tests/run-container-tests.sh ANCIEN.deb NOUVEAU.deb           # instal
 | `musicotekor.install` | Ce qui est copié et où |
 | `musicotekor.docs` | Documentation installée |
 | `changelog` | Version du paquet (source de vérité de la version Debian) |
-| `copyright` | ⚠️ Le dépôt n'a **pas encore de licence** : le paquet le signale (usage personnel, pas de redistribution dans une archive Debian) |
+| `copyright` | Licence **MIT** (`Expat`, comme `LICENSE`) ; le catalogue Chansonor est listé à part (données tierces, hors MIT) |
 | `source/format`, `source/options` | Paquet natif ; exclusions `.git`, `.venv`, `node_modules`… |
 
 ## 7. Publier une nouvelle version
 
-1. Mettre à jour `Musicotheque/backend/__init__.py` (`__version__`) et ajouter une entrée en tête de `debian/changelog` (même version).
+1. Mettre à jour la version partout : `Musicotheque/backend/__init__.py` (`__version__`), `Musicotheque/frontend/package.json` et `package-lock.json`, entrée en tête de `debian/changelog` (même version), `CHANGELOG.md`.
 2. Si le schéma change : nouvelle migration dans `backend/database/migrations/` (jamais de modification d'une migration existante).
 3. Pousser : la CI construit, inspecte et teste le paquet ; il est téléchargeable dans l'onglet **Actions** (artefact `musicotekor-deb`, 14 jours).
-4. **Aucune GitHub Release n'est créée automatiquement** : la publication d'une version reste une décision manuelle, après validation.
+4. **Aucune GitHub Release n'est créée automatiquement** : la publication reste une décision manuelle, après validation. Procédure suivie pour v1.0.0 et v1.0.1 : attendre que **tous** les jobs de la CI soient verts sur le commit à publier ; télécharger l'artefact (`gh run download <run> --name musicotekor-deb`) ; le réinspecter (`packaging/tests/inspect-deb.sh`) ; calculer `sha256sum` ; `gh release create vX.Y.Z --target <SHA complet du commit> musicotekor_X.Y.Z_all.deb musicotekor_X.Y.Z_all.deb.sha256`.
 
 ## 8. Reproductibilité
 

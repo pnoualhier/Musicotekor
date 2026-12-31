@@ -1,3 +1,11 @@
+musicotekor (1.0.1) unstable; urgency=medium
+
+  * License the project under the MIT (Expat) license; debian/copyright
+    updated, with the Chansonor catalog snapshot listed separately.
+  * Install test: backend stop is now a reported check with diagnostics.
+
+ -- Musicotekor maintainers <maintainers@musicotekor.invalid>  Thu, 31 Dec 2026 23:45:00 +0100
+
 musicotekor (1.0.0) unstable; urgency=medium
 
   * First Debian package (Phase 1): /usr/bin/musicotekor launcher, menu entry,

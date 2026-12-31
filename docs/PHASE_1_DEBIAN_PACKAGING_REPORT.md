@@ -139,7 +139,7 @@ Aucune GitHub Release n'est publiée automatiquement.
 
 ## G. Points restant à traiter (constatés)
 
-1. **Licence** : le dépôt n'en a pas ; `debian/copyright` l'indique. À choisir par l'auteur avant toute diffusion.
+1. ~~**Licence**~~ : **MIT** depuis la 1.0.1 (`LICENSE`, `debian/copyright` ; catalogue Chansonor listé à part).
 2. **Mainteneur** : `debian/control` et `debian/changelog` utilisent une adresse de remplacement (`maintainers@musicotekor.invalid`) à remplacer par l'auteur.
 3. **Validation manuelle** sur un vrai bureau : zone de notification, GNOME/KDE, Wayland, touches multimédias, son réel.
 4. `~/.cache/musicotheque` et `~/.local/state/musicotheque` existent sur la machine de développement (créés par d'anciens tests) : l'application les réutilise comme dossiers « anciens ». Sans conséquence ; l'utilisateur peut les supprimer s'il le souhaite.

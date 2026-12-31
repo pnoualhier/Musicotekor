@@ -4,13 +4,14 @@
 
 ## 1. Obtenir le paquet
 
+- **Depuis les Releases** (recommandé) : https://github.com/pnoualhier/Musicotekor/releases/latest → `musicotekor_<version>_all.deb` et `musicotekor_<version>_all.deb.sha256` ; vérifiez avec `sha256sum -c musicotekor_<version>_all.deb.sha256`.
 - **Depuis la CI** : onglet *Actions* du dépôt → dernier run *CI* réussi sur `main` → artefact **`musicotekor-deb`** (fichier zip contenant `musicotekor_<version>_all.deb`).
 - **En le construisant** : `packaging/build-deb.sh` (Debian 13) ou `packaging/docker-build.sh` (conteneur) → `dist-deb/`.
 
 ## 2. Installer
 
 ```bash
-sudo apt install ./musicotekor_1.0.0_all.deb
+sudo apt install ./musicotekor_1.0.1_all.deb
 ```
 
 Utilisez `apt` (et non `dpkg -i`) : il installe automatiquement les dépendances (Qt WebEngine, FastAPI, VLC…). Aucune connexion Internet n'est nécessaire **après** l'installation.
