@@ -16,7 +16,8 @@ Interface web hors ligne de **Musicothèque**, compilée dans `dist/` et servie 
 - `services/websocket.ts` — client WebSocket avec reconnexion automatique et keepalive `ping`
 - `types/musicotheque.ts` — types TypeScript alignés sur les routes FastAPI
 - `utils/format.ts` — formatage des durées, tailles et dates
-- `components/` — `Sidebar`, `PlayerBar`, `QueueDrawer`, `TrackTable`, `AlbumArtwork`, `GlobalSearchBar`, `PlaylistPickerModal`, `ToastContainer`
+- `components/` — `Sidebar`, `PlayerBar`, `QueueDrawer`, `TrackTable`, `AlbumArtwork`, `GlobalSearchBar`, `PlaylistPickerModal`, `ToastContainer`, `TagEditorModal` (éditeur de tags : n'envoie que les champs modifiés, affiche « avant → après », confirmation obligatoire)
+- `components/__tests__/` — tests Vitest
 - `views/` — `HomeView`, `AllMusicView`, `ArtistsView`, `AlbumsView`, `GenresView`, `PlaylistsView`, `FavoritesView`, `SettingsView`
 
 ## 🚀 Commandes
@@ -26,6 +27,7 @@ npm install
 npm run dev      # Dev server sur http://127.0.0.1:5173 (backend requis sur :8765)
 npm run build    # Vérification TypeScript (tsc --noEmit) + build Vite dans dist/
 npm run lint     # Vérification TypeScript seule
+npm test         # Tests Vitest (vitest run)
 npm run preview  # Prévisualisation locale sur http://127.0.0.1:4173
 ```
 

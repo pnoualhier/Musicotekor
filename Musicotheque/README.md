@@ -2,7 +2,7 @@
 
 # 🎵 Musicothèque — Documentation technique
 
-**Application musicale locale et hors ligne pour Debian Linux — strictement en lecture seule sur vos fichiers audio.**
+**Application musicale locale et hors ligne pour Debian Linux — respectueuse de vos fichiers audio : aucune écriture sans confirmation explicite.**
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
@@ -16,7 +16,7 @@
 
 </div>
 
-> 📌 Aucun fichier musical n'est jamais déplacé, copié, renommé ni modifié (tags et pochettes inclus).
+> 📌 Aucun fichier musical n'est jamais déplacé, copié, renommé ni supprimé, et ses données sonores ne sont jamais modifiées. Le scan, l'indexation, la lecture, Culture et Discovery n'écrivent **jamais** dans un fichier. Seul l'**éditeur de tags**, sur action volontaire, peut écrire **les tags que vous avez modifiés**, après affichage des changements et confirmation explicite (`confirm_write: true`). Politique complète : [README racine — Politique des tags](../README.md#️-politique-de-modification-des-tags).
 > Pour la vue d'ensemble du dépôt, voir [`../README.md`](../README.md), [`../CONTEXT.md`](../CONTEXT.md) et [`../CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -72,7 +72,7 @@ Musicotheque/
 │   │   ├── scanner.py                # Parcours récursif sécurisé, annulable, sans liens symboliques
 │   │   ├── indexer.py                # Indexation incrémentale persistante & reconstruction complète
 │   │   ├── watcher.py                # Watchdog + temporisation + stabilité écriture + reconnexion disques
-│   │   ├── metadata.py               # Extraction Mutagen en lecture seule (+ pochettes intégrées)
+│   │   ├── metadata.py               # Extraction Mutagen en lecture seule (+ pochettes) ; write_track_tags() opt-in, sur confirmation
 │   │   ├── library_manager.py        # Façade orchestratrice & requêtes SQLAlchemy
 │   │   └── duplicate_detector.py     # Détection doublons (métadonnées / SHA-256 à la demande)
 │   ├── database/
@@ -125,7 +125,7 @@ Musicotheque/
 
 ## ✨ Fonctionnalités principales
 
-- 🌐 **100 % hors ligne & lecture seule** : aucune police externe, aucune pochette téléchargée sur Internet ; seules les pochettes intégrées localement dans les tags audio (FLAC, MP3 `APIC`, MP4 `covr`, OGG/Opus `metadata_block_picture`) sont lues, avec visuel de repli sobre lorsqu'elles sont absentes.
+- 🌐 **100 % hors ligne** : aucune police externe, aucune pochette téléchargée sur Internet ; seules les pochettes intégrées localement dans les tags audio (FLAC, MP3 `APIC`, MP4 `covr`, OGG/Opus `metadata_block_picture`) sont lues, avec visuel de repli sobre lorsqu'elles sont absentes.
 - 🧭 **Navigation complète** : Accueil (statistiques SQLite réelles, derniers ajouts, récemment écoutés, playlists récentes), Toute la musique (tableau triable, filtrable, double-clic lecture, menu contextuel), Artistes, Albums, Genres, Playlists (CRUD + réorganisation), Favoris (persistés en SQLite) et Paramètres.
 - 🔎 **Recherche globale instantanée (`Ctrl+K`)** : morceaux, artistes, albums, genres et noms de fichiers.
 - ▶️ **Lecteur permanent inférieur** : lecture continue pendant la navigation, barre de progression cliquable, volume/muet, lecture aléatoire, répétition (`off` / `one` / `all`), file d'attente interactive en tiroir.
@@ -299,7 +299,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz \
 - 🧭 Navigation Qt WebEngine restreinte au serveur local (aucune URL distante chargée).
 - 🚫 Interdiction d'indexer `/` et les répertoires système protégés (`/etc`, `/usr`, `/proc`, `/sys`, `/dev`, etc.).
 - 📏 Confinement strict des chemins (`realpath` + séparateur) pour les flux audio, pochettes et ressources statiques `frontend/dist`.
-- 🔐 Accès fichiers strictement en lecture seule (`rb`) ; aucune route ne modifie, copie, renomme ou supprime de fichier musical.
+- 🔐 Accès fichiers en lecture seule (`rb`) pour le scan, l'indexation, la lecture et le streaming ; aucune route ne copie, renomme ou supprime de fichier musical. **Une seule** route écrit dans un fichier : `PATCH /api/library/tracks/{id}/metadata` (tags texte modifiés uniquement), refusée sans `confirm_write: true` (400), hors emplacements autorisés (403) ou si le fichier est protégé en écriture (403).
 - 💉 Requêtes SQL exclusivement paramétrées via SQLAlchemy.
 
 ---

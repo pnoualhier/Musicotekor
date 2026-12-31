@@ -8,7 +8,34 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### 🧪 Stabilisation — partie 1 (30/12/2026, mission en pause)
+### 🧪 Stabilisation — partie 2 (31/12/2026, mission traitée)
+
+#### 🐛 Corrigé
+- ✍️ **Éditeur de tags — fichier protégé en écriture** : renvoyait une erreur 500 (`MutagenError` non interceptée, reproduit sur un fichier `chmod 444`) ; renvoie désormais **403** « Fichier protégé en écriture : les tags n'ont pas été modifiés ». Les autres échecs d'écriture lèvent `TagWriteError` (500 avec message explicite).
+- 🔢 **Éditeur de tags — total de pistes/disques** : modifier le numéro écrasait le total (`3/12` → `4`) en MP3, Vorbis et MP4 ; le total existant est conservé (`4/12`).
+- 🔗 **Source des écoutes lancées depuis Culture** : enregistrées comme `library` ; les vues Culture envoient maintenant `culture_discovery` (valeur déjà utilisée par le filtre de l'historique).
+
+#### ✨ Ajouté
+- 🔁 **CI GitHub Actions** (`.github/workflows/ci.yml`) : job frontend (Node 22 : `npm ci`, `tsc`, Vitest, build, artefact `dist`) puis job backend (Python **3.11** et **3.13**, ffmpeg, pytest, rapports JUnit) ; `push` sur `main`, `pull_request`, déclenchement manuel ; permissions `contents: read` ; actions en versions `node24` (`checkout@v7`, `setup-node@v7`, `setup-python@v7`, `upload-artifact@v7`, `download-artifact@v8`).
+- 🧪 `tests/test_tag_policy.py` (4 tests) : scan sans modification du fichier, seuls les champs envoyés écrits, total conservé, fichier protégé → 403, fichier absent → 404.
+- 🧪 `tests/test_cross_module_integration.py` (5 tests) : scénarios A (Culture → Core → Discovery), B (radio → file Core → suivant → historique ; mise en file ≠ écoute), C (bibliothèque → Culture, données distinctes), D (données incomplètes), persistance après redémarrage.
+- ✅ `docs/VALIDATION_DEBIAN.md` : environnement, commandes, résultats, problèmes, corrections, limites, résultat de la CI.
+
+#### 📚 Documentation
+- 🏷️ `Musicotheque/README.md` et `Musicotheque/frontend/README.md` alignés sur la politique des tags (plus d'affirmation « lecture seule stricte » contredite par l'éditeur).
+- 🎨 README : badge CI, résultats locaux et CI, nouveaux tests, stabilisation marquée traitée.
+- 🧭 `CONTEXT.md` : §3.14, liste §6.0 cochée, points restants.
+
+#### ✅ Vérifié (31/12/2026)
+- Local, Debian 13.8 : `pytest` **40 passed** · `npm run lint` OK · Vitest **5 passed** · `npm run build` OK.
+- CI GitHub, run `53026648894` : ✅ frontend · ✅ backend Python 3.11 (40 passed) · ✅ backend Python 3.13 (40 passed).
+- Les nouveaux tests échouent bien sans les correctifs correspondants (2/4 pour les tags, 4/5 pour la persistance).
+
+#### ⏳ Reste ouvert
+- Décision sur le blind test (lecture `<audio>` hors du lecteur Core) · validations manuelles (fenêtre Qt, moteurs audio réels) · écriture atomique des tags (à discuter).
+
+
+### 🧪 Stabilisation — partie 1 (30/12/2026)
 
 #### 🐛 Corrigé
 - 💾 **Persistance Culture & Discovery** : 19 blocs d'écriture utilisaient `db.session()` sans `write=True`, donc sans `commit()`. L'import Chansonor, les liens de rapprochement, les confirmations manuelles, l'historique d'écoute, les playlists intelligentes, les radios, les jeux et les préférences n'étaient **jamais enregistrés**. Fichiers : `culture/importer.py`, `culture/matcher.py`, `culture/service.py`, `discovery/games.py`, `discovery/history.py`, `discovery/radios.py`, `discovery/smart_playlists.py`, `discovery/stats.py`.

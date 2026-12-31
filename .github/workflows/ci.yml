@@ -21,9 +21,9 @@ jobs:
       run:
         working-directory: Musicotheque/frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -42,7 +42,7 @@ jobs:
         run: npm run build
 
       - name: Publier le build (utilisé par les tests backend)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: Musicotheque/frontend/dist
@@ -50,7 +50,7 @@ jobs:
 
       - name: Rapport de tests frontend
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-report
           path: Musicotheque/frontend/vitest-report.xml
@@ -72,9 +72,9 @@ jobs:
       # Aucune sortie audio matérielle en CI ; aucune bibliothèque personnelle utilisée.
       MUSICOTHEQUE_AUDIO_ENGINE: "null"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -89,7 +89,7 @@ jobs:
           pip install -r backend/requirements.txt
 
       - name: Récupérer le build frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: Musicotheque/frontend/dist
@@ -99,7 +99,7 @@ jobs:
 
       - name: Rapport de tests backend
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-report-py${{ matrix.python-version }}
           path: Musicotheque/pytest-report.xml

@@ -117,8 +117,18 @@ Workflow : [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — `push` 
 | Frontend (Node 22) | `npm ci` → `npm run lint` → Vitest (rapport JUnit) → `npm run build` → artefact `frontend-dist` |
 | Backend (Python 3.11 et 3.13) | ffmpeg → `pip install -r backend/requirements.txt` → récupération de `frontend-dist` → `pytest` (rapport JUnit), moteur `null` |
 
-Résultat de l'exécution distante : voir §8.
+Résultat de l'exécution distante : voir §8 (✅ vert sur Python 3.11 et 3.13).
 
 ## 8. 📡 Résultat de la CI distante
 
-*À compléter après la première exécution.*
+Exécution observée réellement (`gh run watch`) :
+
+| Run | Commit | Job | Résultat |
+|---|---|---|---|
+| [53026648894](https://github.com/pnoualhier/Musicotekor/actions/runs/53026648894) | `9433162` | Frontend (Node 22) | ✅ `npm ci`, `tsc`, **Vitest 5 passed**, build |
+| | | Backend Python **3.11** | ✅ **40 passed**, 0 skipped (18,5 s) |
+| | | Backend Python **3.13** | ✅ **40 passed**, 0 skipped (14,6 s) |
+
+0 test ignoré en CI : le build `frontend-dist` est bien transmis au job backend, donc le test du service statique s'exécute.
+
+Annotation GitHub sur ce run : les actions `@v4` ciblent Node 20, déprécié. Le commit suivant passe à `actions/checkout@v7`, `setup-node@v7`, `setup-python@v7`, `upload-artifact@v7`, `download-artifact@v8` (dernières versions publiées, toutes en `node24`, entrées utilisées vérifiées dans leur `action.yml`). Le résultat de ce run est visible dans l'onglet **Actions** et via le badge CI du README.

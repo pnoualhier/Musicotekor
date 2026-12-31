@@ -12,11 +12,12 @@
 ![Tailwind](https://img.shields.io/badge/Tailwind-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
-![Tests backend](https://img.shields.io/badge/pytest-31%20passed-brightgreen?logo=pytest&logoColor=white)
+[![CI](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml)
+![Tests backend](https://img.shields.io/badge/pytest-40%20passed-brightgreen?logo=pytest&logoColor=white)
 ![Tests frontend](https://img.shields.io/badge/vitest-5%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
-![Stabilisation](https://img.shields.io/badge/stabilisation-en%20cours-orange)
+![Stabilisation](https://img.shields.io/badge/stabilisation-termin%C3%A9e-success)
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 
 </div>
@@ -80,7 +81,7 @@
 | 📖 **Culture (Chansonor)** | Catalogue culturel hors ligne (migration 003), import idempotent, rapprochement local, UI complète & recherche transversale | ✅ Implémentée |
 | 🧭 **Discovery** | Historique fiable, statistiques, 12 playlists intelligentes, radios locales, recommandations explicables & 4 jeux hors ligne (migration 004) | ✅ Implémentée |
 | 🛡️ **Core (consolidation)** | Cache de pochettes, pochettes de dossier, sauvegardes, doublons UI, `restore_queue`, filtres avancés, reliaison, éditeur de tags (migration 005) | ✅ Implémentée |
-| 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ⏸️ **En cours — en pause** (reprise prévue, voir [`CONTEXT.md`](CONTEXT.md#60--mission-de-stabilisation--reprise)) |
+| 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : décision blind test, validations manuelles) |
 | 📦 **Suite** *(proposée)* | Packaging Debian, documentation utilisateur, MPRIS, raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
@@ -141,7 +142,7 @@ Musicotekor/
 |---|---|
 | 🐍 Backend | Python 3.11+ (testé 3.13), FastAPI, Uvicorn, Pydantic v2, WebSockets |
 | 🗄️ Données | SQLite (WAL, clés étrangères), SQLAlchemy 2.x, migrations versionnées |
-| 🏷️ Audio / tags | Mutagen (lecture seule), watchdog (inotify) |
+| 🏷️ Audio / tags | Mutagen (lecture ; écriture uniquement via l'éditeur de tags, sur confirmation), watchdog (inotify) |
 | 🔊 Lecture | python-vlc · PySide6 QtMultimedia · mpv · ffplay |
 | ⚛️ Frontend | React 19, TypeScript 5, Vite 6, Tailwind CSS 4, lucide-react |
 | 🖥️ Desktop | PySide6 + Qt WebEngine |
@@ -376,7 +377,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 | ✅ **Demande confirmation** | Toujours : l'éditeur affiche la liste « ancienne valeur → nouvelle valeur » (suppressions signalées en rouge), exige de cocher une case de confirmation, puis l'API exige `confirm_write: true`. Aucune synchronisation automatique n'écrit dans les fichiers. |
 | 🚫 **Pour n'avoir aucune modification** | N'ouvrez simplement pas l'éditeur de tags : aucune autre fonction (scan, watcher, Culture, Discovery, doublons, sauvegardes) n'écrit dans un fichier audio. Pour une garantie matérielle, montez vos disques musicaux en lecture seule (`ro`). |
 
-> ⏸️ Durcissement en cours (mission de stabilisation) : gestion propre d'un fichier protégé en écriture et conservation du total de pistes lors d'une modification du n° de piste — détails dans [`CONTEXT.md`](CONTEXT.md#60--mission-de-stabilisation--reprise).
+> 🛡️ Erreurs gérées : fichier protégé en écriture → message clair (403), fichier absent → 404, format non pris en charge → 400, sans aucune modification du fichier. Le total de pistes existant (`3/12`) est conservé quand seul le numéro change. Vérifié par `tests/test_tag_policy.py`.
 
 ---
 
@@ -399,15 +400,15 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz "${XDG_CONFIG_HOME:-$HOME/.confi
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **Dernière exécution réelle — 30/12/2026, Debian 13.8, Python 3.13.5, Node 22.24, npm 10.9** (`./scripts/install.sh --all` puis `./scripts/run_tests.sh`) :
+✅ **Dernière exécution réelle — 31/12/2026, Debian 13.8, Python 3.13.5, Node 22.24, npm 10.9** (`./scripts/install.sh --all` puis `./scripts/run_tests.sh`), confirmée par la **CI GitHub Actions** (Python 3.11 et 3.13) :
 
-| Suite | Résultat |
-|---|---|
-| 🐍 `pytest` (backend, 9 fichiers) | **31 passed**, 0 failed, 0 skipped (avec `frontend/dist` compilé) |
-| ⚛️ `npm run build` (`tsc --noEmit` + Vite) | ✅ réussi (⚠️ avertissement : bundle JS de 587 kB > 500 kB) |
-| 🧪 `npm test` (Vitest) | **5 passed** (`computeTagChanges`) |
+| Suite | Local (Debian 13.8) | CI GitHub |
+|---|---|---|
+| 🐍 `pytest` (backend, 10 fichiers) | **40 passed**, 0 failed, 0 skipped | ✅ 40 passed (3.11) · ✅ 40 passed (3.13) |
+| ⚛️ `npm run lint` + `npm run build` | ✅ (⚠️ bundle JS 587 kB > 500 kB) | ✅ |
+| 🧪 `npm test` (Vitest) | **5 passed** | ✅ 5 passed |
 
-> Avant les corrections de cette session : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Détails dans [`CHANGELOG.md`](CHANGELOG.md).
+> Avant la stabilisation : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Rapport complet : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md).
 
 | Fichier | Couvre |
 |---|---|
@@ -419,6 +420,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 | `test_core_consolidation.py` | Sauvegarde/restauration & anti-traversal, reliaison, cache de pochettes, doublons, `restore_queue`, garde de l'éditeur de tags |
 | `test_culture_module.py` | Import Chansonor réel & idempotent, droits médias, absence de paroles, rapprochement multi-versions, confirmation manuelle, lecture |
 | `test_discovery_module.py` | Sessions d'écoute, bibliothèque vide, historique/stats, playlists intelligentes, radios, recommandations, jeux |
+| `test_tag_policy.py` | Politique des tags : scan sans modification, seuls les champs envoyés écrits, total conservé, fichier protégé → 403, absent → 404 |
+| `test_cross_module_integration.py` | Raccordements Core ↔ Culture ↔ Discovery : scénarios A–D et persistance après redémarrage |
 | `frontend/src/components/__tests__/` | Vitest : seuls les champs modifiés sont envoyés à l'éditeur de tags |
 
 ---
@@ -442,7 +445,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 - [x] 🎨 Mission 2 — frontend React, desktop PySide6, favoris, pochettes, installation
 - [x] 📖 Culture (Chansonor) · 🧭 Discovery · 🛡️ Core (consolidation)
 - [x] 🧬 Écran Doublons · ⏸️ `restore_queue` · 🖼️ cache de pochettes & `cover.jpg`
-- [ ] 🧪 **Stabilisation (en cours)** : politique des tags ✅ en grande partie · tests Debian ✅ · CI GitHub Actions ⏳ · raccordements Core/Culture/Discovery ⏳ · `docs/VALIDATION_DEBIAN.md` ⏳
+- [x] 🧪 **Stabilisation** : politique des tags · tests réels Debian · CI GitHub Actions · raccordements Core/Culture/Discovery · [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)
+- [ ] 🎮 Décider du blind test (lecteur Core ou exception documentée) · ✋ validations manuelles (fenêtre Qt, moteurs audio réels)
 - [ ] 🧹 Enveloppe AI Studio à la racine, licence
 - [ ] ⌨️ Raccourcis clavier globaux, 🎛️ MPRIS / touches multimédia, 🔔 icône de notification
 - [ ] 📦 Paquet `.deb`, service systemd utilisateur
@@ -458,6 +462,7 @@ cd Musicotheque && ./scripts/run_tests.sh
 |---|---|
 | 🧭 [`CONTEXT.md`](CONTEXT.md) | Contexte complet, décisions, contrats API, état, travaux restants |
 | 📝 [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
+| ✅ [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) | Rapport de validation Debian & CI |
 | 🔧 [`Musicotheque/README.md`](Musicotheque/README.md) | Documentation technique détaillée |
 | ⚛️ [`Musicotheque/frontend/README.md`](Musicotheque/frontend/README.md) | Guide du frontend React/TypeScript |
 | 🖥️ [`Musicotheque/desktop/README.md`](Musicotheque/desktop/README.md) | Guide du lanceur PySide6 + Qt WebEngine |
