@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **31/12/2026 (soir)** — **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
+> Dernière mise à jour : **01/01/2027** — ▶️ **Prochaine étape : Phase 3, non commencée** : voir [§8](#8-️-phase-3--à-faire-non-commencée). **Phase 2 terminée** et fusionnée dans `main` ([§3.16](#316-️-phase-2--01012027)). Avant : **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
 
 ---
 
@@ -338,7 +338,7 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 
 ### 6.0 🧪 Mission de stabilisation — reprise
 
-> ▶️ **Reprendre ici.** Mission en pause le 30/12/2026 au soir. Objectifs et règles : §3.13. Ordre conseillé ci-dessous ; cocher au fur et à mesure.
+> Historique : le point de reprise actuel est la **Phase 3 (§8)**. Mission mise en pause le 30/12/2026 au soir. Objectifs et règles : §3.13. Ordre conseillé ci-dessous ; cocher au fur et à mesure.
 
 **Avant tout**
 - [x] `git pull --rebase` puis `./scripts/run_tests.sh` → **40 passed** (31/12) ; `npm ci && npm run build && npm test` → **5 passed**.
@@ -470,12 +470,12 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 71 passed (Core, Culture, Discovery, raccordements, Phase 1, Système)
+./scripts/run_tests.sh       # attendu : 157 passed, 1 skipped (audio réel, lancé à part)
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 
 ```bash
-cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 passed
+cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 48 passed
 ```
 
 ```bash
@@ -483,4 +483,1025 @@ packaging/docker-build.sh --worktree              # paquet .deb dans dist-deb/ (
 packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.2_all.deb
 ```
 
-**Prochaine étape :** la Phase 1 est terminée (§3.15). Releases **v1.0.0**, **v1.0.1** et **v1.0.2** (écran Système) publiées (licence MIT). Restent : la **validation sur un vrai bureau** (§6.4), un **mainteneur** réel (§6.7), puis la Phase 2 (non commencée).
+**Prochaine étape :** la **Phase 3** (§8), non commencée. La Phase 2 est dans `main` mais dans aucune release : la dernière publiée est la **v1.0.2**. Restent aussi la **validation sur un vrai bureau** (§6.4) et un **mainteneur** réel (§6.7).
+
+---
+
+## 8. ▶️ Phase 3 — À FAIRE (non commencée)
+
+> **Reprendre ici.** Enregistré le 01/01/2027 au soir. Aucun développement de la Phase 3 n'a commencé. Première étape : l'audit `docs/PHASE_3_INITIAL_AUDIT.md` (§3 du prompt), puis 3A.
+
+### 8.1 Point de départ
+- `main` à `c06ba31`, CI verte. Phase 2 : [rapport final](docs/PHASE_2_FINAL_REPORT.md), points à savoir avant de modifier en §3.16.
+- Prochaine migration libre : **008**.
+
+### 8.2 Déjà présent dans le code (vérifié le 01/01/2027, à confirmer par l'audit)
+
+| Sous-phase | Ce qui existe | Ce qui manque |
+|---|---|---|
+| 3A | `EngineInfo` déclare les capacités de chaque moteur (`supports_gapless`, `supports_crossfade`, `gain_support`) | Aucun égaliseur |
+| 3B | `smart_playlists` (règles en JSON), API complète, formulaire dans `DiscoverySmartPlaylistsView.tsx`. Critères : artiste, album, genre, style, dossier, format, ambiance, année, durée, écoutes, note minimale, favori, Culture, dates d'ajout et d'écoute | Opérateurs, OU, groupes. Le calcul se fait en Python sur les morceaux, et le résultat est limité à 500 |
+| 3C | `track_discovery_prefs` contient **déjà** `rating`, `mood_tags_json` et `notes` ; `GET`/`PUT /api/discovery/tracks/{id}/prefs` (note de 1 à 5, annotation de 1 000 caractères au plus) | L'interface : `getTrackPrefs` et `updateTrackPrefs` ne sont appelées par aucun écran. **Ne pas créer de nouvelle table** |
+| 3D | `discovery/stats.py` et `history.py` : périodes jour, semaine, mois, année, tout | Période personnalisée, export |
+| 3E | Thème clair et sombre, gardé dans le navigateur (`musicotheque-theme`) | Thème système, autres préférences visuelles |
+| 3F | — | Aucune bibliothèque de traduction |
+| 3G | `/api/library/tracks/{id}/stream` avec HTTP Range, utilisé par le blind test | Lecture de la bibliothèque dans le navigateur. MPRIS : `Raise` ne fait rien, `CanRaise` et `HasTrackList` valent `false` |
+
+À surveiller :
+- 3B utilise la note et les tags personnels, que 3C rend modifiables : les colonnes existent déjà, l'ordre du prompt reste donc possible.
+- `track_discovery_prefs` est supprimée avec le morceau : la purge des fichiers absents effacerait aussi les notes et annotations. À annoncer dans sa confirmation.
+
+### 8.3 Prompt maître (texte intégral de l'utilisateur)
+
+> Texte inchangé ; seul le niveau des titres est décalé pour s'insérer ici. Les numéros de section ci-dessous sont ceux du prompt.
+
+### MUSICOTEKOR — PHASE 3
+### PROMPT MAÎTRE CLAUDE : PERSONNALISATION, EXPÉRIENCE D'ÉCOUTE ET MATURITÉ FONCTIONNELLE
+
+**Dépôt GitHub :** https://github.com/pnoualhier/Musicotekor
+
+**Objectif :** faire évoluer Musicotekor vers une application musicale locale plus personnalisable, plus agréable à utiliser et plus complète, en capitalisant sur les fonctionnalités Core, Culture, Discovery et sur les améliorations des Phases 1 et 2.
+
+Tu dois intervenir sur le projet existant, sans reconstruire l'application.
+
+Cette Phase 3 doit apporter des améliorations fonctionnelles cohérentes et réellement opérationnelles, et non simplement ajouter des boutons ou des écrans.
+
+---
+
+### 1. CONTEXTE DU PROJET
+
+Musicotekor est une application de gestion et de lecture de musique locale, destinée principalement à Debian Linux.
+
+Le projet comprend déjà :
+
+- un backend Python/FastAPI ;
+- une base SQLite avec migrations ;
+- une interface React/TypeScript ;
+- une application desktop PySide6/Qt WebEngine ;
+- un mode navigateur ;
+- un moteur audio avec plusieurs moteurs possibles ;
+- une bibliothèque musicale indexée localement ;
+- un système de playlists M3U/M3U8 ;
+- un lecteur avec file d'attente ;
+- les modules Core, Culture et Discovery ;
+- les recommandations et playlists intelligentes ;
+- les statistiques et historiques d'écoute ;
+- la recherche SQLite FTS5 ;
+- la virtualisation des grandes listes ;
+- les paroles locales et ReplayGain ;
+- le gapless et le crossfade selon le moteur ;
+- une intégration MPRIS ;
+- un paquet Debian.
+
+Les détails techniques doivent être vérifiés directement dans le dépôt.
+
+Documents de référence :
+
+- `CONTEXT.md`
+- `README.md`
+- `docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`
+- `docs/PHASE_2_FINAL_REPORT.md`
+- les rapports individuels des sous-phases 2A à 2E.
+
+**Le code actuel est la référence. Ne te fie pas uniquement aux anciennes documentations.**
+
+#### Philosophie non négociable
+
+Musicotekor doit rester :
+
+- local et hors ligne pour ses fonctions essentielles ;
+- sans compte obligatoire ;
+- sans dépendance cloud ;
+- respectueux des fichiers musicaux ;
+- simple à comprendre ;
+- performant avec de grandes bibliothèques ;
+- compatible avec Debian ;
+- cohérent entre desktop et navigateur.
+
+---
+
+### 2. RÈGLES ABSOLUES
+
+#### 2.1 Préservation des fichiers musicaux
+
+Ne jamais déplacer, copier, renommer ou supprimer automatiquement les fichiers musicaux.
+
+Les nouvelles fonctionnalités doivent travailler sur les données de SQLite, les préférences et les caches XDG.
+
+Ne jamais modifier automatiquement les tags.
+
+L'unique mécanisme autorisé d'écriture des métadonnées reste l'éditeur de tags existant, avec confirmation explicite de l'utilisateur.
+
+#### 2.2 Préservation SQLite
+
+Toute nouvelle fonctionnalité doit respecter le système de migrations existant.
+
+Ne jamais réinitialiser la base.
+
+Ne jamais perdre :
+
+- les bibliothèques ;
+- les playlists ;
+- les historiques ;
+- les statistiques ;
+- les préférences ;
+- les données Culture ;
+- les données Discovery ;
+- les correspondances entre les pistes et les contenus éditoriaux.
+
+Toute migration structurelle doit être versionnée, sauvegardée et testée sur une base existante.
+
+#### 2.3 Architecture
+
+Ne pas remplacer les composants existants.
+
+Ne pas introduire PostgreSQL, un serveur distant ou une dépendance cloud.
+
+Ne pas créer un second lecteur audio.
+
+Ne pas dupliquer les mécanismes de file d'attente, de lecture, de statistiques ou de gestion des playlists.
+
+Ne pas refondre l'interface sans justification.
+
+#### 2.4 Qualité
+
+Une fonctionnalité n'est terminée que si :
+
+- le backend fonctionne ;
+- l'interface est raccordée ;
+- les données sont persistées ;
+- les erreurs sont gérées ;
+- les tests existent ;
+- les tests ont été exécutés ;
+- la documentation est à jour.
+
+---
+
+### 3. AUDIT INITIAL OBLIGATOIRE
+
+Avant tout développement :
+
+1. examiner le dépôt ;
+2. vérifier la branche et le dernier commit ;
+3. lire `CONTEXT.md` ;
+4. lire le rapport Phase 2 ;
+5. examiner les modules Core, Culture et Discovery ;
+6. examiner les paramètres existants ;
+7. examiner les migrations SQLite ;
+8. examiner les moteurs audio ;
+9. examiner l'intégration MPRIS ;
+10. examiner le mode navigateur et l'API `/stream` ;
+11. examiner les tests et la CI.
+
+Créer :
+
+`docs/PHASE_3_INITIAL_AUDIT.md`
+
+Ce rapport doit identifier :
+
+- ce qui est déjà opérationnel ;
+- ce qui est partiellement implémenté ;
+- ce qui manque ;
+- les éventuelles régressions ;
+- les limitations techniques ;
+- les dépendances nécessaires ;
+- les risques de modification.
+
+Ne pas réimplémenter les fonctionnalités déjà fonctionnelles.
+
+Les points restants de la Phase 2 doivent être vérifiés. Corriger uniquement ceux qui constituent encore un défaut réel et qui entrent dans le périmètre de cette phase.
+
+---
+
+### 4. PHASE 3A — ÉGALISEUR ET PERSONNALISATION AUDIO
+
+#### 4.1 Égaliseur audio
+
+Ajouter un égaliseur audio intégré au lecteur existant.
+
+Objectif : permettre à l'utilisateur de personnaliser le rendu sonore de sa bibliothèque.
+
+Étudier d'abord les capacités réelles des moteurs audio disponibles.
+
+Ne pas créer un moteur audio parallèle.
+
+Prévoir :
+
+- activation/désactivation de l'égaliseur ;
+- réglage de plusieurs bandes de fréquences ;
+- affichage visuel des réglages ;
+- réinitialisation ;
+- sauvegarde des paramètres ;
+- application immédiate des réglages lorsque le moteur le permet.
+
+Prévoir une interface graphique claire, accessible depuis le lecteur ou les paramètres audio.
+
+Les fréquences pourront être définies selon les capacités du moteur choisi. Une configuration classique à 10 bandes peut être envisagée si elle est réellement supportée.
+
+#### 4.2 Préréglages
+
+Proposer des préréglages :
+
+- Neutre ;
+- Basses renforcées ;
+- Aigus renforcés ;
+- Voix ;
+- Classique ;
+- Jazz ;
+- Rock ;
+- Pop.
+
+Ces préréglages doivent être des profils locaux enregistrés dans l'application.
+
+L'utilisateur doit pouvoir :
+
+- sélectionner un profil ;
+- le modifier ;
+- enregistrer un profil personnel ;
+- supprimer un profil personnel ;
+- revenir au profil neutre.
+
+Ne pas présenter des préréglages comme opérationnels sur un moteur qui ne les applique pas réellement.
+
+#### 4.3 Compatibilité audio
+
+Vérifier la compatibilité avec :
+
+- VLC ;
+- mpv ;
+- FFplay ;
+- Qt ;
+- les autres moteurs réellement présents.
+
+Si un moteur ne prend pas en charge l'égaliseur, afficher clairement cette limitation.
+
+Éviter les différences de volume brut lors de l'activation ou de la désactivation de l'égaliseur.
+
+Vérifier la compatibilité avec ReplayGain et le crossfade.
+
+#### 4.4 Tests
+
+Tester :
+
+- activation ;
+- désactivation ;
+- changement de fréquence ;
+- sauvegarde ;
+- restauration ;
+- préréglages ;
+- changement de moteur ;
+- interaction avec ReplayGain ;
+- interaction avec le crossfade ;
+- moteur sans prise en charge de l'égaliseur.
+
+---
+
+### 5. PHASE 3B — ENRICHISSEMENT DES PLAYLISTS INTELLIGENTES
+
+Le module Discovery possède déjà des playlists intelligentes.
+
+Il faut maintenant améliorer leur souplesse et leur pertinence sans créer un système indépendant.
+
+#### 5.1 Constructeur de règles
+
+Créer une interface permettant de définir des critères de sélection.
+
+Critères possibles :
+
+- artiste ;
+- album ;
+- genre ;
+- année ;
+- durée ;
+- nombre d'écoutes ;
+- date de dernière écoute ;
+- favori ;
+- note personnelle ;
+- disponibilité du fichier ;
+- présence de paroles ;
+- présence d'une pochette ;
+- ReplayGain disponible ;
+- ambiance ou tags personnels ;
+- source Culture ou Discovery lorsque pertinent.
+
+Prévoir des opérateurs adaptés :
+
+- égal à ;
+- différent de ;
+- contient ;
+- commence par ;
+- supérieur à ;
+- inférieur à ;
+- entre deux valeurs ;
+- est présent ;
+- est absent.
+
+#### 5.2 Combinaison des règles
+
+Permettre :
+
+- plusieurs règles ;
+- combinaison ET ;
+- combinaison OU ;
+- groupes de règles si cela reste simple à utiliser.
+
+Éviter de construire une interface de requêtes trop complexe.
+
+La priorité est la compréhension par l'utilisateur.
+
+#### 5.3 Ordre et limites
+
+Permettre de définir :
+
+- ordre alphabétique ;
+- ordre chronologique ;
+- date d'ajout ;
+- date de dernière écoute ;
+- nombre d'écoutes ;
+- durée ;
+- ordre aléatoire.
+
+Permettre de limiter le nombre de pistes retournées.
+
+#### 5.4 Actualisation
+
+Les playlists intelligentes doivent être calculées à partir des données réelles.
+
+Prévoir une actualisation cohérente :
+
+- lors de l'ouverture ;
+- après une modification importante de la bibliothèque ;
+- après un changement de règle ;
+- après une écoute lorsque les critères dépendent des statistiques.
+
+Éviter les recalculs inutiles.
+
+Les pistes manquantes doivent être traitées selon les règles existantes du module Discovery.
+
+#### 5.5 Tests
+
+Tester les règles seules, les combinaisons ET/OU, les filtres, les tris, les limites, les mises à jour et la persistance après redémarrage.
+
+---
+
+### 6. PHASE 3C — NOTES, ÉTOILES ET ANNOTATIONS PERSONNELLES
+
+Ajouter une couche de personnalisation personnelle à la bibliothèque.
+
+Ces informations doivent rester indépendantes des tags des fichiers audio.
+
+#### 6.1 Notation des pistes
+
+Permettre de noter une piste de 1 à 5 étoiles.
+
+Prévoir :
+
+- attribution ;
+- modification ;
+- suppression de la note ;
+- affichage dans TrackTable ;
+- affichage dans les détails d'une piste ;
+- tri par note ;
+- filtre par note.
+
+#### 6.2 Annotations personnelles
+
+Permettre d'ajouter une note textuelle à une piste.
+
+Exemples :
+
+- souvenir associé ;
+- commentaire personnel ;
+- version préférée ;
+- remarque sur l'enregistrement ;
+- information à retenir.
+
+Prévoir une longueur maximale raisonnable.
+
+Les notes doivent être persistantes et modifiables.
+
+#### 6.3 Tags personnels et ambiances
+
+Vérifier ce qui existe déjà dans Discovery avant toute évolution.
+
+Enrichir le système existant si nécessaire.
+
+Permettre de gérer des tags personnels tels que :
+
+- calme ;
+- énergique ;
+- nostalgique ;
+- soirée ;
+- travail ;
+- détente ;
+- voyage.
+
+Les tags personnels doivent être distincts du genre musical et des tags contenus dans les fichiers.
+
+#### 6.4 Intégration
+
+Les notes, étoiles et tags personnels doivent pouvoir être utilisés dans :
+
+- TrackTable ;
+- les filtres ;
+- les playlists intelligentes ;
+- les recommandations locales ;
+- les statistiques.
+
+Éviter la duplication des données entre Core et Discovery.
+
+#### 6.5 Tests
+
+Tester la création, la modification, la suppression, la persistance, les filtres, les tris et l'utilisation des notes dans les playlists intelligentes.
+
+---
+
+### 7. PHASE 3D — STATISTIQUES D'ÉCOUTE AVANCÉES
+
+Le module Discovery dispose déjà d'un historique et de statistiques.
+
+L'objectif est de rendre ces informations plus utiles et plus lisibles.
+
+#### 7.1 Tableau de bord personnel
+
+Enrichir le tableau de bord avec des indicateurs calculés à partir des vraies données :
+
+- temps total d'écoute ;
+- nombre de pistes écoutées ;
+- artistes les plus écoutés ;
+- albums les plus écoutés ;
+- genres dominants ;
+- évolution des écoutes ;
+- nombre de nouvelles découvertes ;
+- pistes les plus réécoutées.
+
+Ne pas afficher de statistiques fictives lorsque la bibliothèque est vide.
+
+#### 7.2 Périodes
+
+Permettre d'afficher les statistiques par :
+
+- jour ;
+- semaine ;
+- mois ;
+- année ;
+- période personnalisée.
+
+Les calculs doivent être cohérents avec les dates et les sessions d'écoute réellement enregistrées.
+
+#### 7.3 Historique
+
+Améliorer la consultation de l'historique :
+
+- recherche ;
+- filtres ;
+- tri ;
+- pagination ou virtualisation ;
+- accès à la piste ;
+- relance de lecture.
+
+Respecter les règles existantes de comptabilisation des écoutes.
+
+Une mise en file d'attente ne doit jamais compter comme une écoute.
+
+Une seule lecture ne doit pas être comptabilisée deux fois, notamment avec le gapless et le crossfade.
+
+#### 7.4 Graphiques
+
+Créer des visualisations lisibles et sobres.
+
+Éviter les graphiques décoratifs sans information utile.
+
+Prévoir des états vides et des explications.
+
+Ne pas ajouter de dépendance graphique importante si les composants existants suffisent.
+
+#### 7.5 Export des statistiques
+
+Étudier la possibilité d'exporter les statistiques en CSV ou JSON.
+
+L'export doit être déclenché explicitement.
+
+Ne pas envoyer les données vers un service externe.
+
+#### 7.6 Tests
+
+Vérifier les calculs, les périodes, les filtres, les exports, les données vides et la cohérence avec l'historique.
+
+---
+
+### 8. PHASE 3E — THÈMES ET PERSONNALISATION DE L'INTERFACE
+
+#### 8.1 Thèmes
+
+L'application possède déjà un thème clair et un thème sombre.
+
+Enrichir ce système sans dupliquer la gestion du thème.
+
+Étudier la possibilité d'ajouter :
+
+- thème sombre ;
+- thème clair ;
+- thème système ;
+- variantes de couleurs discrètes.
+
+#### 8.2 Préférences visuelles
+
+Prévoir éventuellement :
+
+- densité d'affichage ;
+- taille des éléments ;
+- affichage des pochettes ;
+- informations visibles dans TrackTable ;
+- colonnes configurables ;
+- taille des vignettes ;
+- disposition de certaines vues.
+
+Les préférences doivent être persistantes.
+
+#### 8.3 Cohérence visuelle
+
+Conserver :
+
+- une hiérarchie claire ;
+- des boutons cohérents ;
+- des menus compréhensibles ;
+- des contrastes suffisants ;
+- une navigation prévisible.
+
+Ne pas multiplier les menus et les réglages au point de rendre l'application difficile à utiliser.
+
+Prévoir des valeurs par défaut raisonnables.
+
+#### 8.4 Tests
+
+Tester les thèmes, la persistance, les contrastes, la navigation et les différents affichages.
+
+---
+
+### 9. PHASE 3F — INTERNATIONALISATION FRANÇAIS / ANGLAIS
+
+Préparer Musicotekor à une interface bilingue.
+
+Le français reste la langue par défaut.
+
+#### 9.1 Architecture i18n
+
+Mettre en place une solution d'internationalisation adaptée au frontend existant.
+
+Éviter de disperser les textes dans des conditions manuelles.
+
+Prévoir des fichiers de traduction structurés.
+
+#### 9.2 Périmètre
+
+Traduire :
+
+- navigation ;
+- lecteur ;
+- bibliothèque ;
+- playlists ;
+- paramètres ;
+- Discovery ;
+- Culture ;
+- messages d'erreur ;
+- dialogues ;
+- notifications ;
+- états vides ;
+- aides et infobulles.
+
+Les données éditoriales françaises du catalogue Chansonor ne doivent pas être artificiellement traduites.
+
+Distinguer les textes de l'interface des contenus éditoriaux.
+
+#### 9.3 Choix de langue
+
+Prévoir :
+
+- français ;
+- anglais ;
+- langue système si une détection fiable est possible.
+
+L'utilisateur doit pouvoir choisir sa langue dans les paramètres.
+
+Le choix doit être conservé après redémarrage.
+
+Ne pas modifier les noms d'artistes, d'albums ou de morceaux.
+
+#### 9.4 Tests
+
+Vérifier la présence des traductions, l'absence de clés manquantes, les changements de langue et les textes longs.
+
+---
+
+### 10. PHASE 3G — LECTURE DANS LE NAVIGATEUR ET COMPLÉMENTS MPRIS
+
+Cette sous-phase doit traiter les possibilités encore identifiées dans le contexte du projet.
+
+#### 10.1 Lecture dans le navigateur
+
+Examiner l'API `/stream` et son utilisation actuelle, notamment par le blind test.
+
+Étudier une véritable lecture de la bibliothèque dans le mode navigateur.
+
+Objectif :
+
+- permettre la lecture locale depuis le navigateur ;
+- utiliser les fichiers indexés ;
+- conserver la file d'attente Core ;
+- conserver l'historique ;
+- conserver les statistiques ;
+- gérer les contrôles de lecture ;
+- respecter les permissions et les emplacements autorisés.
+
+Ne pas créer un second système de lecture qui diverge de Core.
+
+Le navigateur doit utiliser le mécanisme existant lorsqu'il est adapté.
+
+Gérer les en-têtes HTTP Range et les changements de piste.
+
+Prendre en compte les limites de lecture et de contrôle du navigateur.
+
+Le blind test doit conserver son exception actuelle : sa lecture d'extraits ne doit pas modifier la file d'attente, l'historique ou les compteurs du lecteur Core.
+
+#### 10.2 MPRIS : compléments
+
+Examiner l'implémentation actuelle avant toute modification.
+
+Étudier notamment :
+
+- `Raise` ;
+- `TrackList` ;
+- cohérence de `Metadata` ;
+- synchronisation de la position ;
+- synchronisation du volume ;
+- comportement des commandes externes.
+
+Les commandes doivent continuer à agir sur le lecteur Core.
+
+Pour `Raise`, réutiliser le mécanisme d'instance unique existant afin de restaurer la fenêtre.
+
+Pour `TrackList`, ne pas exposer une file d'attente incohérente ou une copie indépendante.
+
+Si une fonctionnalité n'est pas supportée de manière fiable par les clients MPRIS ciblés, documenter la limitation.
+
+#### 10.3 Tests
+
+Tester :
+
+- lecture navigateur ;
+- pause ;
+- reprise ;
+- changement de piste ;
+- seek ;
+- volume ;
+- historique ;
+- WebSocket ;
+- blind test ;
+- commandes MPRIS ;
+- restauration de la fenêtre ;
+- synchronisation entre les interfaces.
+
+---
+
+### 11. HORS PÉRIMÈTRE OBLIGATOIRE
+
+Ne pas intégrer automatiquement :
+
+- Last.fm ;
+- Spotify ;
+- YouTube ;
+- services de streaming commerciaux ;
+- synchronisation cloud ;
+- comptes utilisateurs distants ;
+- télémétrie ;
+- recommandations reposant sur des API externes.
+
+Ces fonctionnalités pourraient faire l'objet d'une réflexion séparée.
+
+Si une intégration externe est un jour proposée, elle devra être facultative, désactivée par défaut, clairement documentée et ne jamais être nécessaire au fonctionnement normal de Musicotekor.
+
+Les radios Internet ne doivent pas devenir une dépendance de cette Phase 3.
+
+---
+
+### 12. INTÉGRATION ENTRE LES MODULES
+
+Chaque nouvelle fonctionnalité doit être raccordée aux modules existants.
+
+#### Core
+
+Core reste la source de vérité pour :
+
+- les pistes ;
+- la bibliothèque ;
+- le lecteur ;
+- la file d'attente ;
+- les métadonnées locales ;
+- la disponibilité des fichiers.
+
+#### Discovery
+
+Discovery doit gérer ou exploiter :
+
+- les préférences personnelles ;
+- les notes ;
+- les étoiles ;
+- les playlists intelligentes ;
+- les statistiques ;
+- les recommandations locales.
+
+Ne pas dupliquer les tables et les services existants.
+
+#### Culture
+
+Les données éditoriales Culture doivent rester distinctes des préférences personnelles.
+
+Une note personnelle ne doit pas modifier une donnée du catalogue Chansonor.
+
+Une pochette personnalisée ne doit pas écraser une illustration éditoriale.
+
+#### Desktop et navigateur
+
+Les deux modes doivent partager les mêmes données et les mêmes règles de gestion.
+
+Les fonctionnalités qui dépendent d'une capacité native du bureau doivent être identifiées comme telles.
+
+---
+
+### 13. PERFORMANCE ET SÉCURITÉ
+
+Toutes les nouvelles fonctionnalités doivent respecter les performances obtenues en Phase 2.
+
+Ne pas dégrader la recherche FTS5.
+
+Ne pas supprimer la virtualisation des listes.
+
+Éviter les recalculs permanents des statistiques.
+
+Éviter de charger toute la bibliothèque pour afficher un tableau de bord.
+
+Éviter les requêtes SQL répétitives.
+
+Les calculs lourds doivent être effectués hors du thread principal.
+
+Les paramètres et annotations doivent être validés côté backend.
+
+Les exports doivent être réalisés vers des destinations choisies par l'utilisateur.
+
+Aucune nouvelle fonctionnalité ne doit introduire une écriture involontaire dans les fichiers musicaux.
+
+---
+
+### 14. TESTS ET CI
+
+Compléter les tests existants.
+
+#### Backend
+
+Tester :
+
+- égaliseur et paramètres audio ;
+- préférences ;
+- notes ;
+- étoiles ;
+- annotations ;
+- playlists intelligentes ;
+- statistiques ;
+- exports ;
+- API navigateur ;
+- MPRIS ;
+- migrations.
+
+#### Frontend
+
+Tester :
+
+- composants d'égaliseur ;
+- préréglages ;
+- constructeur de playlists ;
+- notes et étoiles ;
+- tableau de bord ;
+- graphiques ;
+- thèmes ;
+- changement de langue ;
+- lecteur navigateur ;
+- navigation clavier.
+
+#### End-to-end
+
+Ajouter des parcours Playwright cohérents :
+
+1. noter une piste ;
+2. créer une playlist intelligente ;
+3. modifier une règle ;
+4. consulter les statistiques ;
+5. changer de thème ;
+6. changer de langue ;
+7. lancer une lecture dans le navigateur ;
+8. contrôler le lecteur ;
+9. vérifier la persistance après rechargement.
+
+#### Audio réel
+
+Tester les fonctionnalités audio sur les moteurs réellement disponibles.
+
+Ne pas déclarer un égaliseur ou un effet opérationnel sur la base d'un test simulé uniquement.
+
+Distinguer les tests unitaires, simulés et les essais audio réels.
+
+#### Accessibilité
+
+Vérifier :
+
+- navigation clavier ;
+- focus ;
+- libellés ARIA ;
+- contrastes ;
+- contrôles de l'égaliseur ;
+- étoiles accessibles ;
+- graphiques compréhensibles ;
+- formulaires ;
+- dialogues.
+
+Si un test avec Orca est possible, le réaliser et documenter le résultat. Sinon, signaler explicitement qu'il n'a pas été exécuté.
+
+---
+
+### 15. DOCUMENTATION À PRODUIRE
+
+Créer ou actualiser les documents suivants :
+
+```text
+docs/
+├── PHASE_3_INITIAL_AUDIT.md
+├── PHASE_3A_AUDIO_EQUALIZER.md
+├── PHASE_3B_SMART_PLAYLISTS.md
+├── PHASE_3C_PERSONAL_RATINGS.md
+├── PHASE_3D_LISTENING_STATISTICS.md
+├── PHASE_3E_INTERFACE_CUSTOMIZATION.md
+├── PHASE_3F_INTERNATIONALIZATION.md
+├── PHASE_3G_BROWSER_MPRIS.md
+└── PHASE_3_FINAL_REPORT.md
+```
+
+Ne pas créer de doublons si les documents équivalents existent déjà.
+
+Mettre à jour :
+
+- `CONTEXT.md` ;
+- `README.md` ;
+- `CHANGELOG.md` ;
+- documentation technique concernée ;
+- documentation d'installation si nécessaire.
+
+---
+
+### 16. ORGANISATION DU TRAVAIL
+
+Respecter l'ordre suivant :
+
+| Ordre | Sous-phase | Objectif |
+|---|---|---|
+| 1 | 3A | Égaliseur et personnalisation audio |
+| 2 | 3B | Playlists intelligentes avancées |
+| 3 | 3C | Notes, étoiles et annotations |
+| 4 | 3D | Statistiques d'écoute avancées |
+| 5 | 3E | Thèmes et personnalisation |
+| 6 | 3F | Interface français / anglais |
+| 7 | 3G | Lecture navigateur et MPRIS |
+
+Pour chaque sous-phase :
+
+1. auditer ;
+2. identifier les éléments manquants ;
+3. concevoir la solution ;
+4. implémenter ;
+5. tester ;
+6. corriger ;
+7. documenter ;
+8. vérifier les non-régressions.
+
+Ne pas développer toutes les fonctionnalités en parallèle.
+
+Si une sous-phase dépend d'une autre, respecter cette dépendance.
+
+Si une fonctionnalité est trop complexe pour être réalisée correctement, ne pas la simuler : documenter le problème et proposer une solution réaliste.
+
+---
+
+### 17. RAPPORT FINAL OBLIGATOIRE
+
+Produire :
+
+`docs/PHASE_3_FINAL_REPORT.md`
+
+Ce rapport doit comporter :
+
+#### A. État initial
+
+- architecture constatée ;
+- fonctionnalités déjà présentes ;
+- fonctionnalités manquantes ;
+- limitations identifiées.
+
+#### B. Modifications réalisées
+
+- fichiers créés ;
+- fichiers modifiés ;
+- API ;
+- services ;
+- composants frontend ;
+- migrations ;
+- dépendances.
+
+#### C. Résultats par sous-phase
+
+Pour chacune des phases 3A à 3G :
+
+- fonctionnalités réalisées ;
+- fonctionnalités déjà existantes réutilisées ;
+- tests exécutés ;
+- résultats ;
+- limitations ;
+- état de validation.
+
+#### D. Performances
+
+Présenter les mesures réelles lorsqu'elles sont pertinentes.
+
+Comparer les résultats avant et après lorsque cela est possible.
+
+#### E. Qualité
+
+Indiquer :
+
+- tests backend ;
+- tests frontend ;
+- tests Playwright ;
+- tests audio réels ;
+- tests MPRIS ;
+- tests de migration ;
+- tests d'accessibilité ;
+- résultats CI.
+
+#### F. Préservation des données
+
+Confirmer les vérifications relatives à :
+
+- fichiers musicaux ;
+- SQLite ;
+- playlists ;
+- historiques ;
+- statistiques ;
+- Culture ;
+- Discovery ;
+- annotations personnelles.
+
+#### G. Problèmes restants
+
+Lister uniquement les problèmes réellement constatés.
+
+Distinguer :
+
+- bloquants ;
+- importants ;
+- mineurs ;
+- améliorations facultatives.
+
+#### H. Validation
+
+Utiliser les statuts :
+
+- TERMINÉE ET VALIDÉE ;
+- IMPLÉMENTÉE MAIS NON VALIDÉE ;
+- PARTIELLEMENT IMPLÉMENTÉE ;
+- NON IMPLÉMENTÉE.
+
+Ne jamais déclarer une sous-phase validée si ses critères essentiels n'ont pas été vérifiés.
+
+---
+
+### 18. INSTRUCTION FINALE
+
+Travaille directement sur le dépôt existant.
+
+Commence par l'audit complet.
+
+Respecte l'ordre des sous-phases.
+
+Préserve toutes les fonctionnalités déjà opérationnelles.
+
+Ne réécris pas les modules Core, Culture ou Discovery.
+
+Ne modifie pas les fichiers musicaux.
+
+Ne réinitialise jamais la base de données.
+
+Ne rends aucune fonctionnalité dépendante d'Internet.
+
+Ne passe pas à une Phase 4.
+
+**La priorité est de faire de Musicotekor une application musicale personnelle complète, agréable, fiable et durable, sans sacrifier sa philosophie locale et la sécurité des données de l'utilisateur.**
+
+À la fin, fournis un rapport factuel et précis, accompagné des résultats de tests réellement obtenus.
