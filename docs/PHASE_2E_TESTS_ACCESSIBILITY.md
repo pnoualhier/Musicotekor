@@ -9,7 +9,7 @@
 |---|---|---|
 | Serveur : unitaires, simulés, intégration | `tests/` (moteur virtuel, bases temporaires) | 157 |
 | dont D-Bus réel, sur un bus privé | `test_phase2c_mpris_dbus.py` | 2 |
-| **Audio réellement joué**, enregistré et mesuré | `test_audio_real_output.py` | VLC 14, mpv 7, FFplay 7 |
+| **Audio réellement joué**, enregistré et mesuré | `test_audio_real_output.py` | VLC 15, mpv 7, FFplay 7 |
 | Composants (jsdom) | `frontend/src/**/__tests__` | 48 |
 | Parcours complets, navigateur et serveur réels | `frontend/e2e/app.spec.ts` | 10 |
 | Accessibilité (axe, WCAG 2.1 AA) | `frontend/e2e/accessibility.spec.ts` | 24 |

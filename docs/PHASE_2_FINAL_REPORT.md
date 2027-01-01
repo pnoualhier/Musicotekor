@@ -4,7 +4,7 @@ Date : 01/01/2027. Point de départ : version 1.0.2 (commit `6f73ea5`).
 Détail : [audit initial](PHASE_2_INITIAL_AUDIT.md) · [2A](PHASE_2A_LIBRARY_PLAYLISTS.md) · [2B](PHASE_2B_ARTWORK_LYRICS_REPLAYGAIN.md) · [2C](PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md) · [2D](PHASE_2D_FTS5_PERFORMANCE.md) · [2E](PHASE_2E_TESTS_ACCESSIBILITY.md)
 
 ## A. Résumé
-Les cinq sous-phases sont implémentées et validées **localement**. À la date de ce rapport, la CI GitHub n'avait pas encore été exécutée sur ce travail.
+Les cinq sous-phases sont implémentées, validées localement et par la CI GitHub ([exécution sur `cd1e198`](https://github.com/pnoualhier/Musicotekor/actions/runs/53191073647) : 7 contrôles réussis sur 7), puis fusionnées dans `main` par la [pull request n° 1](https://github.com/pnoualhier/Musicotekor/pull/1) (`d4f932f`, [CI réussie](https://github.com/pnoualhier/Musicotekor/actions/runs/53199979039)). Aucune version n'est publiée : la dernière reste la 1.0.2.
 
 Aucune dépendance d'exécution n'est ajoutée. Deux migrations, sans modification des données existantes. Aucun fichier musical n'est déplacé, copié, renommé, supprimé ni réétiqueté.
 
@@ -38,17 +38,23 @@ Bibliothèques synthétiques, machine de développement, médiane de 7 exécutio
 
 | Suite | Résultat local | CI GitHub |
 |---|---|---|
-| `pytest` | 157 réussis, 1 fichier ignoré (audio réel, lancé à part) | non exécutée |
+| `pytest` | 157 réussis, 1 fichier ignoré (audio réel, lancé à part) | 155 réussis, 3 ignorés (audio réel, et deux tests qui demandent PySide6), Python 3.11 et 3.13 |
 | — dont migrations et index (`test_phase2d_search_index.py`) | 31 | — |
 | — dont D-Bus réel (bus privé) | 2 | — |
-| Audio réellement joué et enregistré | VLC 14 ; mpv 7 (7 sans objet) ; FFplay 7 (7 sans objet) | à la demande seulement |
-| Vitest | 48 | non exécutée |
-| TypeScript et build | sans erreur | non exécutée |
-| Playwright, parcours | 10 | non exécutée |
-| Playwright, accessibilité | 24 | non exécutée |
-| Paquet Debian | construction : 156 réussis, 2 ignorés avec les bibliothèques de Debian 13 ; inspection 26/26 ; 1.0.2 → Phase 2 → purge 44/44 ; fenêtre Qt 22/22 | non exécutée |
+| Audio réellement joué et enregistré | VLC 15, après la correction ci-dessous ; mpv 7 et FFplay 7, mesurés avant elle | jamais exécuté (à la demande seulement) |
+| Vitest | 48 | 48 |
+| TypeScript et build | sans erreur | sans erreur |
+| Playwright, parcours | 10 | 10 |
+| Playwright, accessibilité | 24 | 24 |
+| Paquet Debian | construction : 156 réussis, 2 ignorés avec les bibliothèques de Debian 13 ; inspection 26/26 ; 1.0.2 → Phase 2 → purge 44/44 ; fenêtre Qt 22/22 | construction : 155 réussis, 3 ignorés ; inspection 26/26 ; installation, mise à jour, purge 43/43 ; fenêtre Qt 22/22 |
 
-La CI compte deux tâches de plus : `e2e` (à chaque envoi) et `audio` (à la demande). Leur syntaxe est vérifiée, pas leur exécution.
+La CI compte deux tâches de plus : `e2e` (à chaque envoi), exécutée avec succès, et `audio` (à la demande), dont seule la syntaxe est vérifiée.
+
+En CI, la mise à jour du paquet part d'un paquet contenant déjà la Phase 2. Le passage d'un vrai paquet 1.0.2 à la Phase 2 n'a été testé que localement ; la migration d'une base 1.0.2, elle, est testée aux deux endroits par `pytest`.
+
+**Corrigé après la première rédaction**, pendant la relecture de la pull request :
+- `764cb66` : avec VLC, quand la durée des tags était fausse, le morceau suivant démarrait presque muet au lieu de son niveau normal. Un test audio de plus.
+- `cd1e198` : un test du moteur Qt échouait dans une suite complète lancée avec PySide6. L'application n'était pas en cause.
 
 ## E. Conservation des données
 
@@ -69,7 +75,8 @@ Ces vérifications portent sur des bases de test, **pas sur votre base personnel
 **Bloquants** : aucun connu.
 
 **Importants**
-- Exécuter la CI, puis publier.
+- Publier une version : la Phase 2 est dans `main`, pas dans une release.
+- Lancer une fois la tâche CI `audio`.
 - Écouter l'enchaînement et le fondu sur une vraie carte son (mesures faites sur un serveur PulseAudio virtuel, pas PipeWire).
 
 **Mineurs**
@@ -93,4 +100,4 @@ Ces vérifications portent sur des bases de test, **pas sur votre base personnel
 | 2B — Images, paroles, ReplayGain | **TERMINÉE ET VALIDÉE** |
 | 2C — Enchaînement, fondu, MPRIS | **TERMINÉE ET VALIDÉE** (limites des moteurs ci-dessus) |
 | 2D — FTS5 et performances | **TERMINÉE ET VALIDÉE** |
-| 2E — Tests et accessibilité | **TERMINÉE ET VALIDÉE** localement ; CI à exécuter |
+| 2E — Tests et accessibilité | **TERMINÉE ET VALIDÉE** (tâche CI `audio` jamais lancée) |

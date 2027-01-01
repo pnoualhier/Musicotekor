@@ -445,12 +445,12 @@ tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/s
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **Dernière exécution locale — 01/01/2027, Debian 13, Python 3.13** (Phase 2 ; la CI s'exécutera au prochain envoi) :
+✅ **Dernière exécution locale — 01/01/2027, Debian 13, Python 3.13** (Phase 2 ; [CI GitHub](https://github.com/pnoualhier/Musicotekor/actions/runs/53191073647) réussie) :
 
 | Suite | Résultat |
 |---|---|
 | 🐍 `pytest` | **157 passed**, 1 ignoré (audio réel, lancé à part) |
-| 🔊 Audio réel, sortie virtuelle enregistrée | VLC 14 · mpv 7 · FFplay 7 |
+| 🔊 Audio réel, sortie virtuelle enregistrée | VLC 15 · mpv 7 · FFplay 7 |
 | 🧪 Vitest | **48 passed** |
 | 🌐 Playwright | 10 parcours · 24 audits d'accessibilité |
 
