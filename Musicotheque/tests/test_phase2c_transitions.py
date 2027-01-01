@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -9,8 +11,8 @@ from typing import Any, Callable, Iterator
 import pytest
 
 from backend.core.replaygain import GainDecision
-from backend.player.audio_player import AudioEngineError, AudioPlayer
-from backend.player.engine_factory import NullAudioEngine, create_audio_engine
+from backend.player.audio_player import AudioPlayer
+from backend.player.engine_factory import NullAudioEngine
 from backend.player.playback_queue import PlaybackQueue
 
 
@@ -188,5 +190,14 @@ def test_pause_keeps_the_prepared_track_waiting(rig: Callable[..., Rig]) -> None
 
 def test_qt_engine_is_refused_without_an_event_loop() -> None:
     pytest.importorskip("PySide6.QtMultimedia")
-    with pytest.raises(AudioEngineError, match="boucle d'évènements"):
-        create_audio_engine("qt")
+    # Own process: another test may have left a Qt application behind in this one.
+    code = (
+        "from backend.player.audio_player import AudioEngineError\n"
+        "from backend.player.engine_factory import create_audio_engine\n"
+        "try:\n    create_audio_engine('qt')\n"
+        "except AudioEngineError as exc:\n    print(ascii(str(exc)))\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert ascii("boucle d'évènements").strip("\"'") in done.stdout
