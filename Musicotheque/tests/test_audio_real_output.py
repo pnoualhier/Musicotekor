@@ -264,3 +264,20 @@ def test_wrong_duration_neither_cuts_nor_blocks(rig: Any, tmp_path: Path) -> Non
         wait_stopped(player, 12)
     assert (rec.tone(441.0) > 0.1).sum() * 0.05 == pytest.approx(3.0, abs=0.25)
     assert (rec.tone(1323.0) > 0.1).sum() * 0.05 == pytest.approx(2.0, abs=0.25)
+
+
+def test_next_track_starts_at_full_level_when_the_duration_is_not_trusted(rig: Any, tmp_path: Path) -> None:
+    """Tags announcing 14 s for 6 s of sound: no crossfade is possible, and no lone fade-in replaces it."""
+    if rig.engine != "vlc":
+        pytest.skip("fondu non pris en charge par ce moteur")
+    a, b = tone_file(tmp_path / "a.wav", 6.0, 441.0), tone_file(tmp_path / "b.wav", 8.0, 1323.0)
+    player = rig([(a, 14.0), (b, 8.0)], {"crossfade_enabled": True, "crossfade_seconds": 3.0})
+    with Recorder() as rec:
+        player.play_track_id(queue_ids=player.ids, start_index=0)
+        wait_stopped(player, 20)
+    first, second = rec.tone(441.0), rec.tone(1323.0)
+    start = np.nonzero(second > 0.01)[0][0]
+    print(f"\nMESURE durée non fiable: niveau du morceau suivant après 0,2 s {second[start + 4]:.3f} (attendu {LEVEL})")
+    assert np.count_nonzero(first > LEVEL * 0.8) * 0.05 > 5.7
+    assert second[start + 2 : start + 20].min() > LEVEL * 0.8
+    assert player.log["played"] == [1, 2]

@@ -34,7 +34,7 @@ Pour un enchaînement exact : choisir **mpv** dans Paramètres.
 ## 4. Fondu
 - Désactivé par défaut, de 1 à 12 s. Limité au quart du morceau le plus court ; en dessous de 0,5 s, simple enchaînement.
 - Amplitudes linéaires de somme constante : mesuré, deux morceaux superposés ne dépassent pas le niveau d'un seul (0,24 à 0,26 pour 0,25).
-- Si la durée annoncée par le moteur contredit les tags de plus de 0,5 s, le fondu est abandonné et la fin réelle est attendue.
+- Si la durée annoncée par le moteur contredit les tags de plus de 0,5 s, le fondu est abandonné : la fin réelle est attendue et le morceau suivant démarre directement à son niveau normal.
 
 ## 5. MPRIS
 Ajouté : écriture de `Shuffle` et `LoopStatus`, `xesam:url`, `xesam:discNumber`, signal `Seeked` pour **tout** déplacement (y compris depuis l'application), `SetPosition` hors du morceau ignoré, `CanGoNext`… mis à jour quand la file change, réglages mémorisés comme par l'API HTTP.

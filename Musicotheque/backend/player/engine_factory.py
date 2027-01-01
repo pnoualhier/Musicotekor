@@ -741,7 +741,9 @@ class VlcAudioEngine(AudioEngine):
                 lead = self.START_LATENCY_SECONDS
                 if track.crossfade_seconds:
                     lead = track.crossfade_seconds + self._deaf_tail()
-                    if trusted and lead > length * self.MAX_LEAD_SHARE:  # too short to lose its end
+                    # Too short to lose its end, or already over (duration not trusted): a fade would
+                    # only bring the next track up from silence.
+                    if current == state.Ended or (trusted and lead > length * self.MAX_LEAD_SHARE):
                         track = self._next = replace(track, crossfade_seconds=0.0)
                         self._set_deck_volume(self._spare, track.gain_db)
                         lead = self.START_LATENCY_SECONDS
