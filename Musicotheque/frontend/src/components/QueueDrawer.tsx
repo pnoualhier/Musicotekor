@@ -25,6 +25,7 @@ export function QueueDrawer({
 }: QueueDrawerProps) {
   if (!open) return null;
   const tracks = queue?.tracks ?? [];
+  const length = queue?.length ?? 0;
 
   return (
     <aside
@@ -35,7 +36,7 @@ export function QueueDrawer({
         <div>
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">File d&apos;attente</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {tracks.length} {tracks.length > 1 ? 'morceaux' : 'morceau'}
+            {length} {length > 1 ? 'morceaux' : 'morceau'}
           </p>
         </div>
         <div className="flex items-center gap-1">
@@ -66,7 +67,8 @@ export function QueueDrawer({
             La file d&apos;attente est vide.
           </p>
         ) : (
-          tracks.map((tr, idx) => {
+          tracks.map((tr, position) => {
+            const idx = queue?.track_indexes?.[position] ?? position;
             const active = queue?.current_index === idx && tr.id === currentTrackId;
             return (
               <div
@@ -110,13 +112,18 @@ export function QueueDrawer({
                   type="button"
                   onClick={() => onRemoveIndex(idx)}
                   aria-label="Retirer de la file"
-                  className="p-1 rounded text-slate-400 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="p-1 rounded text-slate-400 hover:text-rose-500 opacity-60 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             );
           })
+        )}
+        {tracks.length > 0 && length > tracks.length && (
+          <p className="px-4 py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
+            Seuls les morceaux autour de celui en cours sont affichés.
+          </p>
         )}
       </div>
     </aside>

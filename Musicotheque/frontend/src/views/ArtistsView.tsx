@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Mic2, Play, Search, Shuffle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePlus, Play, Search, Shuffle, Trash2 } from 'lucide-react';
+import { ArtistImage } from '../components/ArtistImage';
+import { fileToBase64 } from '../components/PlaylistImportDialog';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { Artist, Track } from '../types/musicotheque';
+import { useTrackActions } from '../utils/trackActions';
+import { useTrackList } from '../utils/trackList';
 
 interface ArtistsViewProps {
   initialArtistId?: number | null;
@@ -10,7 +14,6 @@ interface ArtistsViewProps {
   currentTrackId: number | null;
   isPlaying: boolean;
   onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
@@ -23,7 +26,6 @@ export function ArtistsView({
   currentTrackId,
   isPlaying,
   onPlayTrack,
-  onPlayAll,
   onToggleFavorite,
   onAddToQueue,
   onOpenPlaylistPicker,
@@ -32,9 +34,11 @@ export function ArtistsView({
   const [search, setSearch] = useState('');
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(initialArtistId);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const actions = useTrackActions();
   const [loadingList, setLoadingList] = useState(true);
-  const [loadingTracks, setLoadingTracks] = useState(false);
+  const [imageVersion, setImageVersion] = useState(0);
+  const [imageSource, setImageSource] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (initialArtistId) setSelectedId(initialArtistId);
@@ -65,28 +69,28 @@ export function ArtistsView({
     };
   }, [search, refreshToken, onError]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      setTracks([]);
-      return;
+  const query = useMemo(() => (selectedId ? { artist_id: selectedId } : null), [selectedId]);
+  const { ids, tracks, loading: loadingTracks, onVisibleRange } = useTrackList(query, refreshToken, onError);
+
+  const handleSetImage = async (file: File) => {
+    if (!selectedId) return;
+    try {
+      await api.setArtistImage(selectedId, await fileToBase64(file));
+      setImageVersion((n) => n + 1);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Image refusée.');
     }
-    let cancelled = false;
-    setLoadingTracks(true);
-    api
-      .getTracks({ artist_id: selectedId, limit: 500, sort_by: 'title', sort_dir: 'asc' })
-      .then((res) => {
-        if (!cancelled) setTracks(res.items);
-      })
-      .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement morceaux artiste.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingTracks(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, refreshToken, onError]);
+  };
+
+  const handleRemoveImage = async () => {
+    if (!selectedId) return;
+    try {
+      await api.removeArtistImage(selectedId);
+      setImageVersion((n) => n + 1);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Image non retirée.');
+    }
+  };
 
   const selectedArtist = artists.find((a) => a.id === selectedId) ?? null;
 
@@ -153,9 +157,12 @@ export function ArtistsView({
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                    <Mic2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                  </div>
+                  <ArtistImage
+                    artistId={selectedArtist.id}
+                    name={selectedArtist.name}
+                    version={imageVersion + refreshToken}
+                    onSource={setImageSource}
+                  />
                   <div className="min-w-0">
                     <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
                       {selectedArtist.name}
@@ -163,13 +170,46 @@ export function ArtistsView({
                     <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {selectedArtist.album_count} album{selectedArtist.album_count > 1 ? 's' : ''} · {selectedArtist.track_count} morceau{selectedArtist.track_count > 1 ? 'x' : ''}
                     </p>
+                    <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        aria-label="Fichier image de l’artiste"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (file) void handleSetImage(file);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileRef.current?.click()}
+                        className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
+                      >
+                        <ImagePlus className="w-3 h-3" />
+                        Choisir une image…
+                      </button>
+                      {imageSource === 'custom' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveImage()}
+                          className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Retirer mon image
+                        </button>
+                      )}
+                      {imageSource === 'album' && <span>Image tirée d’un album</span>}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={tracks.length === 0}
-                    onClick={() => onPlayAll(tracks, false)}
+                    disabled={ids.length === 0}
+                    onClick={() => actions?.playIds(ids, 'inOrder')}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
@@ -177,8 +217,8 @@ export function ArtistsView({
                   </button>
                   <button
                     type="button"
-                    disabled={tracks.length === 0}
-                    onClick={() => onPlayAll(tracks, true)}
+                    disabled={ids.length === 0}
+                    onClick={() => actions?.playIds(ids, 'shuffle')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -192,6 +232,8 @@ export function ArtistsView({
               ) : (
                 <TrackTable
                   tracks={tracks}
+                  ids={ids}
+                  onVisibleRange={onVisibleRange}
                   currentTrackId={currentTrackId}
                   isPlaying={isPlaying}
                   onPlayTrack={onPlayTrack}

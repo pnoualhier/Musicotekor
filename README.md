@@ -13,9 +13,9 @@
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
 [![CI](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml)
-![Tests backend](https://img.shields.io/badge/pytest-71%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests backend](https://img.shields.io/badge/pytest-157%20passed-brightgreen?logo=pytest&logoColor=white)
 ![Debian](https://img.shields.io/badge/paquet-.deb%20Debian%2013-A81D33?logo=debian&logoColor=white)
-![Tests frontend](https://img.shields.io/badge/vitest-8%20passed-brightgreen?logo=vitest&logoColor=white)
+![Tests frontend](https://img.shields.io/badge/vitest-48%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
 ![Stabilisation](https://img.shields.io/badge/stabilisation-termin%C3%A9e-success)
@@ -88,7 +88,8 @@
 | 🛡️ **Core (consolidation)** | Cache de pochettes, pochettes de dossier, sauvegardes, doublons UI, `restore_queue`, filtres avancés, reliaison, éditeur de tags (migration 005) | ✅ Implémentée |
 | 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : validations manuelles) |
 | 📦 **Phase 1 — Paquet Debian** | Paquet `.deb`, lanceur `musicotekor`, menu & icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, CI | ✅ **Terminée** — rapport : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) (reste : validation sur un vrai bureau, licence) |
-| ✨ **Suite** *(proposée)* | Raccourcis globaux, fonctionnalités avancées | 📝 À planifier |
+| 🎚️ **Phase 2** | Playlists M3U, purge manuelle, raccourcis, images d'artistes, paroles, ReplayGain, enchaînement et fondu, MPRIS complet, recherche FTS5, listes de plus de 50 000 morceaux, tests et accessibilité | ✅ Implémentée — rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) |
+| ✨ **Suite** *(proposée)* | Fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -275,11 +276,15 @@ cd Musicotheque/frontend && npm run dev
 | Contexte | Raccourci | Action |
 |---|---|---|
 | ⚛️ Interface web | `Ctrl+K` | Ouvrir / cibler la recherche globale |
-| ⚛️ Interface web | `Échap` | Fermer la recherche ou un menu contextuel |
+| ⚛️ Interface web | `Espace` · `←` `→` · `M` | Lecture / pause · morceau précédent, suivant · couper le son |
+| ⚛️ Interface web | `↑` `↓` · `Ctrl+←` `Ctrl+→` | Volume · reculer, avancer de 10 s |
+| ⚛️ Liste de morceaux | `↑` `↓` · `Entrée` | Changer de ligne · lire |
+| ⚛️ Liste de morceaux | `Maj+↑` `Maj+↓` · `Ctrl+Espace` · `Ctrl+A` | Étendre la sélection · ajouter la ligne · tout sélectionner |
+| ⚛️ Interface web | `Échap` | Fermer la recherche, un menu, une fenêtre ; vider la sélection |
 | 🖥️ Fenêtre desktop Qt | `Ctrl+O` | Ajouter un dossier musical (`QFileDialog`) |
 | 🖥️ Fenêtre desktop Qt | `F5` · `F11` · `Ctrl+0` · `Ctrl+Q` | Actualiser · Plein écran · Taille réelle · Quitter |
 
-> 💡 Les raccourcis multimédia globaux (`Espace`, `←/→`, `↑/↓`, `M`) et MPRIS font partie de la [feuille de route](#-feuille-de-route).
+> 💡 Les touches multimédias et les applications MPRIS pilotent aussi le lecteur. La liste des raccourcis est affichée dans **Paramètres**.
 
 ---
 
@@ -375,13 +380,15 @@ cd Musicotheque/frontend && npm run dev
 
 Le son est joué **par le backend sur la machine**. Sélection automatique (`auto`), modifiable dans **Paramètres → Lecture audio** ou via `MUSICOTHEQUE_AUDIO_ENGINE` :
 
-| # | Moteur | Notes |
-|---|---|---|
-| 1 | 🥇 `vlc` | **Recommandé** — décodage complet, pause/seek instantanés |
-| 2 | 🟦 `qt` | PySide6 QtMultimedia (PipeWire / PulseAudio) |
-| 3 | 🎛️ `mpv` | IPC JSON via socket Unix |
-| 4 | 🎞️ `ffplay` | Repli léger ; pause/seek relancent le flux |
-| 5 | 🔇 `null` | Sans son — tests / headless |
+| Moteur | Enchaînement | Fondu | ReplayGain | Notes |
+|---|---|---|---|---|
+| 🥇 `vlc` | court blanc (0 à 90 ms selon le format) | ✅ | ✅ | Choix automatique |
+| 🎛️ `mpv` | ✅ exact | — | ✅ | IPC JSON via socket Unix |
+| 🎞️ `ffplay` | — | — | ✅ | Repli léger ; pause/seek relancent le flux |
+| 🟦 `qt` | — | — | — | Indisponible : il lui faut une boucle d'évènements Qt dans le backend |
+| 🔇 `null` | simulé | simulé | simulé | Sans son — tests / headless |
+
+Mesures : [`docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md`](docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md).
 
 ---
 
@@ -438,14 +445,16 @@ tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/s
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **Dernière exécution réelle — 31/12/2026, Debian 13.8, Python 3.13.5, Node 22.24, npm 10.9** (`./scripts/install.sh --all` puis `./scripts/run_tests.sh`), confirmée par la **CI GitHub Actions** (Python 3.11 et 3.13) :
+✅ **Dernière exécution locale — 01/01/2027, Debian 13, Python 3.13** (Phase 2 ; la CI s'exécutera au prochain envoi) :
 
-| Suite | Local (Debian 13.8) | CI GitHub |
-|---|---|---|
-| 🐍 `pytest` (backend, 13 fichiers) | **71 passed**, 0 failed, 0 skipped | voir le badge CI (Python 3.11 et 3.13) |
-| 📦 Paquet Debian (conteneurs `debian:trixie`) | construction : 56 passed + 1 ignoré (bibliothèques Debian) · inspection 26/26 · installation → purge 37/37 · graphique 22/22 | jobs `deb`, `deb-install`, `deb-gui` |
-| ⚛️ `npm run lint` + `npm run build` | ✅ (⚠️ bundle JS 587 kB > 500 kB) | ✅ |
-| 🧪 `npm test` (Vitest) | **8 passed** | ✅ |
+| Suite | Résultat |
+|---|---|
+| 🐍 `pytest` | **157 passed**, 1 ignoré (audio réel, lancé à part) |
+| 🔊 Audio réel, sortie virtuelle enregistrée | VLC 14 · mpv 7 · FFplay 7 |
+| 🧪 Vitest | **48 passed** |
+| 🌐 Playwright | 10 parcours · 24 audits d'accessibilité |
+
+Détail et commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TESTS_ACCESSIBILITY.md).
 
 > Avant la stabilisation : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Rapport complet : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md).
 
@@ -462,6 +471,9 @@ cd Musicotheque && ./scripts/run_tests.sh
 | `test_tag_policy.py` | Politique des tags : scan sans modification, seuls les champs envoyés écrits, total conservé, fichier protégé → 403, absent → 404 |
 | `test_cross_module_integration.py` | Raccordements Core ↔ Culture ↔ Discovery : scénarios A–D et persistance après redémarrage |
 | `test_desktop_integration.py` | Phase 1 : dossiers XDG (ancien nom réutilisé sans déplacement), verrou du backend après plantage, migrations (sauvegarde obligatoire, échec atomique), MPRIS ↔ lecteur Core sur D-Bus privé, notifications, instance unique, fichiers de packaging |
+| `test_phase2a_*.py` … `test_phase2e_*.py` | Phase 2 : playlists M3U, purge, paroles, ReplayGain, transitions, MPRIS, FTS5, migration depuis 1.0.2, WebSocket |
+| `test_audio_real_output.py` | Son réellement joué, enregistré et mesuré (`scripts/run_audio_tests.sh`) |
+| `frontend/e2e/` | Parcours dans un vrai navigateur et accessibilité |
 | `test_system_info.py` | Écran Système : version et date de sortie cohérentes avec le paquet, vérification des mises à jour contre un faux GitHub local (à jour, nouvelle version, hors ligne, erreurs HTTP), aucune requête sans clic, aucune donnée personnelle envoyée |
 | `test_launcher_signals.py` | Le lanceur arrêté pendant le démarrage ne laisse jamais de backend orphelin |
 | `packaging/tests/*.sh` | Paquet : structure, installation, mise à jour, remove, purge, fenêtre Qt (Xvfb) |
@@ -494,8 +506,7 @@ cd Musicotheque && ./scripts/run_tests.sh
 - [ ] 🧹 Enveloppe AI Studio à la racine, licence
 - [x] 📦 **Phase 1** : paquet `.deb`, menu & icônes, instance unique, 🔔 zone de notification & notifications, 🎛️ MPRIS / touches multimédias, service systemd utilisateur facultatif, CI du paquet
 - [ ] ✋ Validation de la Phase 1 sur un vrai bureau (GNOME/KDE, Wayland, zone de notification, touches physiques)
-- [ ] ⌨️ Raccourcis clavier globaux
-- [ ] ✨ Recherche FTS5, M3U, ReplayGain, gapless…
+- [x] 🎚️ **Phase 2** : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md)
 
 👉 Liste exhaustive : [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire).
 
@@ -509,6 +520,7 @@ cd Musicotheque && ./scripts/run_tests.sh
 | 📝 [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
 | ✅ [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) | Rapport de validation Debian & CI |
 | 📦 [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) | Rapport de la Phase 1 (paquet Debian) |
+| 🎚️ [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) | Rapport de la Phase 2, avec les liens vers chaque sous-phase |
 | 💿 [`docs/INSTALLATION_DEBIAN.md`](docs/INSTALLATION_DEBIAN.md) | Installer, lancer, mettre à jour, dépanner |
 | 🛠️ [`docs/PACKAGING_DEBIAN.md`](docs/PACKAGING_DEBIAN.md) | Construire le paquet, dépendances, compatibilité |
 | 🖥️ [`docs/DESKTOP_INTEGRATION.md`](docs/DESKTOP_INTEGRATION.md) | Menu, instance unique, zone de notification, notifications, MPRIS, systemd, inotify |

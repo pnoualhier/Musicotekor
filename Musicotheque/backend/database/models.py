@@ -129,6 +129,9 @@ class Track(Base):
         Index("ix_tracks_artist_album", "artist_id", "album_id"),
         Index("ix_tracks_title_lower", "title"),
         Index("ix_tracks_size_mtime", "file_size", "file_mtime"),
+        Index("ix_tracks_indexed_at", "indexed_at"),
+        Index("ix_tracks_last_played_at", "last_played_at"),
+        Index("ix_tracks_album_artist_id", "album_artist_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -301,6 +304,34 @@ class ScanHistory(Base):
     error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     location: Mapped[ScanLocation | None] = relationship("ScanLocation", back_populates="scan_runs")
+
+
+class TrackReplayGain(Base):
+    """ReplayGain tags as last read from the file (cache: the file stays the reference)."""
+
+    __tablename__ = "track_replaygain"
+
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True)
+    track_gain_db: Mapped[float | None] = mapped_column(Float, nullable=True)
+    track_peak: Mapped[float | None] = mapped_column(Float, nullable=True)
+    album_gain_db: Mapped[float | None] = mapped_column(Float, nullable=True)
+    album_peak: Mapped[float | None] = mapped_column(Float, nullable=True)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_mtime: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class ArtistImage(Base):
+    """Deduced artist image (cache). Images chosen by the user are not stored here."""
+
+    __tablename__ = "artist_images"
+
+    artist_id: Mapped[int] = mapped_column(Integer, ForeignKey("artists.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    file_path: Mapped[str | None] = mapped_column(String(4096), nullable=True)
+    album_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("albums.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class ApplicationSetting(Base):

@@ -31,10 +31,16 @@ from ..utils.security import (
     is_path_in_allowed_locations,
     validate_scan_location_path,
 )
+from .artist_images import ArtistImages
 from .cover_cache import CoverCache
 from .duplicate_detector import DuplicateDetector
 from .indexer import IndexSummary, LibraryIndexer, assess_location_status
+from .lyrics import find_lyrics
 from .metadata import write_track_tags
+from .missing_tracks import list_missing, preview_purge, purge_missing
+from . import search_index
+from .search_index import FTS, build_match
+from .replaygain import GainDecision, ReplayGainService
 from .scanner import MusicScanner
 from .watcher import LibraryWatcher
 
@@ -136,6 +142,10 @@ class LibraryManager:
         self.indexer = LibraryIndexer(db)
         self.duplicates = DuplicateDetector(db)
         self.cover_cache = CoverCache()
+        self.replaygain = ReplayGainService(db, self.is_track_path_authorized)
+        self.artist_images = ArtistImages(
+            db, is_authorized=self.is_track_path_authorized, album_cover=self.get_album_cover
+        )
 
         self._scan_lock = threading.RLock()
         self._scan_thread: threading.Thread | None = None
@@ -170,11 +180,27 @@ class LibraryManager:
         )
 
     def _emit(self, event_name: str, payload: dict[str, Any]) -> None:
+        changed = (
+            any(payload.get(k) for k in ("added", "updated", "missing"))
+            if event_name == "scan_completed"
+            else payload.get("type") in ("created", "modified", "moved", "deleted", "batch")
+            if event_name == "watcher_event"
+            else payload.get("action") in ("track_metadata_updated", "missing_tracks_purged", "location_removed")
+        )
+        if changed:
+            try:
+                self.artist_images.forget_deduced()
+            except Exception as exc:  # a cache must never break indexing
+                logger.warning("Cache des images d'artistes non actualisé : %s", exc)
         if self._event_callback is not None:
             try:
                 self._event_callback(event_name, payload)
             except Exception as exc:
                 logger.debug("Erreur émission événement %s : %s", event_name, exc)
+
+    def notify(self, action: str, **payload: Any) -> None:
+        """Tell every connected client that library data changed."""
+        self._emit("library_notification", {"action": action, **payload})
 
     def _watcher_resync_callback(self, location_id: int, reason: str) -> None:
         logger.info("Resynchronisation demandée par le watcher (location=%d, raison=%s).", location_id, reason)
@@ -594,7 +620,27 @@ class LibraryManager:
     # Library queries (parameterized ORM queries only)
     # ------------------------------------------------------------------
 
-    def get_tracks(
+    def _search_filter(self, search: str) -> tuple[Any, bool]:
+        """Return (SQL condition, True when it is a full-text one that can be ranked)."""
+        if self.db.fts_ready and (match := build_match(search)):
+            condition = Track.id.in_(select(FTS.c.rowid).where(FTS.c.tracks_fts.op("MATCH")(match)))
+            with self.db.session() as session:
+                if session.execute(select(Track.id).where(condition).limit(1)).first() is not None:
+                    return condition, True
+        # No FTS5, only punctuation, or nothing starts with these letters: look inside words.
+        term = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return (
+            or_(
+                Track.title.ilike(term, escape="\\"),
+                Track.filename.ilike(term, escape="\\"),
+                Track.artist_id.in_(select(Artist.id).where(Artist.name.ilike(term, escape="\\"))),
+                Track.album_id.in_(select(Album.id).where(Album.title.ilike(term, escape="\\"))),
+                Track.genre_id.in_(select(Genre.id).where(Genre.name.ilike(term, escape="\\"))),
+            ),
+            False,
+        )
+
+    def _track_query(
         self,
         *,
         search: str | None = None,
@@ -613,26 +659,8 @@ class LibraryManager:
         played_only: bool = False,
         sort_by: str = "title",
         sort_dir: str = "asc",
-        offset: int = 0,
-        limit: int = 50,
-    ) -> dict[str, Any]:
-        page_max = int(self.config.get("general", {}).get("page_size_max", 500))
-        safe_limit = max(1, min(int(limit), page_max))
-        safe_offset = max(0, int(offset))
-        sort_col = ALLOWED_TRACK_SORT_COLUMNS.get(sort_by, Track.title)
-        order_expr = desc(sort_col) if sort_dir.lower() == "desc" else asc(sort_col)
-
-        stmt = (
-            select(Track)
-            .options(
-                joinedload(Track.artist),
-                joinedload(Track.album_artist),
-                joinedload(Track.album),
-                joinedload(Track.genre),
-            )
-        )
-        count_stmt = select(func.count(Track.id))
-
+    ) -> tuple[Any, Any]:
+        """Return (ordered statement giving track ids, statement counting them)."""
         filters = []
         if artist_id is not None:
             filters.append(Track.artist_id == artist_id)
@@ -663,36 +691,53 @@ class LibraryManager:
         if played_only:
             filters.append(Track.last_played_at.is_not(None))
 
+        ranked = False
         if search and search.strip():
-            term = f"%{search.strip()}%"
-            artist_sub = select(Artist.id).where(Artist.name.ilike(term))
-            album_sub = select(Album.id).where(Album.title.ilike(term))
-            genre_sub = select(Genre.id).where(Genre.name.ilike(term))
-            filters.append(
-                or_(
-                    Track.title.ilike(term),
-                    Track.filename.ilike(term),
-                    Track.artist_id.in_(artist_sub),
-                    Track.album_id.in_(album_sub),
-                    Track.genre_id.in_(genre_sub),
-                )
+            condition, ranked = self._search_filter(search.strip())
+            filters.append(condition)
+
+        ids = select(Track.id).where(*filters)
+        count = select(func.count(Track.id)).where(*filters)
+        if sort_by == "relevance" and ranked:
+            ids = (
+                ids.join(FTS, FTS.c.rowid == Track.id)
+                .where(FTS.c.tracks_fts.op("MATCH")(build_match(search.strip())))
+                .order_by(FTS.c.rank, asc(Track.title), asc(Track.id))
             )
+        else:
+            sort_col = ALLOWED_TRACK_SORT_COLUMNS.get(sort_by, Track.title)
+            ids = ids.order_by(desc(sort_col) if sort_dir.lower() == "desc" else asc(sort_col), asc(Track.id))
+        return ids, count
 
-        if filters:
-            stmt = stmt.where(*filters)
-            count_stmt = count_stmt.where(*filters)
-
+    def get_tracks(self, *, offset: int = 0, limit: int = 50, **query: Any) -> dict[str, Any]:
+        """One page of tracks. Filters and sorts: see ``_track_query``."""
+        page_max = int(self.config.get("general", {}).get("page_size_max", 500))
+        safe_limit = max(1, min(int(limit), page_max))
+        safe_offset = max(0, int(offset))
+        ids_stmt, count_stmt = self._track_query(**query)
         with self.db.session() as session:
             total = int(session.execute(count_stmt).scalar_one())
-            rows = session.execute(
-                stmt.order_by(order_expr, asc(Track.id)).offset(safe_offset).limit(safe_limit)
-            ).scalars().unique().all()
-            return {
-                "items": [serialize_track(tr) for tr in rows],
-                "total": total,
-                "offset": safe_offset,
-                "limit": safe_limit,
-            }
+            # Ids first (index only), then the rows of this page: far pages stay fast.
+            ids = list(session.execute(ids_stmt.offset(safe_offset).limit(safe_limit)).scalars())
+        return {"items": self.get_tracks_by_ids(ids), "total": total, "offset": safe_offset, "limit": safe_limit}
+
+    def get_track_ids(self, **query: Any) -> list[int]:
+        """Ids of every matching track, in order (to play or select a whole list)."""
+        ids_stmt, _ = self._track_query(**query)
+        with self.db.session() as session:
+            return [int(i) for i in session.execute(ids_stmt).scalars()]
+
+    def rebuild_search_index(self) -> dict[str, Any]:
+        return {"indexed": search_index.rebuild(self.db)}
+
+    def _ids_matching(self, search: str, columns: str, target: Any) -> Any:
+        """Artists or albums of the tracks whose given columns match (accents ignored)."""
+        match = build_match(search, only=columns) if self.db.fts_ready else None
+        if match is None:
+            return None
+        return select(target).where(
+            target.is_not(None), Track.id.in_(select(FTS.c.rowid).where(FTS.c.tracks_fts.op("MATCH")(match)))
+        )
 
     def get_track(self, track_id: int) -> dict[str, Any] | None:
         with self.db.session() as session:
@@ -712,19 +757,21 @@ class LibraryManager:
         if not track_ids:
             return []
         unique_ids = list({int(tid) for tid in track_ids})
+        mapping: dict[int, dict[str, Any]] = {}
         with self.db.session() as session:
-            rows = session.execute(
-                select(Track)
-                .options(
-                    joinedload(Track.artist),
-                    joinedload(Track.album_artist),
-                    joinedload(Track.album),
-                    joinedload(Track.genre),
-                )
-                .where(Track.id.in_(unique_ids))
-            ).scalars().unique().all()
-            mapping = {tr.id: serialize_track(tr) for tr in rows}
-            return [mapping[tid] for tid in track_ids if tid in mapping]
+            for start in range(0, len(unique_ids), 1000):  # SQLite limits the number of parameters
+                rows = session.execute(
+                    select(Track)
+                    .options(
+                        joinedload(Track.artist),
+                        joinedload(Track.album_artist),
+                        joinedload(Track.album),
+                        joinedload(Track.genre),
+                    )
+                    .where(Track.id.in_(unique_ids[start : start + 1000]))
+                ).scalars().unique()
+                mapping.update((tr.id, serialize_track(tr)) for tr in rows)
+        return [mapping[tid] for tid in track_ids if tid in mapping]
 
     def set_track_favorite(self, track_id: int, is_favorite: bool | None = None) -> dict[str, Any] | None:
         with self.db.session(write=True) as session:
@@ -769,8 +816,12 @@ class LibraryManager:
         count_stmt = select(func.count(Artist.id))
         if search and search.strip():
             term = f"%{search.strip()}%"
-            stmt = stmt.where(Artist.name.ilike(term))
-            count_stmt = count_stmt.where(Artist.name.ilike(term))
+            condition = Artist.name.ilike(term)
+            by_track = [self._ids_matching(search, "artist", Track.artist_id),
+                        self._ids_matching(search, "album_artist", Track.album_artist_id)]
+            condition = or_(condition, *(Artist.id.in_(ids) for ids in by_track if ids is not None))
+            stmt = stmt.where(condition)
+            count_stmt = count_stmt.where(condition)
         with self.db.session() as session:
             total = int(session.execute(count_stmt).scalar_one())
             rows = session.execute(
@@ -820,7 +871,9 @@ class LibraryManager:
             filters.append(Album.artist_id == artist_id)
         if search and search.strip():
             term = f"%{search.strip()}%"
-            filters.append(Album.title.ilike(term))
+            by_track = self._ids_matching(search, "album", Track.album_id)
+            condition = Album.title.ilike(term)
+            filters.append(condition if by_track is None else or_(condition, Album.id.in_(by_track)))
         if filters:
             stmt = stmt.where(*filters)
             count_stmt = count_stmt.where(*filters)
@@ -902,6 +955,48 @@ class LibraryManager:
             paths,
             is_authorized=self.is_track_path_authorized,
         )
+
+    # ------------------------------------------------------------------
+    # Missing files: listing and manual purge (database rows only)
+    # ------------------------------------------------------------------
+
+    def get_missing_tracks(self, **query: Any) -> dict[str, Any]:
+        return list_missing(self.db, serialize_track, **query)
+
+    def preview_missing_purge(self, track_ids: list[int], *, include_in_playlists: bool) -> dict[str, Any]:
+        return preview_purge(self.db, track_ids, include_in_playlists=include_in_playlists)
+
+    def purge_missing_tracks(
+        self, track_ids: list[int], *, confirm: bool, include_in_playlists: bool
+    ) -> dict[str, Any]:
+        from ..discovery.history import invalidate_discovery_cache
+
+        result = purge_missing(
+            self.db,
+            track_ids,
+            confirm=confirm,
+            include_in_playlists=include_in_playlists,
+            restore_found=lambda location_id, path: self.indexer.index_single_file(location_id, path, force=True),
+        )
+        if result["purged"]:
+            invalidate_discovery_cache(self.db)
+        if result["purged"] or result["recovered"]:
+            self.notify("missing_tracks_purged", purged=result["purged"], recovered=result["recovered"])
+        return result
+
+    def get_lyrics(self, track_id: int) -> dict[str, Any]:
+        """Local lyrics of a track (files beside it, tags). Raises LookupError / PermissionError."""
+        with self.db.session() as session:
+            path = session.execute(select(Track.file_path).where(Track.id == track_id)).scalar_one_or_none()
+        if path is None:
+            raise LookupError("Piste introuvable.")
+        if not self.is_track_path_authorized(path):
+            raise PermissionError("Accès refusé : chemin hors des emplacements autorisés.")
+        return {"track_id": track_id, **find_lyrics(path, self.is_track_path_authorized)}
+
+    def decide_gain(self, track: dict[str, Any]) -> GainDecision:
+        """Normalisation gain of a track according to the current settings."""
+        return self.replaygain.decide(track, self.config.get("player", {}) or {})
 
     def get_cover_cache_stats(self) -> dict[str, Any]:
         return self.cover_cache.get_stats()

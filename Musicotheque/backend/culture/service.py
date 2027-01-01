@@ -451,6 +451,7 @@ class CultureService:
                     joinedload(CultureTrackLink.track).joinedload(Track.artist),
                     joinedload(CultureTrackLink.track).joinedload(Track.album),
                     joinedload(CultureTrackLink.track).joinedload(Track.genre),
+                    joinedload(CultureTrackLink.track).joinedload(Track.album_artist),
                 )
                 .where(CultureTrackLink.culture_song_id.in_(song_ids))
             ).scalars().all() if song_ids else []
@@ -473,7 +474,7 @@ class CultureService:
             if linked_local_artist_ids:
                 direct_tracks = session.execute(
                     select(Track)
-                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                     .where(Track.artist_id.in_(linked_local_artist_ids))
                     .order_by(Track.year.asc().nulls_last(), Track.title.asc())
                 ).scalars().all()
@@ -638,6 +639,7 @@ class CultureService:
                     joinedload(CultureTrackLink.track).joinedload(Track.artist),
                     joinedload(CultureTrackLink.track).joinedload(Track.album),
                     joinedload(CultureTrackLink.track).joinedload(Track.genre),
+                    joinedload(CultureTrackLink.track).joinedload(Track.album_artist),
                 )
                 .where(CultureTrackLink.culture_song_id.in_(song_ids))
             ).scalars().all() if song_ids else []
@@ -781,6 +783,7 @@ class CultureService:
                     joinedload(CultureTrackLink.track).joinedload(Track.artist),
                     joinedload(CultureTrackLink.track).joinedload(Track.album),
                     joinedload(CultureTrackLink.track).joinedload(Track.genre),
+                    joinedload(CultureTrackLink.track).joinedload(Track.album_artist),
                 )
                 .where(CultureTrackLink.culture_song_id == song.id)
                 .order_by(CultureTrackLink.score.desc())
@@ -1078,6 +1081,7 @@ class CultureService:
                 joinedload(CultureTrackLink.track).joinedload(Track.artist),
                 joinedload(CultureTrackLink.track).joinedload(Track.album),
                 joinedload(CultureTrackLink.track).joinedload(Track.genre),
+                joinedload(CultureTrackLink.track).joinedload(Track.album_artist),
             )
             if confidence and confidence.strip() and confidence != "all":
                 stmt = stmt.where(CultureTrackLink.confidence_level == confidence.strip())

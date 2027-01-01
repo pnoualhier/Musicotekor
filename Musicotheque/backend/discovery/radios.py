@@ -148,7 +148,7 @@ def get_radio_facets(db: DatabaseManager) -> dict[str, Any]:
         tracks = (
             session.execute(
                 select(Track)
-                .options(joinedload(Track.artist), joinedload(Track.genre))
+                .options(joinedload(Track.artist), joinedload(Track.genre), joinedload(Track.album_artist))
                 .where(Track.availability == "present")
             )
             .scalars()
@@ -261,6 +261,7 @@ def create_radio_session(
                     joinedload(Track.artist),
                     joinedload(Track.album),
                     joinedload(Track.genre),
+                    joinedload(Track.album_artist),
                 )
                 .where(Track.availability == "present")
             )
@@ -435,7 +436,7 @@ def _hydrate_radio(session, row: RadioSession) -> dict[str, Any]:
         tracks = (
             session.execute(
                 select(Track)
-                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                 .where(Track.id.in_(queue_ids))
             )
             .scalars()

@@ -41,7 +41,13 @@
     "volume": 80,
     "repeat_mode": "off",
     "shuffle": false,
-    "restore_queue": false
+    "restore_queue": false,
+    "gapless": true,
+    "crossfade_enabled": false,
+    "crossfade_seconds": 4.0,
+    "normalization": "off",
+    "preamp_db": 0.0,
+    "prevent_clipping": true
   },
   "server": {
     "host": "127.0.0.1",

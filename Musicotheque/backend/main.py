@@ -26,7 +26,7 @@ from backend.api.websocket import WebSocketManager
 from backend.core.library_manager import LibraryManager
 from backend.discovery.service import DiscoveryService
 from backend.database.database import DatabaseManager
-from backend.player.audio_player import AudioPlayer
+from backend.player.audio_player import AudioEngineError, AudioPlayer
 from backend.player.engine_factory import create_audio_engine
 from backend.utils.config import ConfigManager
 from backend.utils.logger import configure_logging, get_logger
@@ -60,7 +60,11 @@ def create_app(
 
     player_cfg = cfg.get("player", {})
     engine_choice = preferred_engine or os.environ.get("MUSICOTHEQUE_AUDIO_ENGINE") or player_cfg.get("preferred_engine", "auto")
-    audio_engine = create_audio_engine(engine_choice)
+    try:
+        audio_engine = create_audio_engine(engine_choice)
+    except AudioEngineError as exc:  # removed since it was chosen: the application must still start
+        logger.warning("Moteur audio « %s » indisponible (%s) ; choix automatique.", engine_choice, exc)
+        audio_engine = create_audio_engine("auto")
     discovery_service = DiscoveryService(db)
     # Every observer of the Core player state (WebSocket clients, MPRIS) is fed from this one hook.
     state_listeners: list = [lambda st: ws_manager.broadcast_threadsafe("player_state", st)]
@@ -79,6 +83,8 @@ def create_app(
         on_state_change=_on_player_state,
         on_track_played=library_manager.record_play,
         on_session_finished=lambda sess: discovery_service.record_session(**sess),
+        gain_provider=library_manager.decide_gain,
+        settings_provider=lambda: config.get("player", {}),
         initial_volume=int(player_cfg.get("volume", 80)),
         shuffle=bool(player_cfg.get("shuffle", False)),
         repeat_mode=str(player_cfg.get("repeat_mode", "off")),
@@ -103,7 +109,9 @@ def create_app(
         if enable_mpris:
             from backend.player.mpris import MprisBridge
 
-            mpris = MprisBridge(audio_player, public_base_url)
+            mpris = MprisBridge(
+                audio_player, public_base_url, persist=lambda patch: config.update({"player": patch})
+            )
             if await mpris.start():
                 state_listeners.append(mpris.notify_status)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
@@ -142,7 +150,7 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Accept", "Range"],
-        expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
+        expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "X-Image-Source"],
     )
 
     @app.middleware("http")

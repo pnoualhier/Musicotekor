@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import tempfile
 import threading
@@ -59,6 +60,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "repeat_mode": "off",
         "shuffle": False,
         "restore_queue": False,
+        "gapless": True,
+        "crossfade_enabled": False,
+        "crossfade_seconds": 4.0,
+        "normalization": "off",
+        "preamp_db": 0.0,
+        "prevent_clipping": True,
     },
     "server": {
         "host": "127.0.0.1",
@@ -89,6 +96,14 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
         else:
             merged[key] = copy.deepcopy(value)
     return merged
+
+
+def _bounded(value: Any, low: float, high: float, fallback: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return max(low, min(high, number)) if math.isfinite(number) else fallback
 
 
 def normalize_extensions(exts: list[str]) -> list[str]:
@@ -192,6 +207,12 @@ class ConfigManager:
                 p["volume"] = max(0, min(int(p.get("volume", 80)), 100))
                 if p.get("repeat_mode") not in {"off", "one", "all"}:
                     p["repeat_mode"] = "off"
+                if p.get("normalization") not in {"off", "track", "album"}:
+                    p["normalization"] = "off"
+                p["crossfade_seconds"] = _bounded(p.get("crossfade_seconds"), 1.0, 12.0, 4.0)
+                p["preamp_db"] = _bounded(p.get("preamp_db"), -12.0, 12.0, 0.0)
+                for key, fallback in (("gapless", True), ("crossfade_enabled", False), ("prevent_clipping", True)):
+                    p[key] = p[key] if isinstance(p.get(key), bool) else fallback
             # Strip wildcard CORS origins if someone tries to inject "*".
             if "server" in merged and isinstance(merged["server"].get("allowed_origins"), list):
                 merged["server"]["allowed_origins"] = [

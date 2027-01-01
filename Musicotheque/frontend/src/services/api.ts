@@ -1,4 +1,7 @@
 import type {
+  AlbumReplayGain,
+  LyricsResponse,
+  ReplayGainInfo,
   Album,
   AlbumDetail,
   AppSettings,
@@ -11,10 +14,15 @@ import type {
   Genre,
   HealthResponse,
   LibraryStats,
+  MissingTracksResponse,
   PaginatedResponse,
   PlayerStatus,
   PlaylistDetail,
+  PlaylistExportResult,
+  PlaylistImportReport,
   PlaylistSummary,
+  PurgePreview,
+  PurgeResult,
   QueueSnapshot,
   RepeatMode,
   ScanHistoryEntry,
@@ -44,8 +52,9 @@ export function getApiBaseUrl(): string {
   if (envBase && envBase.trim()) {
     return envBase.trim().replace(/\/+$/, '');
   }
-  // When served directly from FastAPI on 127.0.0.1:8765 or via Vite proxy, relative URLs work cleanly.
-  if (typeof window !== 'undefined' && (window.location.port === '8765' || window.location.port === '5173')) {
+  // Served by the backend (whatever its port) or by the Vite proxy: same origin. Only `vite preview`
+  // (4173) and pages without an HTTP origin need the default address of the backend.
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol) && window.location.port !== '4173') {
     return '';
   }
   return 'http://127.0.0.1:8765';
@@ -64,6 +73,10 @@ export function getWsUrl(): string {
 export function getAlbumCoverUrl(albumId: number | null | undefined): string | null {
   if (!albumId) return null;
   return `${getApiBaseUrl()}/api/library/albums/${albumId}/cover`;
+}
+
+export function getPlaylistDownloadUrl(playlistId: number, format: 'm3u8' | 'm3u'): string {
+  return `${getApiBaseUrl()}/api/playlists/${playlistId}/export?format=${format}`;
 }
 
 async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 15000): Promise<T> {
@@ -145,7 +158,38 @@ export interface TracksQuery {
   limit?: number;
 }
 
+/** Every player state is dated, so that the playing position can be followed between two states. */
+export function stampStatus(status: PlayerStatus): PlayerStatus {
+  return { ...status, received_at: performance.now() };
+}
+
+async function playerRequest(path: string, init?: RequestInit): Promise<PlayerStatus> {
+  return stampStatus(await request<PlayerStatus>(path, init));
+}
+
+async function getArtistImage(artistId: number): Promise<{ blob: Blob; source: string } | null> {
+  const response = await fetch(`${getApiBaseUrl()}/api/library/artists/${artistId}/image`);
+  if (!response.ok) {
+    await response.body?.cancel(); // otherwise the connection stays busy, and browsers allow only six
+    return null;
+  }
+  return { blob: await response.blob(), source: response.headers.get('X-Image-Source') ?? 'album' };
+}
+
 export const api = {
+  getArtistImage,
+  setArtistImage: (artistId: number, contentBase64: string) =>
+    request<{ source: string }>(
+      `/api/library/artists/${artistId}/image`,
+      { method: 'PUT', body: JSON.stringify({ content_base64: contentBase64 }) },
+      60000
+    ),
+  removeArtistImage: (artistId: number) =>
+    request<{ removed: boolean }>(`/api/library/artists/${artistId}/image`, { method: 'DELETE' }),
+  getLyrics: (trackId: number) => request<LyricsResponse>(`/api/library/tracks/${trackId}/lyrics`),
+  getTrackReplayGain: (trackId: number) => request<ReplayGainInfo>(`/api/library/tracks/${trackId}/replaygain`),
+  getAlbumReplayGain: (albumId: number) =>
+    request<AlbumReplayGain>(`/api/library/albums/${albumId}/replaygain`, undefined, 60000),
   // System
   health: () => request<HealthResponse>('/api/health', {}, 4000),
 
@@ -153,6 +197,10 @@ export const api = {
   getStats: () => request<LibraryStats>('/api/library/stats'),
   getTracks: (query: TracksQuery = {}) =>
     request<PaginatedResponse<Track>>(`/api/library/tracks${buildQuery(query as Record<string, string | number | boolean | undefined>)}`),
+  /** Ids of every matching track, in order: the whole list, without its content. */
+  getTrackIds: (query: TracksQuery = {}) =>
+    request<{ ids: number[] }>(`/api/library/track-ids${buildQuery(query as Record<string, string | number | boolean | undefined>)}`),
+  rebuildSearchIndex: () => request<{ indexed: number }>('/api/library/search-index/rebuild', { method: 'POST' }),
   getTrack: (trackId: number) => request<Track>(`/api/library/tracks/${trackId}`),
   updateTrackMetadata: (
     trackId: number,
@@ -193,6 +241,23 @@ export const api = {
   getAlbums: (params: { search?: string; artist_id?: number; offset?: number; limit?: number } = {}) =>
     request<PaginatedResponse<Album>>(`/api/library/albums${buildQuery(params)}`),
   getAlbumDetail: (albumId: number) => request<AlbumDetail>(`/api/library/albums/${albumId}`),
+  getMissingTracks: (
+    params: { search?: string; location_id?: number; playlists?: string; offset?: number; limit?: number } = {}
+  ) => request<MissingTracksResponse>(`/api/library/missing${buildQuery(params)}`),
+  previewMissingPurge: (trackIds: number[], includeInPlaylists: boolean) =>
+    request<PurgePreview>('/api/library/missing/preview', {
+      method: 'POST',
+      body: JSON.stringify({ track_ids: trackIds, include_in_playlists: includeInPlaylists }),
+    }),
+  purgeMissing: (trackIds: number[], includeInPlaylists: boolean) =>
+    request<PurgeResult>(
+      '/api/library/missing/purge',
+      {
+        method: 'POST',
+        body: JSON.stringify({ track_ids: trackIds, include_in_playlists: includeInPlaylists, confirm: true }),
+      },
+      60000
+    ),
   getGenres: () => request<{ items: Genre[] }>('/api/library/genres'),
   getDuplicates: (mode: DuplicateMode = 'metadata') =>
     request<{ mode: string; groups: DuplicateGroup[] }>(
@@ -237,10 +302,10 @@ export const api = {
     }),
 
   // Player
-  getPlayerStatus: () => request<PlayerStatus>('/api/player/status'),
+  getPlayerStatus: () => playerRequest('/api/player/status'),
   getEngines: () => request<{ active: string; engines: AudioEngineInfo[] }>('/api/player/engines'),
   selectEngine: (engine: string) =>
-    request<PlayerStatus>('/api/player/engines/select', {
+    playerRequest('/api/player/engines/select', {
       method: 'POST',
       body: JSON.stringify({ engine }),
     }),
@@ -261,36 +326,36 @@ export const api = {
     }),
   clearQueue: () => request<QueueSnapshot>('/api/player/queue/clear', { method: 'POST' }),
   play: (payload: { track_id?: number; queue_ids?: number[]; start_index?: number; source?: string } = {}) =>
-    request<PlayerStatus>('/api/player/play', {
+    playerRequest('/api/player/play', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  pause: () => request<PlayerStatus>('/api/player/pause', { method: 'POST' }),
-  stop: () => request<PlayerStatus>('/api/player/stop', { method: 'POST' }),
-  next: () => request<PlayerStatus>('/api/player/next', { method: 'POST' }),
-  previous: () => request<PlayerStatus>('/api/player/previous', { method: 'POST' }),
+  pause: () => playerRequest('/api/player/pause', { method: 'POST' }),
+  stop: () => playerRequest('/api/player/stop', { method: 'POST' }),
+  next: () => playerRequest('/api/player/next', { method: 'POST' }),
+  previous: () => playerRequest('/api/player/previous', { method: 'POST' }),
   seek: (positionSeconds: number) =>
-    request<PlayerStatus>('/api/player/seek', {
+    playerRequest('/api/player/seek', {
       method: 'POST',
       body: JSON.stringify({ position_seconds: positionSeconds }),
     }),
   setVolume: (volume: number) =>
-    request<PlayerStatus>('/api/player/volume', {
+    playerRequest('/api/player/volume', {
       method: 'POST',
       body: JSON.stringify({ volume: Math.round(volume) }),
     }),
   setMute: (muted?: boolean) =>
-    request<PlayerStatus>('/api/player/mute', {
+    playerRequest('/api/player/mute', {
       method: 'POST',
       body: JSON.stringify(muted === undefined ? {} : { muted }),
     }),
   setShuffle: (enabled: boolean) =>
-    request<PlayerStatus>('/api/player/shuffle', {
+    playerRequest('/api/player/shuffle', {
       method: 'POST',
       body: JSON.stringify({ enabled }),
     }),
   setRepeat: (mode: RepeatMode) =>
-    request<PlayerStatus>('/api/player/repeat', {
+    playerRequest('/api/player/repeat', {
       method: 'POST',
       body: JSON.stringify({ mode }),
     }),
@@ -317,9 +382,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ track_ids: trackIds }),
     }),
-  removeTrackFromPlaylist: (playlistId: number, trackId: number) =>
-    request<{ deleted: boolean }>(`/api/playlists/${playlistId}/tracks/${trackId}`, {
+  removePlaylistEntry: (playlistId: number, position: number) =>
+    request<{ deleted: boolean }>(`/api/playlists/${playlistId}/entries/${position}`, {
       method: 'DELETE',
+    }),
+  importPlaylist: (payload: {
+    content_base64: string;
+    filename: string;
+    base_dir?: string | null;
+    name?: string | null;
+    keep_duplicates: boolean;
+    dry_run: boolean;
+  }) =>
+    request<PlaylistImportReport>('/api/playlists/import', { method: 'POST', body: JSON.stringify(payload) }, 60000),
+  exportPlaylist: (
+    playlistId: number,
+    payload: { directory: string; format: 'm3u8' | 'm3u'; relative_paths: boolean; overwrite: boolean }
+  ) =>
+    request<PlaylistExportResult>(`/api/playlists/${playlistId}/export`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   reorderPlaylist: (playlistId: number, trackIds: number[]) =>
     request<{ playlist_id: number; count: number }>(`/api/playlists/${playlistId}/reorder`, {

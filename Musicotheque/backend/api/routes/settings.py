@@ -22,6 +22,11 @@ ALLOWED_TOP_LEVEL_KEYS = {
 }
 
 
+AUDIO_SETTINGS = {
+    "gapless", "crossfade_enabled", "crossfade_seconds", "normalization", "preamp_db", "prevent_clipping",
+}
+
+
 class SettingsUpdateRequest(BaseModel):
     supported_extensions: list[str] | None = None
     excluded_directories: list[str] | None = None
@@ -62,6 +67,8 @@ def update_settings(payload: SettingsUpdateRequest, services: AppServices = Depe
             services.player.set_shuffle(bool(patch["player"]["shuffle"]))
         if "repeat_mode" in patch["player"]:
             services.player.set_repeat_mode(patch["player"]["repeat_mode"])
+        if AUDIO_SETTINGS & patch["player"].keys():
+            services.player.refresh_audio_settings()
 
     # Restart/stop watcher if watcher.enabled changed.
     if "watcher" in patch and "enabled" in patch["watcher"]:

@@ -40,6 +40,7 @@ export function AlbumArtwork({ albumId, title, subtitle, size = 'sm', className 
       <div
         className={`relative shrink-0 overflow-hidden flex items-center justify-center font-semibold text-white/90 select-none ${SIZE_CLASSES[size]} ${className}`}
         style={{ background: `linear-gradient(135deg, ${fromColor}, ${toColor})` }}
+        role="img"
         aria-label={title ? `Pochette ${title}` : 'Sans pochette'}
       >
         {size === 'xs' || size === 'sm' || size === 'md' ? (

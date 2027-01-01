@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Pencil, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, FileDown, FileUp, Pencil, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
+import { PlaylistExportDialog } from '../components/PlaylistExportDialog';
+import { PlaylistImportDialog } from '../components/PlaylistImportDialog';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { PlaylistDetail, PlaylistSummary, Track } from '../types/musicotheque';
@@ -34,11 +36,14 @@ export function PlaylistsView({
   onNotify,
 }: PlaylistsViewProps) {
   const [selectedId, setSelectedId] = useState<number | null>(initialPlaylistId);
+  const listedIdsRef = useRef<Set<number>>(new Set());
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
   const [newName, setNewName] = useState('');
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -51,7 +56,11 @@ export function PlaylistsView({
       setDetail(null);
       return;
     }
-    if (!selectedId || !playlists.some((p) => p.id === selectedId)) {
+    // A playlist just created or imported is not in the list yet: only fall back to the first
+    // one when the selected playlist was listed before and has disappeared.
+    const wasListed = selectedId !== null && listedIdsRef.current.has(selectedId);
+    listedIdsRef.current = new Set(playlists.map((p) => p.id));
+    if (!selectedId || (wasListed && !listedIdsRef.current.has(selectedId))) {
       setSelectedId(playlists[0].id);
     }
   }, [playlists, selectedId]);
@@ -120,10 +129,10 @@ export function PlaylistsView({
     }
   };
 
-  const handleRemoveTrack = async (track: Track) => {
+  const handleRemoveTrack = async (_track: Track, index: number) => {
     if (!detail) return;
     try {
-      await api.removeTrackFromPlaylist(detail.id, track.id);
+      await api.removePlaylistEntry(detail.id, detail.tracks[index].position);
       const updated = await api.getPlaylistDetail(detail.id);
       setDetail(updated);
       onPlaylistsChanged();
@@ -154,14 +163,52 @@ export function PlaylistsView({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Playlists
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Playlists locales enregistrées dans SQLite. La suppression d&apos;une playlist ne modifie jamais vos fichiers audio.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            Playlists
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Playlists locales enregistrées dans SQLite. La suppression d&apos;une playlist ne modifie jamais vos fichiers audio.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setImporting(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+        >
+          <FileUp className="w-3.5 h-3.5" />
+          Importer…
+        </button>
       </div>
+
+      {importing && (
+        <PlaylistImportDialog
+          onClose={() => setImporting(false)}
+          onImported={(report) => {
+            if (report.playlist) setSelectedId(report.playlist.id);
+            onPlaylistsChanged();
+            onNotify(
+              'success',
+              `Playlist importée : ${report.name}`,
+              `${report.matched} morceau(x) sur ${report.total_entries}`
+            );
+          }}
+        />
+      )}
+      {exporting && detail && (
+        <PlaylistExportDialog
+          playlist={detail}
+          onClose={() => setExporting(false)}
+          onExported={(path, _exported, skipped) =>
+            onNotify(
+              'success',
+              'Playlist exportée',
+              skipped > 0 ? `${path} (${skipped} morceau(x) au nom incompatible ignoré(s))` : path
+            )
+          }
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-6 items-start">
         <div className="rounded-lg border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] overflow-hidden">
@@ -286,6 +333,15 @@ export function PlaylistsView({
                   >
                     <Shuffle className="w-3.5 h-3.5" />
                     Aléatoire
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tracks.length === 0}
+                    onClick={() => setExporting(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    Exporter…
                   </button>
                   {!editing && (
                     <button

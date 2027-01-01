@@ -13,6 +13,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
+import { AudioSettings } from '../components/AudioSettings';
 import { api } from '../services/api';
 import type {
   AppSettings,
@@ -23,15 +24,18 @@ import type {
   DuplicateMode,
   ScanHistoryEntry,
   ScanLocation,
+  PlayerStatus,
   ScannerProgress,
   WatcherStatus,
 } from '../types/musicotheque';
+import { SHORTCUT_HELP } from '../utils/shortcuts';
 import { availabilityLabel, formatFileSize, formatDateTime, formatDuration } from '../utils/format';
 
 interface SettingsViewProps {
   scannerProgress: ScannerProgress | null;
   watcherStatus: WatcherStatus | null;
   activeEngine: string;
+  playerStatus: PlayerStatus | null;
   refreshToken: number;
   onLibraryChanged: () => void;
   onNotify: (tone: 'success' | 'warning' | 'error' | 'info', title: string, detail?: string) => void;
@@ -41,6 +45,7 @@ export function SettingsView({
   scannerProgress,
   watcherStatus,
   activeEngine,
+  playerStatus,
   refreshToken,
   onLibraryChanged,
   onNotify,
@@ -235,6 +240,15 @@ export function SettingsView({
     }
   };
 
+  const handleAudioSettings = async (patch: Partial<AppSettings['player']>) => {
+    try {
+      const res = await api.updateSettings({ player: patch as AppSettings['player'] });
+      setSettings(res.settings);
+    } catch (err) {
+      onNotify('error', 'Réglage non enregistré', err instanceof Error ? err.message : undefined);
+    }
+  };
+
   const handleRelinkLocation = async (locId: number) => {
     const cleaned = relinkPath.trim();
     if (!cleaned) return;
@@ -277,6 +291,19 @@ export function SettingsView({
       onLibraryChanged();
     } catch (err) {
       onNotify('error', 'Restauration impossible', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const [rebuildingIndex, setRebuildingIndex] = useState(false);
+  const handleRebuildIndex = async () => {
+    setRebuildingIndex(true);
+    try {
+      const { indexed } = await api.rebuildSearchIndex();
+      onNotify('success', 'Index de recherche reconstruit', `${indexed} morceaux`);
+    } catch (err) {
+      onNotify('error', 'Reconstruction impossible', err instanceof Error ? err.message : undefined);
+    } finally {
+      setRebuildingIndex(false);
     }
   };
 
@@ -651,6 +678,36 @@ export function SettingsView({
           />
           Restaurer automatiquement la file de lecture au démarrage (sans lancer la lecture)
         </label>
+
+        {settings && (
+          <AudioSettings
+            player={settings.player}
+            engine={engines.find((e) => e.name === activeEngine)}
+            status={playerStatus}
+            onChange={handleAudioSettings}
+          />
+        )}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] p-5 space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Raccourcis clavier</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Actifs partout, sauf dans un champ de saisie, un menu, une liste ou une fenêtre ouverte.
+          </p>
+        </div>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
+          {SHORTCUT_HELP.map(({ keys, label }) => (
+            <div key={keys} className="flex items-center justify-between gap-3">
+              <dt className="text-slate-600 dark:text-slate-300">{label}</dt>
+              <dd>
+                <kbd className="whitespace-nowrap rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 font-mono-tabular text-slate-800 dark:text-slate-200">
+                  {keys}
+                </kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {/* SQLite Backups & Cover Cache */}
@@ -679,6 +736,14 @@ export function SettingsView({
               className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               Purger pochettes inutilisées
+            </button>
+            <button
+              type="button"
+              disabled={rebuildingIndex}
+              onClick={handleRebuildIndex}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap disabled:opacity-40"
+            >
+              Reconstruire l’index de recherche
             </button>
           </div>
         </div>
@@ -749,6 +814,7 @@ export function SettingsView({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Méthode de détection des doublons"
               value={dupMode}
               onChange={(e) => setDupMode(e.target.value as DuplicateMode)}
               className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1.5 text-xs"
@@ -812,10 +878,11 @@ export function SettingsView({
         </h2>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block">
+          <label htmlFor="excluded-folders" className="text-xs font-medium text-slate-600 dark:text-slate-300 block">
             Dossiers exclus (séparés par des virgules)
           </label>
           <input
+            id="excluded-folders"
             type="text"
             value={excludedText}
             onChange={(e) => setExcludedText(e.target.value)}
@@ -824,10 +891,11 @@ export function SettingsView({
         </div>
 
         <div className="space-y-1.5 max-w-xs">
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block">
+          <label htmlFor="resync-seconds" className="text-xs font-medium text-slate-600 dark:text-slate-300 block">
             Intervalle de resynchronisation périodique (secondes, 0 = désactivé)
           </label>
           <input
+            id="resync-seconds"
             type="number"
             min={0}
             max={86400}

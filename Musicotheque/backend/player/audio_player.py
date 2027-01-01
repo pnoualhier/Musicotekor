@@ -6,15 +6,20 @@ import os
 import threading
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable
 
+from ..core.replaygain import GainDecision
 from ..utils.logger import get_logger
 from .playback_queue import PlaybackQueue, RepeatMode
 
 logger = get_logger("player.audio_player")
+
+MAX_CROSSFADE_SECONDS = 12.0
+# The next track is opened this long before the transition.
+PREPARE_AHEAD_SECONDS = 15.0
 
 
 class PlaybackState(str, Enum):
@@ -35,6 +40,27 @@ class EngineInfo:
     supports_seek: bool
     supports_live_pause: bool
     notes: str = ""
+    supports_gapless: bool = False
+    supports_crossfade: bool = False
+    # Normalisation: "full", "attenuation" (cannot amplify) or "none".
+    gain_support: str = "none"
+
+
+@dataclass(slots=True, frozen=True)
+class NextTrack:
+    """Track the engine must chain by itself when the current one ends."""
+
+    file_path: str
+    duration_hint: float | None = None
+    gain_db: float = 0.0
+    crossfade_seconds: float = 0.0  # 0: chained without overlap
+
+
+@dataclass(slots=True)
+class _Prepared:
+    track: dict[str, Any]
+    gain: GainDecision
+    crossfade_seconds: float
 
 
 class AudioEngineError(RuntimeError):
@@ -50,8 +76,8 @@ class AudioEngine(ABC):
         """Return engine capability and availability metadata."""
 
     @abstractmethod
-    def load(self, file_path: str, *, duration_hint: float | None = None) -> None:
-        """Load an authorized local audio file without modifying it."""
+    def load(self, file_path: str, *, duration_hint: float | None = None, gain_db: float = 0.0) -> None:
+        """Load an authorized local audio file without modifying it. Forgets any prepared track."""
 
     @abstractmethod
     def play(self) -> None:
@@ -93,6 +119,20 @@ class AudioEngine(ABC):
     def has_ended(self) -> bool:
         """Return True when the current track finished naturally."""
 
+    def set_gain(self, gain_db: float) -> None:
+        """Change the normalisation gain of the current track (ignored when unsupported)."""
+
+    def prepare_next(self, track: NextTrack) -> bool:
+        """Open the track to chain. False when the engine cannot chain tracks by itself."""
+        return False
+
+    def cancel_next(self) -> None:
+        """Forget the prepared track; the current one plays to its end."""
+
+    def poll_transition(self) -> bool:
+        """True exactly once after the engine moved on to the prepared track."""
+        return False
+
     @abstractmethod
     def close(self) -> None:
         """Release all audio resources/subprocesses cleanly."""
@@ -110,6 +150,8 @@ class AudioPlayer:
         on_track_played: Callable[[int], None] | None = None,
         on_session_finished: Callable[[dict[str, Any]], None] | None = None,
         *,
+        gain_provider: Callable[[dict[str, Any]], GainDecision] | None = None,
+        settings_provider: Callable[[], dict[str, Any]] | None = None,
         initial_volume: int = 80,
         shuffle: bool = False,
         repeat_mode: str = "off",
@@ -120,6 +162,8 @@ class AudioPlayer:
         self._on_state_change = on_state_change
         self._on_track_played = on_track_played
         self._on_session_finished = on_session_finished
+        self._gain_provider = gain_provider
+        self._settings_provider = settings_provider
 
         self._lock = threading.RLock()
         self.queue = PlaybackQueue(shuffle=shuffle, repeat_mode=repeat_mode)
@@ -130,6 +174,9 @@ class AudioPlayer:
         self._volume: int = self._engine.set_volume(max(0, min(int(initial_volume), 100)))
         self._muted: bool = self._volume == 0
         self._last_nonzero_volume: int = self._volume if self._volume > 0 else 80
+        self._gain = GainDecision()
+        self._prepared: _Prepared | None = None
+        self._unpreparable: int | None = None
 
         # Active listening session tracking
         self._session_track_id: int | None = None
@@ -162,12 +209,14 @@ class AudioPlayer:
             old_engine.close()
 
             self._engine = new_engine
+            self._prepared = None
             self._volume = self._engine.set_volume(volume)
             if current_track and was_state in (PlaybackState.PLAYING, PlaybackState.PAUSED):
                 try:
                     self._engine.load(
                         current_track["file_path"],
                         duration_hint=current_track.get("duration_seconds"),
+                        gain_db=self._gain.gain_db,
                     )
                     self._engine.seek(old_pos)
                     if was_state == PlaybackState.PLAYING:
@@ -184,7 +233,30 @@ class AudioPlayer:
             except Exception as exc:
                 logger.debug("Erreur notification état lecteur : %s", exc)
 
-    def _validate_and_load_track(self, track_id: int) -> dict[str, Any]:
+    def notify(self) -> None:
+        """Publish the current state (the queue was edited, for example)."""
+        self._emit_state()
+
+    def _decide_gain(self, track: dict[str, Any]) -> GainDecision:
+        if self._gain_provider is None:
+            return GainDecision()
+        try:
+            return self._gain_provider(track)
+        except Exception as exc:  # normalisation must never prevent playback
+            logger.warning("Normalisation ignorée pour %s : %s", track.get("file_path"), exc)
+            return GainDecision(reason="error")
+
+    def refresh_audio_settings(self) -> dict[str, Any]:
+        """Apply normalisation and transition settings that have just changed."""
+        with self._lock:
+            self._drop_prepared()
+            if self._current_track is not None:
+                self._gain = self._decide_gain(self._current_track)
+                self._engine.set_gain(self._gain.gain_db)
+        self._emit_state()
+        return self.get_status()
+
+    def _validate_track(self, track_id: int) -> dict[str, Any]:
         track = self._track_resolver(track_id)
         if track is None:
             raise AudioEngineError(f"Piste introuvable dans la bibliothèque (id={track_id}).")
@@ -199,21 +271,53 @@ class AudioPlayer:
         if not os.access(file_path, os.R_OK):
             raise AudioEngineError(f"Permission de lecture refusée : {file_path}")
 
-        self._engine.load(file_path, duration_hint=track.get("duration_seconds"))
         return track
 
-    def _flush_active_session(self, status_hint: str | None = None) -> dict[str, Any] | None:
+    def _validate_and_load_track(self, track_id: int) -> dict[str, Any]:
+        track = self._validate_track(track_id)
+        gain = self._decide_gain(track)
+        self._prepared = None
+        self._unpreparable = None
+        self._engine.load(track["file_path"], duration_hint=track.get("duration_seconds"), gain_db=gain.gain_db)
+        self._gain = gain
+        return track
+
+    def _begin_session(self, track: dict[str, Any], source: str) -> None:
+        """Start the listening session of a track that has just begun (caller holds self._lock)."""
+        self._current_track = track
+        self._state = PlaybackState.PLAYING
+        self._last_error = None
+        self._restore_warning = None
+        self._session_track_id = int(track["id"])
+        self._session_started_at = datetime.now(timezone.utc)
+        self._session_source = (source or "library").strip()[:64]
+        self._session_accum_sec = 0.0
+        self._session_resumed_mono = time.monotonic()
+        self._session_duration_sec = track.get("duration_seconds")
+
+    def _count_play(self, track_id: int) -> None:
+        if self._on_track_played is None:
+            return
+        try:
+            self._on_track_played(track_id)
+        except Exception as exc:
+            logger.debug("Erreur incrément compteur de lecture : %s", exc)
+
+    def _flush_active_session(
+        self, status_hint: str | None = None, *, end_position: float | None = None
+    ) -> dict[str, Any] | None:
         """Finalize and clear active listening session state (caller holds self._lock)."""
         if self._session_track_id is None:
             return None
         if self._session_resumed_mono is not None:
             self._session_accum_sec += max(0.0, time.monotonic() - self._session_resumed_mono)
             self._session_resumed_mono = None
-        pos = 0.0
-        try:
-            pos = float(self._engine.get_position() or 0.0)
-        except Exception:
-            pos = 0.0
+        pos = end_position or 0.0
+        if end_position is None:
+            try:
+                pos = float(self._engine.get_position() or 0.0)
+            except Exception:
+                pos = 0.0
         payload = {
             "track_id": self._session_track_id,
             "started_at": self._session_started_at,
@@ -284,16 +388,7 @@ class AudioPlayer:
             try:
                 track = self._validate_and_load_track(target_id)
                 self._engine.play()
-                self._current_track = track
-                self._state = PlaybackState.PLAYING
-                self._last_error = None
-                self._restore_warning = None
-                self._session_track_id = target_id
-                self._session_started_at = datetime.now(timezone.utc)
-                self._session_source = (source or "library").strip()[:64]
-                self._session_accum_sec = 0.0
-                self._session_resumed_mono = time.monotonic()
-                self._session_duration_sec = track.get("duration_seconds")
+                self._begin_session(track, source)
             except AudioEngineError as exc:
                 self._state = PlaybackState.ERROR
                 self._last_error = str(exc)
@@ -306,11 +401,7 @@ class AudioPlayer:
                 raise AudioEngineError(self._last_error) from exc
 
         self._emit_session(finished_session)
-        if self._on_track_played is not None:
-            try:
-                self._on_track_played(target_id)
-            except Exception as exc:
-                logger.debug("Erreur incrément compteur de lecture : %s", exc)
+        self._count_play(target_id)
 
         status = self.get_status()
         self._emit_state()
@@ -335,6 +426,7 @@ class AudioPlayer:
     def stop(self) -> dict[str, Any]:
         with self._lock:
             finished_session = self._flush_active_session(status_hint="interrupted")
+            self._drop_prepared()
             self._engine.stop()
             self._state = PlaybackState.STOPPED
             self._last_error = None
@@ -345,31 +437,24 @@ class AudioPlayer:
 
     def next(self, *, auto_advance: bool = False) -> dict[str, Any]:
         with self._lock:
+            source = self._session_source
             next_id = self.queue.next(auto_advance=auto_advance)
-            if next_id is None:
-                self._engine.stop()
-                self._state = PlaybackState.STOPPED
-                status = self.get_status()
-                self._emit_state()
-                return status
-        return self.play_track_id(next_id)
+        return self.stop() if next_id is None else self.play_track_id(next_id, source=source)
 
     def previous(self) -> dict[str, Any]:
         with self._lock:
             # Standard player UX: if past 3 seconds, restart current track first.
-            if self._state in (PlaybackState.PLAYING, PlaybackState.PAUSED) and self._engine.get_position() > 3.0:
+            restart = (
+                self._state in (PlaybackState.PLAYING, PlaybackState.PAUSED) and self._engine.get_position() > 3.0
+            )
+            if restart:
                 self._engine.seek(0.0)
-                status = self.get_status()
-                self._emit_state()
-                return status
-            prev_id = self.queue.previous()
-            if prev_id is None:
-                self._engine.stop()
-                self._state = PlaybackState.STOPPED
-                status = self.get_status()
-                self._emit_state()
-                return status
-        return self.play_track_id(prev_id)
+            source = self._session_source
+            prev_id = None if restart else self.queue.previous()
+        if restart:
+            self._emit_state()
+            return self.get_status()
+        return self.stop() if prev_id is None else self.play_track_id(prev_id, source=source)
 
     def seek(self, position_seconds: float) -> dict[str, Any]:
         with self._lock:
@@ -421,6 +506,18 @@ class AudioPlayer:
         status = self.get_status()
         self._emit_state()
         return status
+
+    def forget_tracks(self, track_ids: set[int]) -> int:
+        """Drop from the queue tracks that no longer exist in the library (the playing one is kept)."""
+        with self._lock:
+            playing = self._current_track["id"] if self._current_track else None
+            items = self.queue.snapshot()["items"]
+            doomed = [i for i, tid in enumerate(items) if tid in track_ids and tid != playing]
+            for index in reversed(doomed):
+                self.queue.remove_at(index)
+        if doomed:
+            self._emit_state()
+        return len(doomed)
 
     def export_queue_state(self) -> dict[str, Any]:
         """Serialize queue items, active track, position, shuffle, and repeat mode for persistence."""
@@ -519,17 +616,19 @@ class AudioPlayer:
             if duration > 0:
                 position = min(position, duration)
             info = self._engine.info
+            queue = self.queue.snapshot()
             return {
                 "state": self._state.value,
                 "position_seconds": round(position, 2),
                 "duration_seconds": round(duration, 2),
                 "volume": self._volume,
                 "muted": self._muted,
-                "shuffle": self.queue.snapshot()["shuffle"],
-                "repeat_mode": self.queue.snapshot()["repeat_mode"],
+                "shuffle": queue["shuffle"],
+                "repeat_mode": queue["repeat_mode"],
                 "current_track": self._current_track,
-                "queue_length": self.queue.snapshot()["length"],
-                "queue_index": self.queue.snapshot()["current_index"],
+                "queue_length": queue["length"],
+                "queue_index": queue["current_index"],
+                "queue_version": queue["version"],
                 "last_error": self._last_error,
                 "restore_warning": self._restore_warning,
                 "engine": {
@@ -539,26 +638,135 @@ class AudioPlayer:
                     "supports_seek": info.supports_seek,
                     "supports_live_pause": info.supports_live_pause,
                     "notes": info.notes,
+                    "supports_gapless": info.supports_gapless,
+                    "supports_crossfade": info.supports_crossfade,
+                    "gain_support": info.gain_support,
                 },
+                "normalization": asdict(self._gain),
             }
 
-    def _monitor_loop(self) -> None:
-        while not self._stop_monitor.is_set():
-            self._stop_monitor.wait(timeout=0.5)
-            if self._stop_monitor.is_set():
-                break
-            should_advance = False
+    # ---- chaining of tracks (gapless / crossfade) ---------------------------
+    def _drop_prepared(self) -> None:
+        if self._prepared is not None:
+            self._engine.cancel_next()
+            self._prepared = None
+
+    def _crossfade_for(self, current: dict[str, Any], following: dict[str, Any], settings: dict[str, Any]) -> float:
+        """Effective crossfade: never more than a quarter of the shorter track, 0 if a duration is unknown."""
+        if not settings.get("crossfade_enabled") or not self._engine.info.supports_crossfade:
+            return 0.0
+        shorter = min(float(t.get("duration_seconds") or 0.0) for t in (current, following))
+        seconds = min(float(settings.get("crossfade_seconds", 4.0)), MAX_CROSSFADE_SECONDS, shorter / 4.0)
+        return round(seconds, 2) if seconds >= 0.5 else 0.0
+
+    def _maintain_next(self) -> float:
+        """Keep the engine's prepared track equal to the queue's next one (caller holds self._lock).
+
+        Returns the remaining time of the current track.
+        """
+        settings = (self._settings_provider() if self._settings_provider else None) or {}
+        current = self._current_track
+        duration = self._engine.get_duration()
+        remaining = duration - self._engine.get_position() if duration > 0 else 0.0
+        info = self._engine.info
+        wanted = bool(settings.get("gapless", True)) and info.supports_gapless or (
+            bool(settings.get("crossfade_enabled")) and info.supports_crossfade
+        )
+        next_id = self.queue.peek_next(auto_advance=True) if wanted and current is not None else None
+        if next_id is None:
+            self._drop_prepared()
+            return remaining
+        if self._prepared is not None and self._prepared.track["id"] == next_id:
+            return remaining
+        self._drop_prepared()
+        if duration <= 0 or remaining > PREPARE_AHEAD_SECONDS + MAX_CROSSFADE_SECONDS or next_id == self._unpreparable:
+            return remaining
+        try:
+            track = self._validate_track(next_id)
+            prepared = _Prepared(track, self._decide_gain(track), self._crossfade_for(current, track, settings))
+            ok = self._engine.prepare_next(
+                NextTrack(
+                    file_path=track["file_path"],
+                    duration_hint=track.get("duration_seconds"),
+                    gain_db=prepared.gain.gain_db,
+                    crossfade_seconds=prepared.crossfade_seconds,
+                )
+            )
+        except AudioEngineError as exc:  # reported when its turn comes
+            logger.info("Morceau suivant non préparé : %s", exc)
+            ok = False
+        if ok:
+            self._prepared = prepared
+        else:
+            self._unpreparable = next_id
+        return remaining
+
+    def _monitor_tick(self) -> float:
+        """One supervision step. Returns the delay before the next one.
+
+        This is the only place where the end of a track is handled, whether the engine chained the
+        next one by itself or not: one session closed, one queue step, one play counted.
+        """
+        finished: dict[str, Any] | None = None
+        started: int | None = None
+        with self._lock:
+            if self._state != PlaybackState.PLAYING:
+                return 0.5
+            chained = self._engine.poll_transition()
+            if not chained and not self._engine.has_ended():
+                remaining = self._maintain_next()
+                return 0.1 if remaining < 2.0 or self._prepared is not None else 0.5
+            prepared, self._prepared = self._prepared, None
+            source = self._session_source
+            length = float((self._current_track or {}).get("duration_seconds") or 0.0)
+            finished = self._flush_active_session(status_hint="completed", end_position=length if chained else None)
+            if chained and prepared is not None and self.queue.peek_next(auto_advance=True) == prepared.track["id"]:
+                self.queue.next(auto_advance=True)
+                self._gain = prepared.gain
+                self._unpreparable = None
+                self._begin_session(prepared.track, source)
+                started = int(prepared.track["id"])
+        self._emit_session(finished)
+        if started is not None:
+            self._count_play(started)
+            self._emit_state()
+        else:
+            self._advance_skipping_failures(source)
+        return 0.1
+
+    def _advance_skipping_failures(self, source: str) -> None:
+        """Play the next playable track; missing or unreadable ones are skipped and reported."""
+        skipped: list[str] = []
+        for _ in range(max(1, self.queue.snapshot()["length"])):
             with self._lock:
-                if self._state == PlaybackState.PLAYING and self._engine.has_ended():
-                    should_advance = True
-            if should_advance:
+                next_id = self.queue.next(auto_advance=True)
+            if next_id is None:
+                break
+            try:
+                self.play_track_id(next_id, source=source)
+            except AudioEngineError as exc:
+                logger.warning("Morceau ignoré : %s", exc)
+                skipped.append(str(exc))
+                continue
+            if skipped:
                 with self._lock:
-                    finished = self._flush_active_session(status_hint="completed")
-                self._emit_session(finished)
-                try:
-                    self.next(auto_advance=True)
-                except AudioEngineError as exc:
-                    logger.warning("Échec passage piste suivante : %s", exc)
+                    self._last_error = f"{len(skipped)} morceau(x) ignoré(s) : {skipped[0]}"
+                self._emit_state()
+            return
+        self.stop()
+        if skipped:
+            with self._lock:
+                self._last_error = f"Lecture arrêtée, aucun autre morceau lisible : {skipped[0]}"
+            self._emit_state()
+
+    def _monitor_loop(self) -> None:
+        delay = 0.5
+        while not self._stop_monitor.wait(timeout=delay):
+            try:
+                delay = self._monitor_tick()
+            except Exception as exc:  # the supervision thread must survive
+                logger.warning("Surveillance de la lecture : %s", exc)
+                delay = 0.5
 
     def close(self) -> None:
         self._stop_monitor.set()

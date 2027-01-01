@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Play, Shuffle } from 'lucide-react';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { Genre, Track } from '../types/musicotheque';
+import { useTrackActions } from '../utils/trackActions';
+import { useTrackList } from '../utils/trackList';
 
 interface GenresViewProps {
   refreshToken: number;
   currentTrackId: number | null;
   isPlaying: boolean;
   onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
@@ -21,7 +22,6 @@ export function GenresView({
   currentTrackId,
   isPlaying,
   onPlayTrack,
-  onPlayAll,
   onToggleFavorite,
   onAddToQueue,
   onOpenPlaylistPicker,
@@ -29,7 +29,7 @@ export function GenresView({
 }: GenresViewProps) {
   const [genres, setGenres] = useState<Genre[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const actions = useTrackActions();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -57,24 +57,8 @@ export function GenresView({
     };
   }, [refreshToken, onError]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      setTracks([]);
-      return;
-    }
-    let cancelled = false;
-    api
-      .getTracks({ genre_id: selectedId, limit: 500 })
-      .then((res) => {
-        if (!cancelled) setTracks(res.items);
-      })
-      .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement morceaux du genre.');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, refreshToken, onError]);
+  const query = useMemo(() => (selectedId ? { genre_id: selectedId } : null), [selectedId]);
+  const { ids, tracks, onVisibleRange } = useTrackList(query, refreshToken, onError);
 
   const selectedGenre = genres.find((g) => g.id === selectedId) ?? null;
 
@@ -123,14 +107,14 @@ export function GenresView({
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                   {selectedGenre.name}
                   <span className="text-sm font-normal text-slate-500 dark:text-slate-400 ml-2 tabular-nums">
-                    {tracks.length} {tracks.length > 1 ? 'morceaux' : 'morceau'}
+                    {ids.length} {ids.length > 1 ? 'morceaux' : 'morceau'}
                   </span>
                 </h2>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={tracks.length === 0}
-                    onClick={() => onPlayAll(tracks, false)}
+                    disabled={ids.length === 0}
+                    onClick={() => actions?.playIds(ids, 'inOrder')}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
@@ -138,8 +122,8 @@ export function GenresView({
                   </button>
                   <button
                     type="button"
-                    disabled={tracks.length === 0}
-                    onClick={() => onPlayAll(tracks, true)}
+                    disabled={ids.length === 0}
+                    onClick={() => actions?.playIds(ids, 'shuffle')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -150,6 +134,8 @@ export function GenresView({
 
               <TrackTable
                 tracks={tracks}
+                ids={ids}
+                onVisibleRange={onVisibleRange}
                 currentTrackId={currentTrackId}
                 isPlaying={isPlaying}
                 onPlayTrack={onPlayTrack}

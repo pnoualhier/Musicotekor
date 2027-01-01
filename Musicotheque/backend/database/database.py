@@ -36,6 +36,7 @@ class DatabaseManager:
         self.db_path = Path(db_path) if db_path is not None else get_database_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._write_lock = threading.RLock()
+        self.fts_ready = False  # set by initialize(): full-text search or plain LIKE
 
         sqlite_url = f"sqlite:///{self.db_path}"
         self.engine: Engine = create_engine(
@@ -59,7 +60,11 @@ class DatabaseManager:
 
     def initialize(self) -> list[dict]:
         """Run pending migrations and verify database health."""
+        from ..core import search_index
+
         executed = run_migrations(self.engine)
+        with self._write_lock:
+            self.fts_ready = search_index.ensure(self.engine)
         with self.engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         logger.info("Base SQLite prête : %s", self.db_path)

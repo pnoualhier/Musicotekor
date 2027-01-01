@@ -252,7 +252,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     from PySide6.QtCore import QTimer, QUrl
     from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
     from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
-    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+    from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineSettings
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -309,6 +309,26 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
     settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
     settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
+
+    def on_download(download: QWebEngineDownloadRequest) -> None:
+        """Let the user choose where an exported playlist goes; refuse every other download."""
+        suggested = Path(download.suggestedFileName() or download.downloadFileName()).name
+        if download.url().authority().lower() != allowed_netloc or not suggested.lower().endswith((".m3u", ".m3u8")):
+            download.cancel()
+            return
+        start_dir = Path.home()
+        chosen, _ = QFileDialog.getSaveFileName(
+            window, "Exporter la playlist", str(start_dir / suggested), "Playlists (*.m3u8 *.m3u)"
+        )
+        if not chosen:
+            download.cancel()
+            return
+        target = Path(chosen)
+        download.setDownloadDirectory(str(target.parent))
+        download.setDownloadFileName(target.name)
+        download.accept()
+
+    page.profile().downloadRequested.connect(on_download)
 
     view.setUrl(QUrl(base_url))
     window.setCentralWidget(view)
