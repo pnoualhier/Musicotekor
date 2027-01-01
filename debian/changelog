@@ -1,3 +1,13 @@
+musicotekor (1.0.2) unstable; urgency=medium
+
+  * New "Système" screen: installed version, release date, installation
+    type, and a manual "Vérifier les mises à jour" button (GitHub releases,
+    only on click, nothing downloaded or installed).
+  * Clicked https links open in the system browser.
+  * Fix: stopping the launcher during startup could leave an orphan backend.
+
+ -- Musicotekor maintainers <maintainers@musicotekor.invalid>  Fri, 01 Jan 2027 12:00:00 +0100
+
 musicotekor (1.0.1) unstable; urgency=medium
 
   * License the project under the MIT (Expat) license; debian/copyright

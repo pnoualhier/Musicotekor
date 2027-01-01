@@ -19,7 +19,7 @@
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
 ![Stabilisation](https://img.shields.io/badge/stabilisation-termin%C3%A9e-success)
-![Version](https://img.shields.io/badge/version-1.0.1-blue)
+![Version](https://img.shields.io/badge/version-1.0.2-blue)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
 
 </div>
@@ -165,7 +165,7 @@ Musicotekor/
 **2. Installer** (APT installe les dépendances : Qt WebEngine, FastAPI, VLC…) :
 
 ```bash
-sudo apt install ./musicotekor_1.0.1_all.deb
+sudo apt install ./musicotekor_1.0.2_all.deb
 ```
 
 **3. Lancer** : menu **Musicotekor**, ou `musicotekor` dans un terminal (`musicotekor --browser` pour le navigateur, `musicotekor --paths` pour voir où sont vos données).

@@ -8,6 +8,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+## [1.0.2] — 2027-01-01 — ℹ️ Écran « Système »
+
 ### ℹ️ Écran « Système » (01/01/2027)
 
 #### ✨ Ajouté
@@ -231,7 +233,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## [0.0.0] — 2026-12-28 — 🌱 Initial commit
 - README générique Google AI Studio.
 
-[Non publié]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.1...HEAD
+[Non publié]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/pnoualhier/Musicotekor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/pnoualhier/Musicotekor/compare/b3e95d4...3f9a447
 [0.1.0]: https://github.com/pnoualhier/Musicotekor/compare/9fd24e4...b3e95d4

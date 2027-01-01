@@ -11,7 +11,7 @@
 ## 2. Installer
 
 ```bash
-sudo apt install ./musicotekor_1.0.1_all.deb
+sudo apt install ./musicotekor_1.0.2_all.deb
 ```
 
 Utilisez `apt` (et non `dpkg -i`) : il installe automatiquement les dépendances (Qt WebEngine, FastAPI, VLC…). Aucune connexion Internet n'est nécessaire **après** l'installation.

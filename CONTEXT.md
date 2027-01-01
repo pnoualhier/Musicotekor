@@ -40,7 +40,9 @@
 | `1597226` | Blind test : exception conservée (décision utilisateur) et protégée par un test. |
 | `3d8af02` | **Phase 1 — paquet Debian** : `debian/`, `packaging/`, lanceur `musicotekor`, icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, dossiers XDG `musicotekor`, migrations atomiques avec sauvegarde obligatoire, jobs CI `deb*`, 5 documents. Voir §3.15. |
 | `e2c889f` | Tag **v1.0.0** : première GitHub Release avec le `.deb` (test d'installation : arrêt du backend contrôlé et diagnostiqué). |
-| *(ce commit)* | **v1.0.1** : licence **MIT** (`LICENSE`, `debian/copyright`), versions alignées en 1.0.1, procédure de release documentée. |
+| `1565acd` | **v1.0.1** : licence **MIT** (`LICENSE`, `debian/copyright`), versions alignées en 1.0.1, procédure de release documentée. |
+| `3371adf` | Écran **Système** (version, date de sortie, vérification manuelle des mises à jour), liens `https` vers le navigateur, correction du backend orphelin. |
+| *(ce commit)* | **v1.0.2** : versions alignées, release publiée avec ce paquet. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -50,7 +52,7 @@
 
 ## 3. ✅ Ce qui a été fait
 
-Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.1` (`backend/__init__.py`), frontend `1.0.1` (`frontend/package.json`).
+Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.2` (`backend/__init__.py`), frontend `1.0.2` (`frontend/package.json`).
 
 ### 3.1 🏗️ Mission 1 — Backend (`Musicotheque/backend/`)
 
@@ -464,7 +466,7 @@ cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 5 pas
 
 ```bash
 packaging/docker-build.sh --worktree              # paquet .deb dans dist-deb/ (conteneur Debian 13)
-packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.1_all.deb
+packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.2_all.deb
 ```
 
-**Prochaine étape :** la Phase 1 est terminée (§3.15). Releases **v1.0.0** et **v1.0.1** publiées (licence MIT). Restent : la **validation sur un vrai bureau** (§6.4), un **mainteneur** réel (§6.7), puis la Phase 2 (non commencée).
+**Prochaine étape :** la Phase 1 est terminée (§3.15). Releases **v1.0.0**, **v1.0.1** et **v1.0.2** (écran Système) publiées (licence MIT). Restent : la **validation sur un vrai bureau** (§6.4), un **mainteneur** réel (§6.7), puis la Phase 2 (non commencée).
