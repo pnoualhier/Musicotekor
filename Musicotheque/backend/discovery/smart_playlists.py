@@ -183,6 +183,7 @@ def evaluate_smart_playlist_rules(
                     joinedload(Track.artist),
                     joinedload(Track.album),
                     joinedload(Track.genre),
+                    joinedload(Track.album_artist),
                 )
                 .where(Track.availability == "present")
             )

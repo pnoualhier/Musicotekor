@@ -73,7 +73,7 @@ export function GlobalSearchBar({
     const timer = window.setTimeout(async () => {
       try {
         const [trRes, arRes, alRes, cuRes] = await Promise.all([
-          api.getTracks({ search: trimmed, limit: 5 }),
+          api.getTracks({ search: trimmed, sort_by: 'relevance', limit: 5 }),
           api.getArtists(trimmed, 0, 3),
           api.getAlbums({ search: trimmed, limit: 3 }),
           cultureApi.search(trimmed, 4).catch(() => null),

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Play, Search, Shuffle } from 'lucide-react';
 import { AlbumArtwork } from '../components/AlbumArtwork';
+import type { AlbumReplayGain } from '../types/musicotheque';
+import { formatDb } from '../utils/audio';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { Album, AlbumDetail, Track } from '../types/musicotheque';
@@ -34,6 +36,20 @@ export function AlbumsView({
   const [albums, setAlbums] = useState<Album[]>([]);
   const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(initialAlbumId);
   const [detail, setDetail] = useState<AlbumDetail | null>(null);
+  const [gain, setGain] = useState<AlbumReplayGain | null>(null);
+  const detailId = detail?.id ?? null;
+  useEffect(() => {
+    setGain(null);
+    if (detailId === null) return;
+    let cancelled = false;
+    api
+      .getAlbumReplayGain(detailId)
+      .then((res) => !cancelled && setGain(res))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [detailId, refreshToken]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -105,6 +121,17 @@ export function AlbumsView({
                 {detail.track_count} {detail.track_count > 1 ? 'pistes' : 'piste'}
               </span>
             </p>
+            {gain && gain.tracks_with_track_gain + gain.tracks_with_album_gain > 0 && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ReplayGain :{' '}
+                {gain.coherent
+                  ? `album ${formatDb(gain.album_gain_db)}`
+                  : gain.tracks_with_album_gain > 0
+                    ? 'gain d’album différent selon les morceaux'
+                    : 'pas de gain d’album'}
+                {` · gain par morceau sur ${gain.tracks_with_track_gain} / ${gain.tracks}`}
+              </p>
+            )}
             <div className="flex items-center gap-2 pt-2">
               <button
                 type="button"

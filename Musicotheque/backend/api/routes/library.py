@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import mimetypes
 import os
 import re
+from dataclasses import asdict
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from ...core.artist_images import MAX_IMAGE_BYTES, ArtistImageError
 from ...core.metadata import TagWriteError
 from ..dependencies import AppServices, get_services
 
@@ -40,6 +45,16 @@ class CoverCachePurgeRequest(BaseModel):
     remove_all: bool = False
 
 
+class ArtistImageRequest(BaseModel):
+    content_base64: str = Field(..., max_length=MAX_IMAGE_BYTES * 4 // 3 + 8)
+
+
+class MissingPurgeRequest(BaseModel):
+    track_ids: list[int] = Field(..., min_length=1, max_length=100_000)
+    include_in_playlists: bool = False
+    confirm: bool = False
+
+
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 STREAM_CHUNK_SIZE = 64 * 1024
 
@@ -56,8 +71,7 @@ def _iter_file_range(path: str, start: int, end: int) -> Iterator[bytes]:
             yield chunk
 
 
-@router.get("/tracks")
-def list_tracks(
+def track_query(
     search: str | None = Query(default=None, max_length=256),
     artist_id: int | None = Query(default=None, ge=1),
     album_id: int | None = Query(default=None, ge=1),
@@ -74,30 +88,50 @@ def list_tracks(
     played_only: bool = Query(default=False),
     sort_by: str = Query(default="title", max_length=32),
     sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
+) -> dict[str, Any]:
+    """Filters and sort shared by the routes listing tracks."""
+    return {
+        "search": search,
+        "artist_id": artist_id,
+        "album_id": album_id,
+        "genre_id": genre_id,
+        "location_id": location_id,
+        "availability": availability,
+        "file_format": file_format,
+        "year_min": year_min,
+        "year_max": year_max,
+        "duration_min": duration_min,
+        "duration_max": duration_max,
+        "has_cover": has_cover,
+        "favorite_only": favorite_only,
+        "played_only": played_only,
+        "sort_by": sort_by,
+        "sort_dir": sort_dir,
+    }
+
+
+@router.get("/tracks")
+def list_tracks(
+    query: dict[str, Any] = Depends(track_query),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=500),
     services: AppServices = Depends(get_services),
 ):
-    return services.library.get_tracks(
-        search=search,
-        artist_id=artist_id,
-        album_id=album_id,
-        genre_id=genre_id,
-        location_id=location_id,
-        availability=availability,
-        file_format=file_format,
-        year_min=year_min,
-        year_max=year_max,
-        duration_min=duration_min,
-        duration_max=duration_max,
-        has_cover=has_cover,
-        favorite_only=favorite_only,
-        played_only=played_only,
-        sort_by=sort_by,
-        sort_dir=sort_dir,
-        offset=offset,
-        limit=limit,
-    )
+    return services.library.get_tracks(**query, offset=offset, limit=limit)
+
+
+@router.get("/track-ids")
+def list_track_ids(query: dict[str, Any] = Depends(track_query), services: AppServices = Depends(get_services)):
+    """Ids of every matching track, in order: to play or select a list without downloading it."""
+    return {"ids": services.library.get_track_ids(**query)}
+
+
+@router.post("/search-index/rebuild")
+def rebuild_search_index(services: AppServices = Depends(get_services)):
+    try:
+        return services.library.rebuild_search_index()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/favorites")
@@ -130,12 +164,68 @@ def toggle_favorite(
     return updated
 
 
+@router.get("/missing")
+def list_missing_tracks(
+    search: str | None = Query(default=None, max_length=256),
+    location_id: int | None = Query(default=None, ge=1),
+    playlists: str = Query(default="all", pattern="^(all|in_playlist|not_in_playlist)$"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    services: AppServices = Depends(get_services),
+):
+    return services.library.get_missing_tracks(
+        search=search, location_id=location_id, playlist_filter=playlists, offset=offset, limit=limit
+    )
+
+
+@router.post("/missing/preview")
+def preview_missing_purge(payload: MissingPurgeRequest, services: AppServices = Depends(get_services)):
+    return services.library.preview_missing_purge(
+        payload.track_ids, include_in_playlists=payload.include_in_playlists
+    )
+
+
+@router.post("/missing/purge")
+def purge_missing_tracks(payload: MissingPurgeRequest, services: AppServices = Depends(get_services)):
+    """Manual purge: removes the selected missing entries from SQLite, never a file."""
+    try:
+        result = services.library.purge_missing_tracks(
+            payload.track_ids, confirm=payload.confirm, include_in_playlists=payload.include_in_playlists
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:  # the safety backup failed: nothing was purged
+        raise HTTPException(status_code=500, detail=f"Purge annulée : {exc}") from exc
+    purged = set(result.pop("purged_ids"))
+    if purged:
+        services.player.forget_tracks(purged)
+    return result
+
+
 @router.get("/tracks/{track_id}")
 def get_track(track_id: int, services: AppServices = Depends(get_services)):
     track = services.library.get_track(track_id)
     if track is None:
         raise HTTPException(status_code=404, detail="Piste introuvable.")
     return track
+
+
+@router.get("/tracks/{track_id}/lyrics")
+def get_track_lyrics(track_id: int, services: AppServices = Depends(get_services)):
+    try:
+        return services.library.get_lyrics(track_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.get("/tracks/{track_id}/replaygain")
+def get_track_replaygain(track_id: int, services: AppServices = Depends(get_services)):
+    values = services.library.replaygain.for_track(track_id)
+    if values is None:
+        raise HTTPException(status_code=404, detail="Piste introuvable.")
+    return {"track_id": track_id, **asdict(values)}
 
 
 @router.patch("/tracks/{track_id}/metadata")
@@ -230,6 +320,51 @@ def list_artists(
     services: AppServices = Depends(get_services),
 ):
     return services.library.get_artists(search=search, offset=offset, limit=limit)
+
+
+@router.get("/artists/{artist_id}/image")
+def get_artist_image(artist_id: int, request: Request, services: AppServices = Depends(get_services)):
+    """Local image only (custom, artist file, or a representative album cover); 404 means placeholder."""
+    try:
+        image = services.library.artist_images.get(artist_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if image is None:
+        raise HTTPException(status_code=404, detail="Aucune image locale pour cet artiste.")
+    data, mime, source = image
+    etag = f'"{hashlib.sha256(data).hexdigest()[:32]}"'
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag, "X-Image-Source": source}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=mime, headers=headers)
+
+
+@router.put("/artists/{artist_id}/image")
+def set_artist_image(artist_id: int, payload: ArtistImageRequest, services: AppServices = Depends(get_services)):
+    try:
+        services.library.artist_images.set_custom(artist_id, base64.b64decode(payload.content_base64, validate=True))
+    except binascii.Error as exc:
+        raise HTTPException(status_code=400, detail="Image illisible.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ArtistImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Enregistrement impossible : {exc.strerror or exc}") from exc
+    return {"artist_id": artist_id, "source": "custom"}
+
+
+@router.delete("/artists/{artist_id}/image")
+def remove_artist_image(artist_id: int, services: AppServices = Depends(get_services)):
+    try:
+        return {"artist_id": artist_id, "removed": services.library.artist_images.remove_custom(artist_id)}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/albums/{album_id}/replaygain")
+def get_album_replaygain(album_id: int, services: AppServices = Depends(get_services)):
+    return services.library.replaygain.for_album(album_id)
 
 
 @router.get("/albums")

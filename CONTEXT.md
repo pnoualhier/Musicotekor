@@ -275,6 +275,20 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 | CI | Jobs `deb` (construction + pytest Debian + inspection, artefact `musicotekor-deb` 14 j), `deb-install` et `deb-gui` (conteneurs vierges). Pas de GitHub Release automatique. |
 | Non vérifié | Zone de notification réelle, GNOME/KDE/Wayland, touches multimédias physiques, son réel, `lintian`, mise à jour depuis une version publiée (aucune n'existe). |
 
+### 3.16 🎚️ Phase 2 — 01/01/2027
+
+Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À savoir avant de modifier :
+
+- **Lecteur** : `_monitor_tick` est le seul endroit qui termine un morceau. Un moteur prépare la transition, il ne fait jamais avancer la file.
+- **VLC** : un lecteur neuf par morceau, démarrage direct ; libVLC ignore le volume à la fin d'un morceau (marges par format dans `VlcAudioEngine`). Les tests audio réels sont sensibles à la charge : les lancer au calme.
+- **Recherche** : `tracks_fts` est tenue par des déclencheurs. Une nouvelle colonne indexée demande une migration et la mise à jour de `core/search_index.py`.
+- **Listes** : les identifiants d'abord (`/track-ids`), les lignes ensuite (`useTrackList`). Ne pas recharger une liste entière.
+- **Actions sur plusieurs morceaux** : `TrackActionsContext`, par identifiants.
+- **Contrastes** : variables de couleur en tête de `index.css`.
+- **Migrations** : vérifier avec `tests/data/library_1_0_2.sql`, produite par la vraie 1.0.2.
+
+---
+
 ## 4. 🧠 Décisions techniques à respecter
 
 1. **FastAPI + SQLite WAL + SQLAlchemy 2.x**, pas de serveur de base externe.
@@ -385,44 +399,44 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 
 - [x] 🧬 **Vue Doublons** (modes `metadata` / `probable` / `size` / `exact`, lecture seule dans `SettingsView.tsx`).
 - [x] ⏸️ **`restore_queue`** : persisté (`player_queue_state`), restauré au démarrage sans lecture automatique.
-- [ ] ⌨️ **Raccourcis clavier globaux** : `Espace` lecture/pause, `←/→` seek, `Ctrl+←/→` piste préc./suiv., `↑/↓` volume, `M` muet (hors champs de saisie).
+- [x] ⌨️ **Raccourcis clavier globaux** : `Espace` lecture/pause, `←/→` piste préc./suiv., `Ctrl+←/→` ± 10 s, `↑/↓` volume, `M` muet (hors champs de saisie). — Phase 2
 - [x] 📊 Vues « Les plus écoutés », statistiques avancées, historique d'écoute dédié, playlists intelligentes, radios locales, notes/tags d'ambiance & jeux (implémentés dans le module **Discovery**, migration `004`).
 - [x] 💽 Reliaison d'emplacements / disques déplacés (`POST /api/locations/{id}/relink`) et bouton « Rescanner ce dossier » dans `SettingsView.tsx`.
-- [ ] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique).
-- [ ] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord).
+- [x] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique). — Phase 2
+- [x] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord). — Phase 2
 - [ ] 🎧 Option de lecture dans le navigateur via `/stream` (utile en mode `--browser` sur une autre sortie audio).
 
 ### 6.3 🖼️ Pochettes & métadonnées
 
 - [x] Cache de pochettes en XDG (`cover_cache.py`, stats & purge).
 - [x] Prise en charge de `cover` / `folder` / `front` / `album` (`.jpg`/`.jpeg`/`.png`/`.webp`) du dossier de l'album (lecture seule, max 12 Mio).
-- [ ] Pochettes pour les artistes (dérivées des albums).
-- [ ] Paroles `.lrc` / tags de paroles en lecture seule.
-- [ ] ReplayGain (lecture des tags) et normalisation côté lecteur.
+- [x] Pochettes pour les artistes (dérivées des albums). — Phase 2
+- [x] Paroles `.lrc` / tags de paroles en lecture seule. — Phase 2
+- [x] ReplayGain (lecture des tags) et normalisation côté lecteur. — Phase 2
 
 ### 6.4 🖥️ Intégration desktop Debian
 
-- [x] 🎛️ **MPRIS** (D-Bus) — Phase 1. Reste : `LoopStatus`/`Shuffle` en écriture, `Raise` (via le canal d'instance unique), `TrackList`.
+- [x] 🎛️ **MPRIS** (D-Bus) — Phase 1. `LoopStatus`/`Shuffle` en écriture — Phase 2. Reste : `Raise` (via le canal d'instance unique), `TrackList`.
 - [x] 🔔 Zone de notification et option « réduire dans la zone de notification » — Phase 1.
 - [x] 💬 Notifications au changement de piste — Phase 1.
 - [x] 🖼️ Icône propre (`packaging/icons/`) — Phase 1.
 - [x] 🔒 Instance unique (fenêtre et backend) — Phase 1.
 - [ ] ✋ **Valider sur un vrai bureau** : zone de notification (KDE/Xfce, GNOME + AppIndicator), Wayland (mise au premier plan), touches multimédias physiques, panneau média GNOME, son réel.
-- [ ] ⏭️ Gapless / crossfade selon le moteur.
+- [x] ⏭️ Gapless / crossfade selon le moteur. — Phase 2
 
 ### 6.5 🔎 Performance & recherche
 
-- [ ] Recherche plein texte **SQLite FTS5** (titre, artiste, album, genre, fichier).
-- [ ] Virtualisation des longues listes dans `TrackTable` (bibliothèques > 50 000 pistes).
-- [ ] Tests de charge du scan et du watcher sur grosses bibliothèques.
+- [x] Recherche plein texte **SQLite FTS5** (titre, artiste, album, genre, fichier). — Phase 2
+- [x] Virtualisation des longues listes dans `TrackTable` (bibliothèques > 50 000 pistes). — Phase 2
+- [x] Tests de charge : base jusqu'à 100 000 morceaux synthétiques, scan de 3 000 fichiers, watcher avec 200 fichiers — Phase 2
 
 ### 6.6 🧪 Qualité
 
-- [~] Tests frontend : Vitest en place (5 tests) ; reste Testing Library/jsdom pour les vues et E2E (Playwright) contre un backend `null`.
-- [ ] Tests des moteurs réels, marqués `skip` s'ils sont absents.
-- [ ] Tests WebSocket (ordre et contenu des événements).
-- [ ] Tests de la migration 002 sur une base 001 existante (montée de version réelle).
-- [ ] Accessibilité (navigation clavier, ARIA, contrastes des deux thèmes).
+- [x] Tests frontend : Vitest, Testing Library et Playwright — Phase 2
+- [x] Tests des moteurs réels, marqués `skip` s'ils sont absents. — Phase 2
+- [x] Tests WebSocket (ordre et contenu des événements). — Phase 2
+- [x] Tests de migration sur une base existante : base produite par la vraie 1.0.2 (migrations 006 et 007) — Phase 2. Les bases antérieures à 1.0.2 n'ont pas de test équivalent.
+- [x] Accessibilité (navigation clavier, ARIA, contrastes des deux thèmes). — Phase 2
 
 ### 6.7 📦 Packaging & distribution
 

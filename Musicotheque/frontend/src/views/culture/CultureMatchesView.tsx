@@ -130,7 +130,7 @@ export function CultureMatchesView({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       api
-        .getTracks({ search: q, limit: 6 })
+        .getTracks({ search: q, sort_by: 'relevance', limit: 6 })
         .then((res) => {
           if (!cancelled) setTrackCandidates(res.items);
         })

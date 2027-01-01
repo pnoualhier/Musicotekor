@@ -7,8 +7,7 @@ interface ToastContainerProps {
 }
 
 export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
-  if (toasts.length === 0) return null;
-
+  // Always present: screen readers only announce what is added to an existing live region.
   return (
     <div
       className="fixed bottom-24 right-5 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"

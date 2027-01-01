@@ -14,6 +14,8 @@ No ``from __future__ import annotations`` here: dbus-fast reads the D-Bus signat
 
 import asyncio
 import os
+import time
+from pathlib import Path
 from typing import Any, Callable
 
 from ..utils.logger import get_logger
@@ -22,6 +24,8 @@ logger = get_logger("player.mpris")
 
 BUS_NAME = "org.mpris.MediaPlayer2.musicotekor"
 OBJECT_PATH = "/org/mpris/MediaPlayer2"
+# Received positions may be a little late; a smaller difference is not a seek.
+SEEK_TOLERANCE_SECONDS = 1.0
 NO_TRACK = "/org/mpris/MediaPlayer2/TrackList/NoTrack"
 
 _STATUS_MAP = {"playing": "Playing", "paused": "Paused"}
@@ -34,6 +38,10 @@ def playback_status(state: str | None) -> str:
 
 def loop_status(repeat_mode: str | None) -> str:
     return {"one": "Track", "all": "Playlist"}.get(str(repeat_mode or "").lower(), "None")
+
+
+def repeat_mode_from_loop(value: str) -> str | None:
+    return {"None": "off", "Track": "one", "Playlist": "all"}.get(value)
 
 
 def track_object_path(track_id: Any) -> str:
@@ -49,6 +57,10 @@ def build_metadata_values(status: dict[str, Any], base_url: str) -> dict[str, tu
     if not track:
         return {"mpris:trackid": ("o", NO_TRACK)}
     meta: dict[str, tuple[str, Any]] = {"mpris:trackid": ("o", track_object_path(track.get("id")))}
+    if track.get("file_path"):
+        meta["xesam:url"] = ("s", Path(track["file_path"]).as_uri())
+    if track.get("disc_number"):
+        meta["xesam:discNumber"] = ("i", int(track["disc_number"]))
     duration = float(status.get("duration_seconds") or track.get("duration_seconds") or 0)
     if duration > 0:
         meta["mpris:length"] = ("x", int(duration * 1_000_000))
@@ -80,13 +92,17 @@ def mpris_enabled_by_env() -> bool:
 class MprisBridge:
     """Owns the D-Bus connection; `notify_status` may be called from any thread."""
 
-    def __init__(self, player: Any, base_url: str) -> None:
+    def __init__(
+        self, player: Any, base_url: str, persist: Callable[[dict[str, Any]], Any] | None = None
+    ) -> None:
         self._player = player
         self._base_url = base_url
         self._bus: Any = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._player_iface: Any = None
         self._last: dict[str, Any] = {}
+        self._last_at = time.monotonic()
+        self._persist = persist
         self.active = False
 
     async def start(self) -> bool:
@@ -116,6 +132,7 @@ class MprisBridge:
         self._bus = bus
         self._player_iface = player_iface
         self._last = self._player.get_status()
+        self._last_at = time.monotonic()
         self.active = True
         logger.info("MPRIS actif sur le bus de session (%s).", BUS_NAME)
         return True
@@ -142,14 +159,25 @@ class MprisBridge:
         if self._player_iface is None:
             return
         old, self._last = self._last, status
+        previous_at, self._last_at = self._last_at, time.monotonic()
         changed: dict[str, Any] = {}
         if playback_status(old.get("state")) != playback_status(status.get("state")):
             changed["PlaybackStatus"] = playback_status(status.get("state"))
         old_id = (old.get("current_track") or {}).get("id")
         new_id = (status.get("current_track") or {}).get("id")
+        capabilities = self._capabilities(status)
+        if capabilities != self._capabilities(old):
+            changed.update(capabilities)
         if old_id != new_id or old.get("duration_seconds") != status.get("duration_seconds"):
             changed["Metadata"] = self.metadata()
-            changed.update(self._capabilities(status))
+        elif new_id is not None:
+            # Same track, but not where normal playback would have led: the user moved in it.
+            expected = float(old.get("position_seconds") or 0)
+            if old.get("state") == "playing":
+                expected += self._last_at - previous_at
+            position = float(status.get("position_seconds") or 0)
+            if abs(position - expected) > SEEK_TOLERANCE_SECONDS and status.get("state") in ("playing", "paused"):
+                self.emit_seeked(int(position * 1_000_000))
         if old.get("volume") != status.get("volume") or old.get("muted") != status.get("muted"):
             changed["Volume"] = self.volume()
         if old.get("shuffle") != status.get("shuffle"):
@@ -196,6 +224,19 @@ class MprisBridge:
             await loop.run_in_executor(None, lambda: fn(*args))
         except Exception as exc:
             logger.info("MPRIS : commande refusée par le lecteur : %s", exc)
+
+    def command(self, fn: Callable[..., Any], *args: Any, persist: dict[str, Any] | None = None) -> None:
+        """Run a property change off the event loop, then remember it like the HTTP API does."""
+
+        def run() -> None:
+            try:
+                fn(*args)
+                if persist and self._persist is not None:
+                    self._persist(persist)
+            except Exception as exc:
+                logger.info("MPRIS : réglage refusé : %s", exc)
+
+        asyncio.get_running_loop().run_in_executor(None, run)
 
     def emit_seeked(self, position_us: int) -> None:
         if self._player_iface is not None:
@@ -293,14 +334,15 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
                 await bridge.call(player.next)
                 return
             await bridge.call(player.seek, target)
-            bridge.emit_seeked(int(target * 1_000_000))
 
         @method()
         async def SetPosition(self, track_id: "o", position: "x") -> None:
             if track_id != track_object_path((bridge.status().get("current_track") or {}).get("id")):
                 return  # stale request, as required by the specification
-            await bridge.call(player.seek, max(0.0, position / 1_000_000))
-            bridge.emit_seeked(int(position))
+            duration = float(bridge.status().get("duration_seconds") or 0)
+            if position < 0 or (duration and position > duration * 1_000_000):
+                return  # out of the track: ignored, as required by the specification
+            await bridge.call(player.seek, position / 1_000_000)
 
         @method()
         def OpenUri(self, uri: "s") -> None:
@@ -314,9 +356,15 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
         def PlaybackStatus(self) -> "s":
             return playback_status(bridge.status().get("state"))
 
-        @dbus_property(access=PropertyAccess.READ)
+        @dbus_property()
         def LoopStatus(self) -> "s":
             return loop_status(bridge.status().get("repeat_mode"))
+
+        @LoopStatus.setter
+        def LoopStatus(self, value: "s") -> None:
+            mode = repeat_mode_from_loop(value)
+            if mode is not None:
+                bridge.command(player.set_repeat_mode, mode, persist={"repeat_mode": mode})
 
         @dbus_property(access=PropertyAccess.READ)
         def Rate(self) -> "d":
@@ -330,9 +378,13 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
         def MaximumRate(self) -> "d":
             return 1.0
 
-        @dbus_property(access=PropertyAccess.READ)
+        @dbus_property()
         def Shuffle(self) -> "b":
             return bool(bridge.status().get("shuffle"))
+
+        @Shuffle.setter
+        def Shuffle(self, value: "b") -> None:
+            bridge.command(player.set_shuffle, bool(value), persist={"shuffle": bool(value)})
 
         @dbus_property(access=PropertyAccess.READ)
         def Metadata(self) -> "a{sv}":
@@ -344,7 +396,8 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
 
         @Volume.setter
         def Volume(self, value: "d") -> None:
-            player.set_volume(int(round(max(0.0, min(1.0, value)) * 100)))
+            volume = int(round(max(0.0, min(1.0, value)) * 100))
+            bridge.command(player.set_volume, volume, persist={"volume": volume} if volume else None)
 
         @dbus_property(access=PropertyAccess.READ)
         def Position(self) -> "x":

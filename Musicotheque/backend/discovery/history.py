@@ -183,6 +183,7 @@ def list_history(
                 joinedload(ListeningHistory.track).joinedload(Track.artist),
                 joinedload(ListeningHistory.track).joinedload(Track.album),
                 joinedload(ListeningHistory.track).joinedload(Track.genre),
+                joinedload(ListeningHistory.track).joinedload(Track.album_artist),
             )
         )
         count_stmt = (

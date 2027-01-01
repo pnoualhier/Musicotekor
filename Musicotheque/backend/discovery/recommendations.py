@@ -38,7 +38,7 @@ def compute_recommendations(db: DatabaseManager, *, limit: int = 24) -> dict[str
         tracks = (
             session.execute(
                 select(Track)
-                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                 .where(Track.availability == "present")
             )
             .scalars()

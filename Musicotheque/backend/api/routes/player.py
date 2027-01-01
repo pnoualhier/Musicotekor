@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -76,43 +78,58 @@ def select_engine(payload: EngineSelectRequest, services: AppServices = Depends(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+# A queue may hold the whole library: the details are sent for this many tracks at most.
+QUEUE_WINDOW = 500
+
+
+def _queue_view(services: AppServices) -> dict[str, Any]:
+    """Queue with the details of the tracks around the current one.
+
+    ``track_indexes`` gives the place of each of them in ``items`` (tracks that left the library are skipped).
+    """
+    snap = services.player.queue.snapshot()
+    items = snap["items"]
+    start = max(0, min(snap["current_index"] - 50, len(items) - QUEUE_WINDOW))
+    window = items[start : start + QUEUE_WINDOW]
+    by_id = {t["id"]: t for t in services.library.get_tracks_by_ids(window)}
+    shown = [(start + i, by_id[tid]) for i, tid in enumerate(window) if tid in by_id]
+    snap["tracks"] = [track for _, track in shown]
+    snap["track_indexes"] = [index for index, _ in shown]
+    return snap
+
+
 @router.get("/queue")
 def get_queue(include_tracks: bool = True, services: AppServices = Depends(get_services)):
-    snap = services.player.queue.snapshot()
-    if include_tracks:
-        snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
-    return snap
+    return _queue_view(services) if include_tracks else services.player.queue.snapshot()
 
 
 @router.put("/queue")
 def set_queue(payload: QueueUpdateRequest, services: AppServices = Depends(get_services)):
     services.player.queue.set_queue(payload.track_ids, start_index=payload.start_index)
-    snap = services.player.queue.snapshot()
-    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
-    return snap
+    services.player.notify()
+    return _queue_view(services)
 
 
 @router.post("/queue/add")
 def add_to_queue(payload: QueueAddRequest, services: AppServices = Depends(get_services)):
     services.player.queue.add(payload.track_ids)
-    snap = services.player.queue.snapshot()
-    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
-    return snap
+    services.player.notify()
+    return _queue_view(services)
 
 
 @router.delete("/queue/{index}")
 def remove_from_queue(index: int, services: AppServices = Depends(get_services)):
     if not services.player.queue.remove_at(index):
         raise HTTPException(status_code=404, detail="Index de file d'attente invalide.")
-    snap = services.player.queue.snapshot()
-    snap["tracks"] = services.library.get_tracks_by_ids(snap["items"])
-    return snap
+    services.player.notify()
+    return _queue_view(services)
 
 
 @router.post("/queue/clear")
 def clear_queue(services: AppServices = Depends(get_services)):
     services.player.stop()
     services.player.queue.clear()
+    services.player.notify()
     snap = services.player.queue.snapshot()
     snap["tracks"] = []
     return snap

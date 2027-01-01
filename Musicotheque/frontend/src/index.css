@@ -20,6 +20,20 @@
   }
 }
 
+/* Contrast (WCAG AA, 4.5:1): the default greys and teal are slightly too light for small text.
+   Adjusted here once, so that every screen keeps the same classes and the same look. */
+:root {
+  --color-slate-400: #5f6f87;
+  --color-slate-500: #55647b;
+  --color-teal-600: #007a70;
+  --color-teal-700: #006a61;
+}
+
+.dark {
+  --color-slate-400: #90a1b9;
+  --color-slate-500: #8493aa;
+}
+
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

@@ -25,6 +25,9 @@ class PlaybackQueue:
         self._repeat_mode: RepeatMode = self._coerce_repeat(repeat_mode)
         self._shuffled_order: list[int] = []
         self._shuffle_pos: int = -1
+        # Order of the next shuffled round, drawn early when the next track must be announced.
+        self._next_round: list[int] | None = None
+        self._version = 0  # changes with the content of the queue, not with the position
 
     @staticmethod
     def _coerce_repeat(mode: RepeatMode | str) -> RepeatMode:
@@ -37,6 +40,7 @@ class PlaybackQueue:
 
     def _rebuild_shuffle_order(self, *, keep_current: bool = True) -> None:
         count = len(self._items)
+        self._next_round = None
         if count == 0:
             self._shuffled_order = []
             self._shuffle_pos = -1
@@ -56,6 +60,8 @@ class PlaybackQueue:
     def set_queue(self, track_ids: list[int], start_index: int = 0) -> int | None:
         with self._lock:
             self._items = [int(tid) for tid in track_ids]
+            self._version += 1
+            self._next_round = None
             if not self._items:
                 self._current_index = -1
                 self._shuffled_order = []
@@ -69,6 +75,8 @@ class PlaybackQueue:
     def add(self, track_ids: list[int]) -> list[int]:
         with self._lock:
             start_len = len(self._items)
+            self._version += 1
+            self._next_round = None
             for tid in track_ids:
                 self._items.append(int(tid))
             if start_len == 0 and self._items:
@@ -86,6 +94,7 @@ class PlaybackQueue:
             if not (0 <= index < len(self._items)):
                 return False
             self._items.pop(index)
+            self._version += 1
             if not self._items:
                 self._current_index = -1
                 self._shuffled_order = []
@@ -102,6 +111,7 @@ class PlaybackQueue:
     def clear(self) -> None:
         with self._lock:
             self._items.clear()
+            self._version += 1
             self._current_index = -1
             self._shuffled_order.clear()
             self._shuffle_pos = -1
@@ -124,6 +134,28 @@ class PlaybackQueue:
                 return self._items[self._current_index]
             return None
 
+    def peek_next(self, *, auto_advance: bool = True) -> int | None:
+        """Track that ``next()`` would return, without moving."""
+        with self._lock:
+            count = len(self._items)
+            if count == 0:
+                return None
+            if auto_advance and self._repeat_mode == RepeatMode.ONE and 0 <= self._current_index < count:
+                return self._items[self._current_index]
+            if self._shuffle:
+                if len(self._shuffled_order) != count:
+                    self._rebuild_shuffle_order(keep_current=True)
+                if self._shuffle_pos + 1 < count:
+                    return self._items[self._shuffled_order[self._shuffle_pos + 1]]
+                if self._repeat_mode != RepeatMode.ALL:
+                    return None
+                if self._next_round is None:
+                    self._next_round = random.sample(range(count), count)
+                return self._items[self._next_round[0]]
+            if self._current_index + 1 < count:
+                return self._items[self._current_index + 1]
+            return self._items[0] if self._repeat_mode == RepeatMode.ALL else None
+
     def next(self, *, auto_advance: bool = False) -> int | None:
         with self._lock:
             count = len(self._items)
@@ -142,7 +174,10 @@ class PlaybackQueue:
                     self._current_index = self._shuffled_order[self._shuffle_pos]
                     return self._items[self._current_index]
                 if self._repeat_mode == RepeatMode.ALL:
+                    announced = self._next_round
                     self._rebuild_shuffle_order(keep_current=False)
+                    if announced is not None:
+                        self._shuffled_order = announced
                     self._shuffle_pos = 0
                     self._current_index = self._shuffled_order[0]
                     return self._items[self._current_index]
@@ -213,4 +248,5 @@ class PlaybackQueue:
                 "shuffle": self._shuffle,
                 "repeat_mode": self._repeat_mode.value,
                 "length": len(self._items),
+                "version": self._version,
             }

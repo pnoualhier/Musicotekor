@@ -10,6 +10,7 @@ export type NavSection =
   | 'genres'
   | 'playlists'
   | 'favorites'
+  | 'missing'
   | 'culture'
   | 'discovery'
   | 'settings'
@@ -200,6 +201,93 @@ export interface PlaylistDetail extends PlaylistSummary {
   tracks: PlaylistTrackEntry[];
 }
 
+export interface LyricsResponse {
+  track_id: number;
+  found: boolean;
+  synced: boolean;
+  source: string | null;
+  lines: Array<{ time: number | null; text: string }>;
+  metadata: Record<string, string>;
+  warnings: string[];
+}
+
+export interface ReplayGainInfo {
+  track_gain_db: number | null;
+  track_peak: number | null;
+  album_gain_db: number | null;
+  album_peak: number | null;
+}
+
+export interface AlbumReplayGain {
+  coherent: boolean;
+  album_gain_db: number | null;
+  album_peak: number | null;
+  tracks: number;
+  tracks_with_track_gain: number;
+  tracks_with_album_gain: number;
+}
+
+export interface PlaylistImportReport {
+  dry_run: boolean;
+  playlist: PlaylistSummary | null;
+  name: string;
+  encoding: string;
+  total_entries: number;
+  matched: number;
+  duplicates: number;
+  duplicates_kept: boolean;
+  unavailable: number;
+  unmatched_count: number;
+  unmatched_by_reason: Record<string, number>;
+  unmatched: Array<{ line: number; path: string; label: string | null; reason: string }>;
+  matched_by: Record<string, number>;
+  warnings: string[];
+}
+
+export interface PlaylistExportResult {
+  filename: string;
+  path: string;
+  exported: number;
+  unavailable: number;
+  skipped: Array<{ id: number; title: string }>;
+}
+
+export interface MissingTrack extends Track {
+  playlist_entries: number;
+  history_entries: number;
+}
+
+export interface MissingTracksResponse extends PaginatedResponse<MissingTrack> {
+  missing_total: number;
+  unreachable_total: number;
+}
+
+export interface PurgeConsequences {
+  playlist_entries: number;
+  playlists: string[];
+  history_entries: number;
+  culture_links: number;
+  favorites: number;
+}
+
+export interface PurgePreview {
+  requested: number;
+  purgeable: number;
+  found_again: number;
+  kept_in_playlists: number;
+  refused: number;
+  consequences: PurgeConsequences;
+}
+
+export interface PurgeResult {
+  purged: number;
+  recovered: number;
+  kept_in_playlists: number;
+  refused: number;
+  backup: string | null;
+  files_deleted: 0;
+}
+
 export interface AudioEngineInfo {
   name: string;
   display_name: string;
@@ -209,6 +297,9 @@ export interface AudioEngineInfo {
   supports_seek: boolean;
   supports_live_pause: boolean;
   notes: string;
+  supports_gapless?: boolean;
+  supports_crossfade?: boolean;
+  gain_support?: string;
 }
 
 export interface PlayerStatus {
@@ -225,6 +316,11 @@ export interface PlayerStatus {
   last_error: string | null;
   restore_warning?: string | null;
   engine: AudioEngineInfo;
+  /** Changes whenever the content of the queue changes. */
+  queue_version?: number;
+  normalization?: { mode: string; gain_db: number; applied: boolean; limited: boolean; reason: string };
+  /** Local clock (performance.now) when this state was received; set by the client. */
+  received_at?: number;
 }
 
 export type DuplicateMode = 'metadata' | 'size' | 'probable' | 'exact';
@@ -267,7 +363,11 @@ export interface QueueSnapshot {
   shuffle: boolean;
   repeat_mode: RepeatMode;
   length: number;
+  version?: number;
+  /** Tracks around the current one (a queue may hold the whole library). */
   tracks?: Track[];
+  /** Position in `items` of each entry of `tracks`. */
+  track_indexes?: number[];
 }
 
 export interface AppSettings {
@@ -299,6 +399,12 @@ export interface AppSettings {
     repeat_mode: RepeatMode;
     shuffle: boolean;
     restore_queue: boolean;
+    gapless: boolean;
+    crossfade_enabled: boolean;
+    crossfade_seconds: number;
+    normalization: 'off' | 'track' | 'album';
+    preamp_db: number;
+    prevent_clipping: boolean;
   };
   server: {
     host: string;

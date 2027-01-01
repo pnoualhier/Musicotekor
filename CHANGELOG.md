@@ -6,7 +6,29 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ---
 
-## [Non publié]
+## [Non publié] — 🎚️ Phase 2
+
+#### ✨ Ajouté
+- **Playlists M3U / M3U8** : import et export, avec rapport des morceaux non retrouvés.
+- **Fichiers absents** : liste et purge manuelle confirmée. Aucun fichier musical n'est supprimé.
+- **Raccourcis clavier**, **sélection multiple** et navigation au clavier dans les listes.
+- **Images d'artistes** locales ou choisies, **paroles** synchronisées ou simples, informations **ReplayGain**.
+- **Normalisation** par morceau ou par album, **enchaînement sans blanc**, **fondu** de 1 à 12 s (VLC).
+- **MPRIS** : aléatoire et répétition modifiables, position suivie après chaque déplacement.
+- **Recherche plein texte** sans accents, à plusieurs mots, par champ, triée par pertinence.
+- Listes de toute taille : plus de coupure à 500 morceaux, 100 000 morceaux testés.
+
+#### 🐛 Corrigé
+- Accueil de Discovery en erreur 500 sur une bibliothèque jamais écoutée.
+- mpv ne détectait pas la fin d'un morceau ; VLC restait bloqué sur un fichier illisible ; le moteur Qt, muet dans le backend, n'est plus proposé.
+- Un moteur audio désinstallé empêchait le démarrage.
+- Copier beaucoup de fichiers d'un coup saturait la surveillance des dossiers (200 fichiers : de plus de 40 s à 3,2 s).
+- Contrastes, libellés et focus ; curseur de volume qui débordait.
+
+#### 🗄️ Base de données
+- Migrations **006** et **007** (caches et index seulement). Sauvegarde automatique avant la mise à jour.
+
+Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md).
 
 ## [1.0.2] — 2027-01-01 — ℹ️ Écran « Système »
 

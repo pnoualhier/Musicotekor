@@ -76,6 +76,7 @@ db_state > /tmp/db.before; cat /tmp/db.before | sed 's/^/    /' | cut -c1-120
 sha256sum "$CFG" > /tmp/cfg.before
 user_files() { find /home/alice/.config /home/alice/.local/share -type f ! -name '*.lock' ! -name '*-wal' ! -name '*-shm' | sort; }
 user_files > /tmp/files.before
+SCHEMA_BEFORE=$(sqlite3 "$DB" 'SELECT max(version) FROM schema_migrations')
 same_data() { db_state | diff -q - /tmp/db.before >/dev/null && sha256sum -c --quiet /tmp/cfg.before && music_sums | diff -q - /tmp/music.before >/dev/null; }
 
 step "3. Mise à jour : apt install ./$(basename "$NEW_DEB")"
@@ -92,7 +93,14 @@ sleep 2
 check "pas de réindexation complète au redémarrage (scans et pistes identiques)" bash -c "diff <(grep -E '^(scans|tracks_rows)' /tmp/db.before) <(sqlite3 '$DB' \"SELECT 'scans',count(*) FROM scan_history; SELECT 'tracks_rows',group_concat(id||':'||file_mtime||':'||coalesce(indexed_at,'')||':'||coalesce(updated_at,'')) FROM tracks;\")"
 check "arrêt propre du backend (après mise à jour)" stop_backend
 check "fichiers musicaux inchangés" bash -c 'music_sums() { (cd /home/alice/Musique-test && find . -type f -printf "%p %s %T@\n" | sort; find . -type f -exec sha256sum {} + | sort); }; music_sums | diff -q - /tmp/music.before'
+user_files > /tmp/files.upgraded
+check "aucun fichier personnel perdu à la mise à jour" test -z "$(comm -23 /tmp/files.before /tmp/files.upgraded)"
+check "seuls fichiers ajoutés : les sauvegardes d'avant migration" bash -c '! comm -13 /tmp/files.before /tmp/files.upgraded | grep -v "/backups/musicotheque_pre-migration-"'
+if [ "$(sqlite3 "$DB" 'SELECT max(version) FROM schema_migrations')" != "$SCHEMA_BEFORE" ]; then
+  check "base sauvegardée avant sa migration" bash -c 'comm -13 /tmp/files.before /tmp/files.upgraded | grep -q "/backups/musicotheque_pre-migration-"'
+fi
 db_state > /tmp/db.before   # reference after upgrade (no change expected below)
+mv /tmp/files.upgraded /tmp/files.before
 
 step "4. Désinstallation : apt remove musicotekor"
 apt-get remove -y -qq musicotekor >/dev/null

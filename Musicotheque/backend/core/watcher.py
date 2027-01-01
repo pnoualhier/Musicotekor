@@ -6,6 +6,7 @@ import errno
 import os
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -27,6 +28,10 @@ INOTIFY_GUIDANCE = (
     "(et ajoutez 'fs.inotify.max_user_watches=524288' dans /etc/sysctl.d/90-musicotekor-inotify.conf). "
     "La resynchronisation périodique incrémentale reste active en relais."
 )
+
+
+# Above this number of files handled together, the interface receives a single summary.
+DETAILED_EVENTS = 5
 
 
 @dataclass(slots=True)
@@ -457,15 +462,14 @@ class LibraryWatcher:
 
                 has_more = bool(self._pending_events)
 
-            for ev in ready_events:
+            outcomes: list[tuple[PendingWatcherEvent, str]] = []
+            for ev in self._keep_stable(ready_events, stability_interval, stability_checks, stability_timeout):
                 if self._stop_event.is_set():
                     break
-                self._process_event(
-                    ev,
-                    stability_interval=stability_interval,
-                    stability_checks=stability_checks,
-                    stability_timeout=stability_timeout,
-                )
+                outcome = self._process_event(ev)
+                if outcome is not None:
+                    outcomes.append((ev, outcome))
+            self._announce(outcomes)
 
             for loc_id in resync_ids:
                 if self._stop_event.is_set():
@@ -478,128 +482,110 @@ class LibraryWatcher:
             else:
                 self._stop_event.wait(timeout=min(0.2, debounce / 2.0))
 
-    def _process_event(
-        self,
-        ev: PendingWatcherEvent,
-        *,
-        stability_interval: float,
-        stability_checks: int,
-        stability_timeout: float,
-    ) -> None:
+    def _keep_stable(
+        self, events: list[PendingWatcherEvent], interval: float, checks: int, timeout: float
+    ) -> list[PendingWatcherEvent]:
+        """Files of the batch whose copy is finished; the others go back to the queue.
+
+        All the files are observed together: copying 500 files costs one waiting time, not 500.
+        """
+        targets = {id(ev): ev.dest_path or ev.path for ev in events if ev.event_type != "deleted"}
+        if not targets:
+            return events
+
+        def signature(path: str) -> tuple[int, float] | None:
+            try:
+                st = os.stat(path)
+            except OSError:
+                return None
+            return int(st.st_size), float(st.st_mtime)
+
+        seen = {key: signature(path) for key, path in targets.items()}
+        moving: set[int] = set()
+        rounds = checks + (1 if any(sig and sig[0] == 0 for sig in seen.values()) else 0)
+        for _ in range(rounds):
+            if self._stop_event.wait(interval):
+                return []
+            moving |= {key for key, path in targets.items() if signature(path) != seen[key]}
+
+        ready: list[PendingWatcherEvent] = []
+        now = time.monotonic()
+        with self._lock:
+            for ev in events:
+                key = id(ev)
+                if key in targets and seen[key] is None and key not in moving:
+                    continue  # vanished since: a deletion event follows, if it was ever indexed
+                if key in moving and now - ev.first_seen < timeout:
+                    ev.last_seen = now
+                    self._pending_events.setdefault(ev.path, ev)
+                    continue
+                ready.append(ev)
+        return ready
+
+    def _process_event(self, ev: PendingWatcherEvent) -> str | None:
+        """Update the library for one file. Returns what happened, None if there is nothing to tell."""
         try:
             with self.db.session() as session:
                 location = session.get(ScanLocation, ev.location_id)
                 if location is None or not location.enabled:
-                    return
+                    return None
                 loc_root = location.path
 
             if not is_within_directory(ev.path, loc_root) and ev.event_type != "deleted":
-                return
-
+                return None
             if ev.event_type in ("created", "modified"):
-                if not wait_for_file_stable(
-                    ev.path,
-                    interval_seconds=stability_interval,
-                    required_checks=stability_checks,
-                    timeout_seconds=stability_timeout,
-                    stop_event=self._stop_event,
-                ):
-                    return
-                outcome = self.indexer.index_single_file(
-                    ev.location_id,
-                    ev.path,
-                    force=(ev.event_type == "modified"),
-                )
-                self._emit(
-                    "watcher_event",
-                    {
-                        "type": ev.event_type,
-                        "location_id": ev.location_id,
-                        "path": ev.path,
-                        "outcome": outcome,
-                    },
-                )
-                if outcome in ("added", "updated"):
-                    self._emit(
-                        "library_notification",
-                        {
-                            "action": outcome,
-                            "path": ev.path,
-                            "location_id": ev.location_id,
-                        },
-                    )
-            elif ev.event_type == "deleted":
-                # Before marking single file missing, verify the location itself didn't just disconnect!
-                with self.db.session() as session:
-                    location = session.get(ScanLocation, ev.location_id)
-                    status, error_msg, _ = (
-                        assess_location_status(location)
-                        if location is not None
-                        else (FileAvailability.DISCONNECTED.value, "Emplacement supprimé", None)
-                    )
-                if status != FileAvailability.PRESENT.value:
-                    self.indexer.mark_location_status(ev.location_id, status, error_message=error_msg)
-                    self._emit(
-                        "watcher_event",
-                        {
-                            "type": "location_disconnected",
-                            "location_id": ev.location_id,
-                            "status": status,
-                            "error": error_msg,
-                        },
-                    )
-                    return
+                return self.indexer.index_single_file(ev.location_id, ev.path, force=(ev.event_type == "modified"))
+            if ev.event_type == "moved" and ev.dest_path:
+                return self.indexer.handle_file_moved(ev.location_id, ev.path, ev.dest_path)
+            if ev.event_type != "deleted":
+                return None
 
-                marked = self.indexer.mark_file_missing(ev.path)
+            # Before marking single file missing, verify the location itself didn't just disconnect!
+            with self.db.session() as session:
+                location = session.get(ScanLocation, ev.location_id)
+                status, error_msg, _ = (
+                    assess_location_status(location)
+                    if location is not None
+                    else (FileAvailability.DISCONNECTED.value, "Emplacement supprimé", None)
+                )
+            if status != FileAvailability.PRESENT.value:
+                self.indexer.mark_location_status(ev.location_id, status, error_message=error_msg)
                 self._emit(
                     "watcher_event",
                     {
-                        "type": "deleted",
+                        "type": "location_disconnected",
                         "location_id": ev.location_id,
-                        "path": ev.path,
-                        "outcome": "missing" if marked else "ignored",
+                        "status": status,
+                        "error": error_msg,
                     },
                 )
-                if marked:
-                    self._emit(
-                        "library_notification",
-                        {
-                            "action": "missing",
-                            "path": ev.path,
-                            "location_id": ev.location_id,
-                        },
-                    )
-            elif ev.event_type == "moved" and ev.dest_path:
-                if not wait_for_file_stable(
-                    ev.dest_path,
-                    interval_seconds=stability_interval,
-                    required_checks=stability_checks,
-                    timeout_seconds=stability_timeout,
-                    stop_event=self._stop_event,
-                ):
-                    return
-                outcome = self.indexer.handle_file_moved(ev.location_id, ev.path, ev.dest_path)
-                self._emit(
-                    "watcher_event",
-                    {
-                        "type": "moved",
-                        "location_id": ev.location_id,
-                        "src_path": ev.path,
-                        "dest_path": ev.dest_path,
-                        "outcome": outcome,
-                    },
-                )
-                self._emit(
-                    "library_notification",
-                    {
-                        "action": outcome,
-                        "path": ev.dest_path,
-                        "old_path": ev.path,
-                        "location_id": ev.location_id,
-                    },
-                )
+                return None
+            return "missing" if self.indexer.mark_file_missing(ev.path) else "ignored"
         except Exception as exc:
             logger.error("Erreur traitement événement watcher (%s %s) : %s", ev.event_type, ev.path, exc)
+            return None
+
+    def _announce(self, outcomes: list[tuple[PendingWatcherEvent, str]]) -> None:
+        """Tell the interface: in detail for a few files, in one message for a large batch."""
+        if len(outcomes) > DETAILED_EVENTS:
+            counts = Counter(outcome for _, outcome in outcomes)
+            self._emit("watcher_event", {"type": "batch", "count": len(outcomes), "outcomes": dict(counts)})
+            if counts.keys() & {"added", "updated", "missing", "moved"}:
+                self._emit("library_notification", {"action": "files_changed", "outcomes": dict(counts)})
+            return
+        for ev, outcome in outcomes:
+            path = ev.dest_path or ev.path
+            moved = {"src_path": ev.path, "dest_path": path} if ev.event_type == "moved" else {"path": path}
+            self._emit(
+                "watcher_event",
+                {"type": ev.event_type, "location_id": ev.location_id, **moved, "outcome": outcome},
+            )
+            if outcome in ("added", "updated", "missing", "moved"):
+                extra = {"old_path": ev.path} if ev.event_type == "moved" else {}
+                self._emit(
+                    "library_notification",
+                    {"action": outcome, "path": path, "location_id": ev.location_id, **extra},
+                )
 
     def _trigger_resync(self, location_id: int, reason: str) -> None:
         if self._resync_callback is not None:

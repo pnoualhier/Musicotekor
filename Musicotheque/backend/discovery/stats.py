@@ -115,6 +115,7 @@ def compute_discovery_stats(db: DatabaseManager, *, period: str = "all", use_cac
                 joinedload(ListeningHistory.track).joinedload(Track.artist),
                 joinedload(ListeningHistory.track).joinedload(Track.album),
                 joinedload(ListeningHistory.track).joinedload(Track.genre),
+                joinedload(ListeningHistory.track).joinedload(Track.album_artist),
             )
             .where(
                 ListeningHistory.is_significant.is_(True),

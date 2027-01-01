@@ -77,6 +77,7 @@ class DiscoveryService:
                         joinedload(ListeningHistory.track).joinedload(Track.artist),
                         joinedload(ListeningHistory.track).joinedload(Track.album),
                         joinedload(ListeningHistory.track).joinedload(Track.genre),
+                        joinedload(ListeningHistory.track).joinedload(Track.album_artist),
                     )
                     .where(Track.availability == "present")
                     .order_by(desc(ListeningHistory.started_at))
@@ -100,7 +101,7 @@ class DiscoveryService:
             latest_added = (
                 session.execute(
                     select(Track)
-                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                     .where(Track.availability == "present")
                     .order_by(desc(Track.indexed_at))
                     .limit(8)
@@ -114,7 +115,7 @@ class DiscoveryService:
             often_played = (
                 session.execute(
                     select(Track)
-                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                     .where(Track.availability == "present", Track.play_count > 0)
                     .order_by(desc(Track.play_count), desc(Track.last_played_at))
                     .limit(8)
@@ -128,7 +129,7 @@ class DiscoveryService:
             rediscover = (
                 session.execute(
                     select(Track)
-                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                    .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                     .where(
                         Track.availability == "present",
                         (Track.play_count == 0) | (Track.last_played_at < forgotten_cutoff),
@@ -163,7 +164,7 @@ class DiscoveryService:
                 select(CultureSong, Track)
                 .join(CultureTrackLink, CultureTrackLink.culture_song_id == CultureSong.id)
                 .join(Track, CultureTrackLink.track_id == Track.id)
-                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre))
+                .options(joinedload(Track.artist), joinedload(Track.album), joinedload(Track.genre), joinedload(Track.album_artist))
                 .where(
                     CultureTrackLink.confidence_level.in_(("certain", "probable", "manual_confirmed")),
                     Track.availability == "present",

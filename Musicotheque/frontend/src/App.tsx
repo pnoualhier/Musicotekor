@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, WifiOff } from 'lucide-react';
 import { GlobalSearchBar } from './components/GlobalSearchBar';
 import { PlayerBar } from './components/PlayerBar';
@@ -7,7 +7,8 @@ import { QueueDrawer } from './components/QueueDrawer';
 import { Sidebar } from './components/Sidebar';
 import { TagEditorModal } from './components/TagEditorModal';
 import { ToastContainer } from './components/ToastContainer';
-import { api } from './services/api';
+import { LyricsPanel } from './components/LyricsPanel';
+import { api, stampStatus } from './services/api';
 import { wsClient } from './services/websocket';
 import type {
   LibraryStats,
@@ -22,6 +23,8 @@ import type {
   WatcherStatus,
   WsEnvelope,
 } from './types/musicotheque';
+import { SEEK_STEP_SECONDS, VOLUME_STEP, usePlayerShortcuts, type PlayerShortcut } from './utils/shortcuts';
+import { TrackActionsContext, type PlayStart, type TrackActions } from './utils/trackActions';
 import { AlbumsView } from './views/AlbumsView';
 import { AllMusicView } from './views/AllMusicView';
 import { ArtistsView } from './views/ArtistsView';
@@ -29,6 +32,7 @@ import { CultureView, type CultureDeepLink } from './views/CultureView';
 import { DiscoveryView } from './views/DiscoveryView';
 import { FavoritesView } from './views/FavoritesView';
 import { GenresView } from './views/GenresView';
+import { MissingTracksView } from './views/MissingTracksView';
 import { HomeView } from './views/HomeView';
 import { PlaylistsView } from './views/PlaylistsView';
 import { SettingsView } from './views/SettingsView';
@@ -59,10 +63,15 @@ export default function App() {
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [playerStatus, setPlayerStatus] = useState<PlayerStatus | null>(null);
   const [queue, setQueue] = useState<QueueSnapshot | null>(null);
-  const [queueOpen, setQueueOpen] = useState(false);
+  const queueVersionRef = useRef<number | undefined>(undefined);
+  const [sidePanel, setSidePanel] = useState<'queue' | 'lyrics' | null>(null);
   const [scannerProgress, setScannerProgress] = useState<ScannerProgress | null>(null);
   const [watcherStatus, setWatcherStatus] = useState<WatcherStatus | null>(null);
-  const [pickerTrack, setPickerTrack] = useState<Track | null>(null);
+  const [picker, setPicker] = useState<{ ids: number[]; label: string } | null>(null);
+  const setPickerTrack = useCallback(
+    (track: Track) => setPicker({ ids: [track.id], label: `${track.title}${track.artist ? ` · ${track.artist}` : ''}` }),
+    []
+  );
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -127,15 +136,36 @@ export default function App() {
     }
   }, []);
 
-  const refreshPlayerAndQueue = useCallback(async () => {
+  const storeQueue = useCallback((next: QueueSnapshot) => {
+    queueVersionRef.current = next.version;
+    setQueue(next);
+  }, []);
+
+  const refreshQueue = useCallback(async () => {
     try {
-      const [statusRes, queueRes] = await Promise.all([api.getPlayerStatus(), api.getQueue()]);
-      setPlayerStatus(statusRes);
-      setQueue(queueRes);
+      storeQueue(await api.getQueue());
+    } catch {
+      // Handled by reachability state.
+    }
+  }, [storeQueue]);
+
+  const resyncPosition = useCallback(async () => {
+    try {
+      setPlayerStatus(await api.getPlayerStatus());
     } catch {
       // Handled by reachability state.
     }
   }, []);
+
+  const refreshPlayerAndQueue = useCallback(async () => {
+    try {
+      const [statusRes, queueRes] = await Promise.all([api.getPlayerStatus(), api.getQueue()]);
+      setPlayerStatus(statusRes);
+      storeQueue(queueRes);
+    } catch {
+      // Handled by reachability state.
+    }
+  }, [storeQueue]);
 
   const bootstrap = useCallback(async () => {
     try {
@@ -155,6 +185,7 @@ export default function App() {
   }, [refreshLibraryData, refreshPlayerAndQueue]);
 
   useEffect(() => {
+    let libraryTimer: number | undefined;
     bootstrap();
 
     const unsubStatus = wsClient.onStatusChange((connected) => {
@@ -174,15 +205,18 @@ export default function App() {
         };
         if (payload.scanner) setScannerProgress(payload.scanner);
         if (payload.watcher) setWatcherStatus(payload.watcher);
-        if (payload.player) setPlayerStatus(payload.player);
+        if (payload.player) setPlayerStatus(stampStatus(payload.player));
         refreshLibraryData();
         refreshPlayerAndQueue();
         return;
       }
 
       if (event === 'player_state' && data) {
-        setPlayerStatus(data as PlayerStatus);
-        refreshPlayerAndQueue();
+        const next = stampStatus(data as PlayerStatus);
+        setPlayerStatus(next);
+        // The queue itself is only transferred again when its content changed.
+        if (next.queue_version !== queueVersionRef.current) refreshQueue();
+        else setQueue((prev) => (prev ? { ...prev, current_index: next.queue_index } : prev));
         return;
       }
 
@@ -205,9 +239,11 @@ export default function App() {
       }
 
       if (event === 'watcher_event' && data && typeof data === 'object') {
-        const ev = data as { type?: string; path?: string; dest_path?: string; error?: string; outcome?: string };
+        const ev = data as { type?: string; count?: number; path?: string; dest_path?: string; error?: string; outcome?: string };
         const shortName = (ev.dest_path || ev.path || '').split('/').pop() || undefined;
-        if (ev.type === 'created' && ev.outcome === 'added') {
+        if (ev.type === 'batch') {
+          notify('info', `${ev.count} fichiers modifiés dans vos dossiers`);
+        } else if (ev.type === 'created' && ev.outcome === 'added') {
           notify('info', 'Nouveau morceau détecté', shortName);
         } else if (ev.type === 'modified' && ev.outcome === 'updated') {
           notify('info', 'Morceau modifié', shortName);
@@ -230,18 +266,23 @@ export default function App() {
       }
 
       if (event === 'library_notification') {
-        setRefreshToken((n) => n + 1);
-        refreshLibraryData();
+        // Several notifications in a row (files copied, tags edited) lead to one refresh.
+        window.clearTimeout(libraryTimer);
+        libraryTimer = window.setTimeout(() => {
+          setRefreshToken((n) => n + 1);
+          refreshLibraryData();
+        }, 250);
       }
     });
 
     wsClient.connect();
     return () => {
+      window.clearTimeout(libraryTimer);
       unsubStatus();
       unsubEvents();
       wsClient.disconnect();
     };
-  }, [bootstrap, notify, refreshLibraryData, refreshPlayerAndQueue]);
+  }, [bootstrap, notify, refreshLibraryData, refreshPlayerAndQueue, refreshQueue]);
 
   // Playback handlers
   const handlePlayTrack = useCallback(
@@ -257,36 +298,35 @@ export default function App() {
         });
         setPlayerStatus(st);
         const q = await api.getQueue();
-        setQueue(q);
+        storeQueue(q);
         refreshLibraryData();
       } catch (err) {
         notify('error', 'Lecture impossible', err instanceof Error ? err.message : undefined);
       }
     },
-    [notify, refreshLibraryData]
+    [notify, refreshLibraryData, storeQueue]
   );
 
-  const handlePlayAll = useCallback(
-    async (tracks: Track[], shuffle: boolean, source?: string) => {
-      if (tracks.length === 0) return;
+  const playIds = useCallback(
+    async (ids: number[], start: PlayStart, source = 'library') => {
+      if (ids.length === 0) return;
       try {
-        await api.setShuffle(shuffle);
-        const firstIdx = shuffle ? Math.floor(Math.random() * tracks.length) : 0;
-        const ids = tracks.map((t) => t.id);
-        const st = await api.play({
-          track_id: ids[firstIdx],
-          queue_ids: ids,
-          start_index: firstIdx,
-          source: source || 'library',
-        });
-        setPlayerStatus(st);
-        const q = await api.getQueue();
-        setQueue(q);
+        if (typeof start !== 'number') await api.setShuffle(start === 'shuffle');
+        const index = start === 'shuffle' ? Math.floor(Math.random() * ids.length) : start === 'inOrder' ? 0 : start;
+        setPlayerStatus(await api.play({ track_id: ids[index], queue_ids: ids, start_index: index, source }));
+        storeQueue(await api.getQueue());
+        refreshLibraryData();
       } catch (err) {
         notify('error', 'Lecture impossible', err instanceof Error ? err.message : undefined);
       }
     },
-    [notify]
+    [notify, refreshLibraryData, storeQueue]
+  );
+
+  const handlePlayAll = useCallback(
+    (tracks: Track[], shuffle: boolean, source?: string) =>
+      playIds(tracks.map((t) => t.id), shuffle ? 'shuffle' : 'inOrder', source),
+    [playIds]
   );
 
   const handlePlayQueueIndex = useCallback(
@@ -345,12 +385,48 @@ export default function App() {
   }, []);
 
   const handleVolumeChange = useCallback(async (vol: number) => {
+    // Shown at once, so that holding a key or dragging the slider never waits for the backend.
+    setPlayerStatus((prev) => (prev ? { ...prev, volume: vol } : prev));
     try {
-      setPlayerStatus(await api.setVolume(vol));
+      await api.setVolume(vol); // the resulting state comes back in order through the WebSocket
     } catch {
-      // Ignore transient volume errors.
+      refreshPlayerAndQueue();
     }
-  }, []);
+  }, [refreshPlayerAndQueue]);
+
+  const handleToggleMute = useCallback(async () => {
+    try {
+      setPlayerStatus(await api.setMute());
+    } catch (err) {
+      notify('error', 'Erreur lecteur', err instanceof Error ? err.message : undefined);
+    }
+  }, [notify]);
+
+  const handleShortcut = useCallback(
+    async (shortcut: PlayerShortcut) => {
+      if (shortcut === 'play_pause') return handlePlayPause();
+      if (shortcut === 'mute') return handleToggleMute();
+      if (shortcut === 'volume_up' || shortcut === 'volume_down') {
+        const delta = shortcut === 'volume_up' ? VOLUME_STEP : -VOLUME_STEP;
+        return handleVolumeChange(Math.max(0, Math.min(100, (playerStatus?.volume ?? 80) + delta)));
+      }
+      if (!playerStatus?.current_track && !playerStatus?.queue_length) return;
+      if (shortcut === 'next') return handleNext();
+      if (shortcut === 'previous') return handlePrevious();
+      try {
+        // The real position lives in the backend: the last one received here may be old.
+        const st = await api.getPlayerStatus();
+        if (!st.current_track) return;
+        const target = st.position_seconds + (shortcut === 'seek_forward' ? SEEK_STEP_SECONDS : -SEEK_STEP_SECONDS);
+        if (st.duration_seconds > 0 && target >= st.duration_seconds) await handleNext();
+        else await handleSeek(Math.max(0, target));
+      } catch {
+        // Ignore transient seek errors.
+      }
+    },
+    [playerStatus, handlePlayPause, handleToggleMute, handleVolumeChange, handleNext, handlePrevious, handleSeek]
+  );
+  usePlayerShortcuts(handleShortcut);
 
   const handleToggleShuffle = useCallback(async () => {
     try {
@@ -369,24 +445,34 @@ export default function App() {
     }
   }, []);
 
-  const handleAddToQueue = useCallback(
-    async (track: Track) => {
+  const addIdsToQueue = useCallback(
+    async (ids: number[], label = `${ids.length} morceaux`) => {
       try {
-        const updatedQueue = await api.addToQueue([track.id]);
-        setQueue(updatedQueue);
+        const updatedQueue = await api.addToQueue(ids);
+        storeQueue(updatedQueue);
         setPlayerStatus((prev) => (prev ? { ...prev, queue_length: updatedQueue.length } : prev));
-        notify('success', 'Ajouté à la file d’attente', track.title);
+        notify('success', 'Ajouté à la file d’attente', label);
       } catch (err) {
         notify('error', 'Ajout à la file impossible', err instanceof Error ? err.message : undefined);
       }
     },
-    [notify]
+    [notify, storeQueue]
+  );
+  const handleAddToQueue = useCallback((track: Track) => addIdsToQueue([track.id], track.title), [addIdsToQueue]);
+
+  const trackActions = useMemo<TrackActions>(
+    () => ({
+      playIds: (ids, start) => void playIds(ids, start),
+      addIdsToQueue: (ids) => void addIdsToQueue(ids),
+      pickPlaylistForIds: (ids) => setPicker({ ids, label: ids.length > 1 ? `${ids.length} morceaux` : '1 morceau' }),
+    }),
+    [playIds, addIdsToQueue]
   );
 
   const handleRemoveFromQueue = useCallback(async (index: number) => {
     try {
       const updatedQueue = await api.removeFromQueue(index);
-      setQueue(updatedQueue);
+      storeQueue(updatedQueue);
       setPlayerStatus((prev) => (prev ? { ...prev, queue_length: updatedQueue.length } : prev));
     } catch {
       // Ignore.
@@ -396,7 +482,7 @@ export default function App() {
   const handleClearQueue = useCallback(async () => {
     try {
       const updatedQueue = await api.clearQueue();
-      setQueue(updatedQueue);
+      storeQueue(updatedQueue);
       const st = await api.getPlayerStatus();
       setPlayerStatus(st);
     } catch {
@@ -428,9 +514,9 @@ export default function App() {
   );
 
   const handleAddTrackToPlaylist = useCallback(
-    async (playlistId: number, trackId: number) => {
+    async (playlistId: number, trackIds: number[]) => {
       try {
-        await api.addTracksToPlaylist(playlistId, [trackId]);
+        await api.addTracksToPlaylist(playlistId, trackIds);
         const pl = playlists.find((p) => p.id === playlistId);
         setRefreshToken((n) => n + 1);
         refreshLibraryData();
@@ -443,13 +529,13 @@ export default function App() {
   );
 
   const handleCreatePlaylistAndAdd = useCallback(
-    async (name: string, trackId: number) => {
+    async (name: string, trackIds: number[]) => {
       try {
         const created = await api.createPlaylist(name);
-        await api.addTracksToPlaylist(created.id, [trackId]);
+        await api.addTracksToPlaylist(created.id, trackIds);
         setRefreshToken((n) => n + 1);
         refreshLibraryData();
-        notify('success', 'Playlist créée et morceau ajouté', created.name);
+        notify('success', trackIds.length > 1 ? 'Playlist créée et morceaux ajoutés' : 'Playlist créée et morceau ajouté', created.name);
       } catch (err) {
         notify('error', 'Création playlist impossible', err instanceof Error ? err.message : undefined);
       }
@@ -484,6 +570,7 @@ export default function App() {
           watcherStatus={watcherStatus}
           favoritesCount={stats?.total_favorites ?? 0}
           playlistsCount={stats?.total_playlists ?? playlists.length}
+          missingCount={stats?.availability.missing ?? 0}
         />
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -555,6 +642,7 @@ export default function App() {
           )}
 
           {/* Main scrollable view area */}
+          <TrackActionsContext.Provider value={trackActions}>
           <main className="flex-1 overflow-y-auto px-6 py-6">
             {section === 'home' && (
               <HomeView
@@ -581,7 +669,6 @@ export default function App() {
                 currentTrackId={currentTrackId}
                 isPlaying={isPlaying}
                 onPlayTrack={handlePlayTrack}
-                onPlayAll={handlePlayAll}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
@@ -597,7 +684,6 @@ export default function App() {
                 currentTrackId={currentTrackId}
                 isPlaying={isPlaying}
                 onPlayTrack={handlePlayTrack}
-                onPlayAll={handlePlayAll}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
@@ -626,7 +712,6 @@ export default function App() {
                 currentTrackId={currentTrackId}
                 isPlaying={isPlaying}
                 onPlayTrack={handlePlayTrack}
-                onPlayAll={handlePlayAll}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
@@ -660,13 +745,14 @@ export default function App() {
                 currentTrackId={currentTrackId}
                 isPlaying={isPlaying}
                 onPlayTrack={handlePlayTrack}
-                onPlayAll={handlePlayAll}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={handleAddToQueue}
                 onOpenPlaylistPicker={setPickerTrack}
                 onError={handleError}
               />
             )}
+
+            {section === 'missing' && <MissingTracksView refreshToken={refreshToken} onNotify={notify} />}
 
             {section === 'culture' && (
               <CultureView
@@ -721,6 +807,7 @@ export default function App() {
                 scannerProgress={scannerProgress}
                 watcherStatus={watcherStatus}
                 activeEngine={playerStatus?.engine.name ?? 'auto'}
+                playerStatus={playerStatus}
                 refreshToken={refreshToken}
                 onLibraryChanged={() => {
                   setRefreshToken((n) => n + 1);
@@ -732,14 +819,23 @@ export default function App() {
 
             {section === 'system' && <SystemView onNotify={notify} />}
           </main>
+          </TrackActionsContext.Provider>
         </div>
 
+        {sidePanel === 'lyrics' && (
+          <LyricsPanel
+            status={playerStatus}
+            onClose={() => setSidePanel(null)}
+            onSeek={handleSeek}
+            onResync={resyncPosition}
+          />
+        )}
         <QueueDrawer
-          open={queueOpen}
+          open={sidePanel === 'queue'}
           queue={queue}
           currentTrackId={currentTrackId}
           isPlaying={isPlaying}
-          onClose={() => setQueueOpen(false)}
+          onClose={() => setSidePanel(null)}
           onPlayIndex={handlePlayQueueIndex}
           onRemoveIndex={handleRemoveFromQueue}
           onClear={handleClearQueue}
@@ -748,23 +844,26 @@ export default function App() {
 
       <PlayerBar
         status={playerStatus}
-        queueOpen={queueOpen}
-        onToggleQueue={() => setQueueOpen((prev) => !prev)}
+        queueOpen={sidePanel === 'queue'}
+        onToggleQueue={() => setSidePanel((prev) => (prev === 'queue' ? null : 'queue'))}
+        lyricsOpen={sidePanel === 'lyrics'}
+        onToggleLyrics={() => setSidePanel((prev) => (prev === 'lyrics' ? null : 'lyrics'))}
         onPlayPause={handlePlayPause}
         onStop={handleStop}
         onNext={handleNext}
         onPrevious={handlePrevious}
         onSeek={handleSeek}
         onVolumeChange={handleVolumeChange}
+        onToggleMute={handleToggleMute}
         onToggleShuffle={handleToggleShuffle}
         onCycleRepeat={handleCycleRepeat}
         onToggleFavorite={handleToggleFavorite}
       />
 
       <PlaylistPickerModal
-        track={pickerTrack}
+        selection={picker}
         playlists={playlists}
-        onClose={() => setPickerTrack(null)}
+        onClose={() => setPicker(null)}
         onSelect={handleAddTrackToPlaylist}
         onCreateAndAdd={handleCreatePlaylistAndAdd}
       />

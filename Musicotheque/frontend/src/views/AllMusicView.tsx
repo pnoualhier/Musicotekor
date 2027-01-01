@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Play, Search, Shuffle, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Play, Search, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { TrackTable } from '../components/TrackTable';
-import { api } from '../services/api';
 import type { LibraryStats, Track } from '../types/musicotheque';
+import { useTrackActions } from '../utils/trackActions';
+import { useTrackList } from '../utils/trackList';
 
 interface AllMusicViewProps {
   initialSearch?: string;
@@ -11,7 +12,6 @@ interface AllMusicViewProps {
   currentTrackId: number | null;
   isPlaying: boolean;
   onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
@@ -19,7 +19,7 @@ interface AllMusicViewProps {
   onError: (msg: string) => void;
 }
 
-const PAGE_SIZE = 50;
+const toNumber = (text: string) => (text.trim() ? Number(text.trim()) : undefined);
 
 export function AllMusicView({
   initialSearch = '',
@@ -28,7 +28,6 @@ export function AllMusicView({
   currentTrackId,
   isPlaying,
   onPlayTrack,
-  onPlayAll,
   onToggleFavorite,
   onAddToQueue,
   onOpenPlaylistPicker,
@@ -44,77 +43,39 @@ export function AllMusicView({
   const [durationMin, setDurationMin] = useState('');
   const [durationMax, setDurationMax] = useState('');
   const [coverFilter, setCoverFilter] = useState('');
-  const [sortBy, setSortBy] = useState('title');
+  // No column chosen: alphabetical, or best matches first while searching.
+  const [chosenSort, setChosenSort] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [offset, setOffset] = useState(0);
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const actions = useTrackActions();
 
-  useEffect(() => {
-    setSearch(initialSearch);
-    setOffset(0);
-  }, [initialSearch]);
+  useEffect(() => setSearch(initialSearch), [initialSearch]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await api.getTracks({
-          search: search.trim() || undefined,
-          file_format: formatFilter || undefined,
-          availability: availabilityFilter || undefined,
-          year_min: yearMin.trim() ? Number(yearMin.trim()) : undefined,
-          year_max: yearMax.trim() ? Number(yearMax.trim()) : undefined,
-          duration_min: durationMin.trim() ? Number(durationMin.trim()) : undefined,
-          duration_max: durationMax.trim() ? Number(durationMax.trim()) : undefined,
-          has_cover: coverFilter === 'yes' ? true : coverFilter === 'no' ? false : undefined,
-          sort_by: sortBy,
-          sort_dir: sortDir,
-          offset,
-          limit: PAGE_SIZE,
-        });
-        if (!cancelled) {
-          setTracks(res.items);
-          setTotal(res.total);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          onError(err instanceof Error ? err.message : 'Impossible de charger les morceaux.');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }, 120);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    search,
-    formatFilter,
-    availabilityFilter,
-    yearMin,
-    yearMax,
-    durationMin,
-    durationMax,
-    coverFilter,
-    sortBy,
-    sortDir,
-    offset,
-    refreshToken,
-    onError,
-  ]);
+  const sortBy = chosenSort ?? (search.trim() ? 'relevance' : 'title');
+  const query = useMemo(
+    () => ({
+      search: search.trim() || undefined,
+      file_format: formatFilter || undefined,
+      availability: availabilityFilter || undefined,
+      year_min: toNumber(yearMin),
+      year_max: toNumber(yearMax),
+      duration_min: toNumber(durationMin),
+      duration_max: toNumber(durationMax),
+      has_cover: coverFilter === 'yes' ? true : coverFilter === 'no' ? false : undefined,
+      sort_by: sortBy,
+      sort_dir: sortDir,
+    }),
+    [search, formatFilter, availabilityFilter, yearMin, yearMax, durationMin, durationMax, coverFilter, sortBy, sortDir]
+  );
+  const { ids, tracks, loading, onVisibleRange } = useTrackList(query, refreshToken, onError);
+  const total = ids.length;
 
   const handleSort = (column: string) => {
     if (sortBy === column) {
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
-      setSortBy(column);
+      setChosenSort(column);
       setSortDir('asc');
     }
-    setOffset(0);
   };
 
   const resetAdvanced = () => {
@@ -123,13 +84,10 @@ export function AllMusicView({
     setDurationMin('');
     setDurationMax('');
     setCoverFilter('');
-    setOffset(0);
   };
 
   const hasAdvancedActive = Boolean(yearMin || yearMax || durationMin || durationMax || coverFilter);
   const availableFormats = Object.keys(stats?.formats ?? {}).sort();
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
 
   return (
     <div className="space-y-5">
@@ -146,8 +104,8 @@ export function AllMusicView({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={tracks.length === 0}
-            onClick={() => onPlayAll(tracks, false)}
+            disabled={total === 0}
+            onClick={() => actions?.playIds(ids, 'inOrder')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
@@ -155,8 +113,8 @@ export function AllMusicView({
           </button>
           <button
             type="button"
-            disabled={tracks.length === 0}
-            onClick={() => onPlayAll(tracks, true)}
+            disabled={total === 0}
+            onClick={() => actions?.playIds(ids, 'shuffle')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 whitespace-nowrap"
           >
             <Shuffle className="w-3.5 h-3.5" />
@@ -173,11 +131,10 @@ export function AllMusicView({
             <input
               type="search"
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setOffset(0);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Filtrer titres, artistes, albums, genres…"
+              aria-label="Filtrer la bibliothèque"
+              title={'Plusieurs mots, "phrase exacte", ou artiste:, titre:, album:, genre:, fichier:'}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] pl-8 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
             />
           </div>
@@ -186,7 +143,6 @@ export function AllMusicView({
             value={formatFilter}
             onChange={(e) => {
               setFormatFilter(e.target.value);
-              setOffset(0);
             }}
             aria-label="Filtrer par format"
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
@@ -203,7 +159,6 @@ export function AllMusicView({
             value={availabilityFilter}
             onChange={(e) => {
               setAvailabilityFilter(e.target.value);
-              setOffset(0);
             }}
             aria-label="Filtrer par disponibilité"
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
@@ -240,7 +195,6 @@ export function AllMusicView({
                 value={yearMin}
                 onChange={(e) => {
                   setYearMin(e.target.value);
-                  setOffset(0);
                 }}
                 placeholder="ex. 1970"
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
@@ -255,7 +209,6 @@ export function AllMusicView({
                 value={yearMax}
                 onChange={(e) => {
                   setYearMax(e.target.value);
-                  setOffset(0);
                 }}
                 placeholder="ex. 1999"
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
@@ -269,7 +222,6 @@ export function AllMusicView({
                 value={durationMin}
                 onChange={(e) => {
                   setDurationMin(e.target.value);
-                  setOffset(0);
                 }}
                 placeholder="ex. 60"
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
@@ -283,7 +235,6 @@ export function AllMusicView({
                 value={durationMax}
                 onChange={(e) => {
                   setDurationMax(e.target.value);
-                  setOffset(0);
                 }}
                 placeholder="ex. 300"
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
@@ -295,7 +246,6 @@ export function AllMusicView({
                 value={coverFilter}
                 onChange={(e) => {
                   setCoverFilter(e.target.value);
-                  setOffset(0);
                 }}
                 className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1"
               >
@@ -331,6 +281,8 @@ export function AllMusicView({
       ) : (
         <TrackTable
           tracks={tracks}
+          ids={ids}
+          onVisibleRange={onVisibleRange}
           currentTrackId={currentTrackId}
           isPlaying={isPlaying}
           sortBy={sortBy}
@@ -343,35 +295,6 @@ export function AllMusicView({
           onEditMetadata={onEditMetadata}
         />
       )}
-
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span className="tabular-nums">
-            Page {currentPage} sur {pageCount} ({total} résultats)
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              Précédent
-            </button>
-            <button
-              type="button"
-              disabled={offset + PAGE_SIZE >= total}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35"
-            >
-              Suivant
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
-

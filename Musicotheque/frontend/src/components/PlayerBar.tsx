@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Heart,
   ListMusic,
+  MicVocal,
   Pause,
   Play,
   Repeat,
@@ -16,18 +17,22 @@ import {
 } from 'lucide-react';
 import type { PlayerStatus, RepeatMode, Track } from '../types/musicotheque';
 import { formatDuration } from '../utils/format';
+import { usePlaybackPosition } from '../utils/playbackPosition';
 import { AlbumArtwork } from './AlbumArtwork';
 
 interface PlayerBarProps {
   status: PlayerStatus | null;
   queueOpen: boolean;
   onToggleQueue: () => void;
+  lyricsOpen: boolean;
+  onToggleLyrics: () => void;
   onPlayPause: () => void;
   onStop: () => void;
   onNext: () => void;
   onPrevious: () => void;
   onSeek: (positionSeconds: number) => void;
   onVolumeChange: (volume: number) => void;
+  onToggleMute: () => void;
   onToggleShuffle: () => void;
   onCycleRepeat: (nextMode: RepeatMode) => void;
   onToggleFavorite: (track: Track) => void;
@@ -37,12 +42,15 @@ export function PlayerBar({
   status,
   queueOpen,
   onToggleQueue,
+  lyricsOpen,
+  onToggleLyrics,
   onPlayPause,
   onStop,
   onNext,
   onPrevious,
   onSeek,
   onVolumeChange,
+  onToggleMute,
   onToggleShuffle,
   onCycleRepeat,
   onToggleFavorite,
@@ -50,32 +58,20 @@ export function PlayerBar({
   const track = status?.current_track ?? null;
   const isPlaying = status?.state === 'playing';
   const duration = status?.duration_seconds ?? track?.duration_seconds ?? 0;
-  const [displayPos, setDisplayPos] = useState(status?.position_seconds ?? 0);
+  const livePos = usePlaybackPosition(status, 500);
+  const [pendingPos, setPendingPos] = useState<number | null>(null);
   const [draggingPos, setDraggingPos] = useState<number | null>(null);
-  const lastVolumeRef = useRef<number>(status?.volume && status.volume > 0 ? status.volume : 80);
 
-  useEffect(() => {
-    setDisplayPos(status?.position_seconds ?? 0);
-  }, [status?.position_seconds, status?.current_track?.id, status?.state]);
+  // After a seek, keep showing the requested position until the player confirms it.
+  useEffect(() => setPendingPos(null), [status?.received_at]);
 
-  useEffect(() => {
-    if (!isPlaying) return;
-    const interval = window.setInterval(() => {
-      setDisplayPos((prev) => {
-        const next = prev + 0.5;
-        return duration > 0 ? Math.min(next, duration) : next;
-      });
-    }, 500);
-    return () => window.clearInterval(interval);
-  }, [isPlaying, duration]);
+  const commitSeek = (value: number) => {
+    setDraggingPos(null);
+    setPendingPos(value);
+    onSeek(value);
+  };
 
-  useEffect(() => {
-    if (status?.volume && status.volume > 0) {
-      lastVolumeRef.current = status.volume;
-    }
-  }, [status?.volume]);
-
-  const effectivePos = draggingPos !== null ? draggingPos : displayPos;
+  const effectivePos = draggingPos ?? pendingPos ?? livePos;
   const progressPct = duration > 0 ? Math.min(100, (effectivePos / duration) * 100) : 0;
   const volume = status?.volume ?? 80;
   const repeatMode: RepeatMode = status?.repeat_mode ?? 'off';
@@ -225,19 +221,21 @@ export function PlayerBar({
               disabled={!track || duration <= 0}
               value={effectivePos}
               onChange={(e) => setDraggingPos(Number(e.target.value))}
-              onMouseUp={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setDraggingPos(null);
-                setDisplayPos(val);
-                onSeek(val);
-              }}
-              onTouchEnd={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setDraggingPos(null);
-                setDisplayPos(val);
-                onSeek(val);
+              onMouseUp={(e) => commitSeek(Number(e.currentTarget.value))}
+              onTouchEnd={(e) => commitSeek(Number(e.currentTarget.value))}
+              onKeyDown={(e) => {
+                // The native step (0.1 s) is useless with the keyboard: move by 5 s, 30 s with Page keys.
+                const steps: Record<string, number> = {
+                  ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 30, PageDown: -30,
+                };
+                const target =
+                  e.key === 'Home' ? 0 : e.key === 'End' ? duration : e.key in steps ? effectivePos + steps[e.key] : null;
+                if (target === null || e.ctrlKey || e.altKey || e.metaKey) return;
+                e.preventDefault();
+                commitSeek(Math.max(0, Math.min(duration, target)));
               }}
               aria-label="Position de lecture"
+              aria-valuetext={`${formatDuration(effectivePos)} sur ${formatDuration(duration)}`}
               className="mq-slider flex-1"
               style={{
                 background: `linear-gradient(to right, #0d9488 ${progressPct}%, rgba(148,163,184,0.3) ${progressPct}%)`,
@@ -251,6 +249,20 @@ export function PlayerBar({
 
         {/* Volume & Queue */}
         <div className="hidden md:flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={onToggleLyrics}
+            aria-label="Paroles"
+            aria-pressed={lyricsOpen}
+            title="Paroles"
+            className={`p-1.5 rounded-md transition-colors ${
+              lyricsOpen
+                ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <MicVocal className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={onToggleQueue}
@@ -269,7 +281,7 @@ export function PlayerBar({
           <div className="flex items-center gap-2 w-28">
             <button
               type="button"
-              onClick={() => onVolumeChange(volume > 0 ? 0 : lastVolumeRef.current)}
+              onClick={onToggleMute}
               aria-label={volume > 0 ? 'Couper le son' : 'Rétablir le son'}
               className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
             >
@@ -282,7 +294,8 @@ export function PlayerBar({
               value={volume}
               onChange={(e) => onVolumeChange(Number(e.target.value))}
               aria-label="Volume"
-              className="mq-slider flex-1"
+              aria-valuetext={`${volume} %`}
+              className="mq-slider flex-1 min-w-0"
               style={{
                 background: `linear-gradient(to right, #0d9488 ${volume}%, rgba(148,163,184,0.3) ${volume}%)`,
               }}

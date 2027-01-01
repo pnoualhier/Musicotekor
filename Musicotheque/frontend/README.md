@@ -28,6 +28,7 @@ npm run dev      # Dev server sur http://127.0.0.1:5173 (backend requis sur :876
 npm run build    # Vérification TypeScript (tsc --noEmit) + build Vite dans dist/
 npm run lint     # Vérification TypeScript seule
 npm test         # Tests Vitest (vitest run)
+npm run test:e2e # Parcours et accessibilité dans Chromium (après npm run build)
 npm run preview  # Prévisualisation locale sur http://127.0.0.1:4173
 ```
 

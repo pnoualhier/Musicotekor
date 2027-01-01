@@ -1,17 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { ListMusic, Plus, X } from 'lucide-react';
-import type { PlaylistSummary, Track } from '../types/musicotheque';
+import { ListMusic, Plus } from 'lucide-react';
+import { Dialog } from './Dialog';
+import type { PlaylistSummary } from '../types/musicotheque';
 
 interface PlaylistPickerModalProps {
-  track: Track | null;
+  selection: { ids: number[]; label: string } | null;
   playlists: PlaylistSummary[];
   onClose: () => void;
-  onSelect: (playlistId: number, trackId: number) => Promise<void>;
-  onCreateAndAdd: (name: string, trackId: number) => Promise<void>;
+  onSelect: (playlistId: number, trackIds: number[]) => Promise<void>;
+  onCreateAndAdd: (name: string, trackIds: number[]) => Promise<void>;
 }
 
 export function PlaylistPickerModal({
-  track,
+  selection,
   playlists,
   onClose,
   onSelect,
@@ -20,7 +21,7 @@ export function PlaylistPickerModal({
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!track) return null;
+  if (!selection) return null;
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -28,7 +29,7 @@ export function PlaylistPickerModal({
     if (!cleaned || busy) return;
     setBusy(true);
     try {
-      await onCreateAndAdd(cleaned, track.id);
+      await onCreateAndAdd(cleaned, selection.ids);
       setNewName('');
       onClose();
     } finally {
@@ -37,37 +38,11 @@ export function PlaylistPickerModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Ajouter à une playlist"
-      onClick={onClose}
+    <Dialog
+      title="Ajouter à une playlist"
+      subtitle={selection.label}
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#151821] shadow-xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Ajouter à une playlist
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              {track.title}
-              {track.artist ? ` · ${track.artist}` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
           {playlists.length === 0 ? (
             <p className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">
@@ -82,7 +57,7 @@ export function PlaylistPickerModal({
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    await onSelect(pl.id, track.id);
+                    await onSelect(pl.id, selection.ids);
                     onClose();
                   } finally {
                     setBusy(false);
@@ -110,6 +85,7 @@ export function PlaylistPickerModal({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Nouvelle playlist…"
+            aria-label="Nom de la nouvelle playlist"
             className="flex-1 min-w-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
           />
           <button
@@ -121,7 +97,6 @@ export function PlaylistPickerModal({
             Créer
           </button>
         </form>
-      </div>
-    </div>
+    </Dialog>
   );
 }

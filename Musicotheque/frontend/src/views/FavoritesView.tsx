@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
 import { Play, Shuffle } from 'lucide-react';
 import { TrackTable } from '../components/TrackTable';
-import { api } from '../services/api';
 import type { Track } from '../types/musicotheque';
+import { useTrackActions } from '../utils/trackActions';
+import { useTrackList } from '../utils/trackList';
+
+const FAVORITES = { favorite_only: true };
 
 interface FavoritesViewProps {
   refreshToken: number;
   currentTrackId: number | null;
   isPlaying: boolean;
   onPlayTrack: (track: Track, context: Track[]) => void;
-  onPlayAll: (tracks: Track[], shuffle: boolean) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onOpenPlaylistPicker: (track: Track) => void;
@@ -21,33 +22,13 @@ export function FavoritesView({
   currentTrackId,
   isPlaying,
   onPlayTrack,
-  onPlayAll,
   onToggleFavorite,
   onAddToQueue,
   onOpenPlaylistPicker,
   onError,
 }: FavoritesViewProps) {
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    api
-      .getFavorites(undefined, 0, 500)
-      .then((res) => {
-        if (!cancelled) setTracks(res.items);
-      })
-      .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement favoris.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshToken, onError]);
+  const actions = useTrackActions();
+  const { ids, tracks, loading, onVisibleRange } = useTrackList(FAVORITES, refreshToken, onError);
 
   return (
     <div className="space-y-5">
@@ -57,15 +38,15 @@ export function FavoritesView({
             Favoris
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-            {tracks.length} {tracks.length > 1 ? 'morceaux favoris' : 'morceau favori'}
+            {ids.length} {ids.length > 1 ? 'morceaux favoris' : 'morceau favori'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={tracks.length === 0}
-            onClick={() => onPlayAll(tracks, false)}
+            disabled={ids.length === 0}
+            onClick={() => actions?.playIds(ids, 'inOrder')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
@@ -73,8 +54,8 @@ export function FavoritesView({
           </button>
           <button
             type="button"
-            disabled={tracks.length === 0}
-            onClick={() => onPlayAll(tracks, true)}
+            disabled={ids.length === 0}
+            onClick={() => actions?.playIds(ids, 'shuffle')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
           >
             <Shuffle className="w-3.5 h-3.5" />
@@ -88,6 +69,8 @@ export function FavoritesView({
       ) : (
         <TrackTable
           tracks={tracks}
+          ids={ids}
+          onVisibleRange={onVisibleRange}
           currentTrackId={currentTrackId}
           isPlaying={isPlaying}
           onPlayTrack={onPlayTrack}

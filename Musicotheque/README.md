@@ -116,7 +116,7 @@ Musicotheque/
 │   ├── musicotheque.desktop          # Modèle de raccourci pour le menu d'applications Debian
 │   ├── run_backend.sh                # Lancement direct du backend seul
 │   └── run_tests.sh                # Exécution de la suite de tests pytest
-├── tests/                            # Suite pytest (16 tests, Mission 1 & Mission 2)
+├── tests/                            # Suite pytest (voir docs/PHASE_2E_TESTS_ACCESSIBILITY.md)
 ├── README.md
 └── .gitignore
 ```
@@ -249,7 +249,7 @@ L'interface abstraite `AudioEngine` (`backend/player/audio_player.py`) permet d'
 | # | Moteur | Statut | Notes |
 |---|---|---|---|
 | 1 | 🥇 **`vlc`** (`python-vlc` + `libvlc5`) | **Recommandé** | Décodage complet (MP3, FLAC, OGG, OGA, WAV, M4A, AAC, OPUS, WMA), pause/seek instantanés |
-| 2 | 🟦 **`qt`** (`PySide6.QtMultimedia`) | Optionnel | Intégration native Qt 6 / PipeWire / PulseAudio |
+| 2 | 🟦 **`qt`** (`PySide6.QtMultimedia`) | Indisponible | Demande une boucle d’évènements Qt, absente du backend : refusé avec une explication |
 | 3 | 🎛️ **`mpv`** (IPC JSON) | Optionnel | Contrôle temps réel via socket Unix (`sudo apt install mpv`) |
 | 4 | 🎞️ **`ffplay`** (FFmpeg) | Repli | Disponible dès que `ffmpeg` est installé ; pause/seek relancent le flux |
 | 5 | 🔇 **`null`** | Tests / CI | Moteur virtuel sans sortie matérielle |
@@ -310,7 +310,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz \
 ./scripts/run_tests.sh
 ```
 
-La suite (**16 tests**) couvre les migrations SQLite (`001` et `002`), le scanner récursif sécurisé, l'indexation incrémentale, le watcher Watchdog, les doublons, les API REST/WebSocket, les favoris, les pochettes intégrées locales, la file d'attente hydratée, le service statique hors ligne `frontend/dist` (avec blocage de path traversal) et les utilitaires du lanceur desktop.
+La suite (**157 tests**, détail dans [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](../docs/PHASE_2E_TESTS_ACCESSIBILITY.md)) couvre notamment les migrations SQLite (`001` et `002`), le scanner récursif sécurisé, l'indexation incrémentale, le watcher Watchdog, les doublons, les API REST/WebSocket, les favoris, les pochettes intégrées locales, la file d'attente hydratée, le service statique hors ligne `frontend/dist` (avec blocage de path traversal) et les utilitaires du lanceur desktop.
 
 ---
 

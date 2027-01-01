@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..database.database import DatabaseManager
@@ -226,6 +226,16 @@ class LibraryIndexer:
         track.missing_since = None
         track.updated_at = utcnow()
 
+    @staticmethod
+    def _mark_all_tracks(session: Session, location_id: int, status: str, now: datetime) -> int:
+        """One UPDATE for the whole location (a disk may hold tens of thousands of tracks)."""
+        return session.execute(
+            update(Track)
+            .where(Track.location_id == location_id, Track.availability != status)
+            .values(availability=status, missing_since=func.coalesce(Track.missing_since, now), updated_at=now)
+            .execution_options(synchronize_session=False)
+        ).rowcount
+
     def mark_location_status(
         self,
         location_id: int,
@@ -250,16 +260,7 @@ class LibraryIndexer:
             location.updated_at = now
 
             if new_status in (FileAvailability.DISCONNECTED.value, FileAvailability.INACCESSIBLE.value):
-                tracks = session.execute(
-                    select(Track).where(Track.location_id == location_id)
-                ).scalars().all()
-                for track in tracks:
-                    if track.availability != new_status:
-                        track.availability = new_status
-                        if track.missing_since is None:
-                            track.missing_since = now
-                        track.updated_at = now
-                        affected_tracks += 1
+                affected_tracks = self._mark_all_tracks(session, location_id, new_status, now)
         return affected_tracks
 
     def index_single_file(self, location_id: int, file_path: str, *, force: bool = False) -> str:
@@ -431,15 +432,8 @@ class LibraryIndexer:
                 location.last_error = error_msg
                 location.updated_at = utcnow()
                 # Mark existing tracks with location status without deleting them.
-                tracks = session.execute(
-                    select(Track).where(Track.location_id == location_id)
-                ).scalars().all()
                 now = utcnow()
-                for tr in tracks:
-                    tr.availability = status
-                    if tr.missing_since is None:
-                        tr.missing_since = now
-                    tr.updated_at = now
+                self._mark_all_tracks(session, location_id, status, now)
 
                 history = ScanHistory(
                     location_id=location_id,

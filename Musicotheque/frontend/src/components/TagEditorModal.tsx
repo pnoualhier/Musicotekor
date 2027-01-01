@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { api } from '../services/api';
+import { Dialog } from './Dialog';
 import type { Track } from '../types/musicotheque';
 
 const TAG_FIELDS = [
@@ -128,33 +129,7 @@ export function TagEditorModal({ track, onClose, onSaved, onError }: TagEditorMo
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#141821] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Éditer les tags du fichier audio
-            </h2>
-            <p className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-md mt-0.5">
-              {track.file_path}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Dialog title="Éditer les tags du fichier audio" subtitle={track.file_path} onClose={onClose} widthClass="max-w-xl">
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1 sm:col-span-2">
@@ -339,7 +314,6 @@ export function TagEditorModal({ track, onClose, onSaved, onError }: TagEditorMo
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Dialog>
   );
 }

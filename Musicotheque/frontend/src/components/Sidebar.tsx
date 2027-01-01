@@ -2,6 +2,7 @@ import {
   BookOpen,
   Compass,
   Disc3,
+  FileQuestion,
   Heart,
   Home,
   Info,
@@ -24,6 +25,7 @@ interface SidebarProps {
   watcherStatus: WatcherStatus | null;
   favoritesCount: number;
   playlistsCount: number;
+  missingCount: number;
 }
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
@@ -34,6 +36,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
   { id: 'genres', label: 'Genres', icon: Tag },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'favorites', label: 'Favoris', icon: Heart },
+  { id: 'missing', label: 'Fichiers absents', icon: FileQuestion },
   { id: 'culture', label: 'Culture', icon: BookOpen },
   { id: 'discovery', label: 'Discovery', icon: Compass },
   { id: 'settings', label: 'Paramètres', icon: Settings },
@@ -49,6 +52,7 @@ export function Sidebar({
   watcherStatus,
   favoritesCount,
   playlistsCount,
+  missingCount,
 }: SidebarProps) {
   const watcherActiveCount = watcherStatus?.watched_locations.filter((w) => w.active).length ?? 0;
 
@@ -65,7 +69,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Navigation principale">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => item.id !== 'missing' || missingCount > 0 || activeSection === 'missing').map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           const count =
@@ -73,12 +77,15 @@ export function Sidebar({
               ? favoritesCount
               : item.id === 'playlists'
                 ? playlistsCount
-                : null;
+                : item.id === 'missing'
+                  ? missingCount
+                  : null;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
+              aria-current={active ? 'page' : undefined}
               className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
