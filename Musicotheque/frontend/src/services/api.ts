@@ -21,7 +21,9 @@ import type {
   ScanLocation,
   ScannerProgress,
   SettingsResponse,
+  SystemInfo,
   Track,
+  UpdateCheckResult,
   WatcherStatus,
 } from '../types/musicotheque';
 
@@ -324,6 +326,12 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ track_ids: trackIds }),
     }),
+
+  // System
+  getSystemInfo: () => request<SystemInfo>('/api/system/info'),
+  // GitHub may take up to 10 s to answer: leave the backend time to report a clear error.
+  checkForUpdates: () =>
+    request<UpdateCheckResult>('/api/system/check-updates', { method: 'POST' }, 30000),
 
   // Settings & Backups
   getSettings: () => request<SettingsResponse>('/api/settings'),

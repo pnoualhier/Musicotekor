@@ -37,6 +37,21 @@ Au premier lancement : **Fichier → Ajouter un dossier musical…** (Ctrl+O) ou
 
 ## 4. Mettre à jour
 
+### Quelle version est installée ?
+
+Menu **Système** de l'application : version installée, **date de sortie**, type d'installation (« Paquet Debian »), emplacements de la configuration et de la base. En terminal : `musicotekor --version` ou `dpkg-query -W musicotekor`.
+
+### Savoir si une nouvelle version existe
+
+Dans **Système → Mises à jour**, le bouton **« Vérifier les mises à jour »** consulte la liste publique des versions sur GitHub et affiche le résultat et la **date de la dernière vérification** (conservée dans `~/.local/state/musicotekor/update_check.json`).
+
+- La vérification n'a lieu **que sur ce clic** : jamais au démarrage, jamais en arrière-plan. C'est le seul accès à Internet de Musicotekor.
+- Elle n'envoie aucune donnée personnelle (simple requête avec un identifiant générique `Musicotekor/<version>`).
+- Rien n'est téléchargé ni installé automatiquement : si une version plus récente existe, l'écran donne le lien de la release et la commande `apt` à lancer.
+- Sans connexion, l'écran l'indique et garde le dernier résultat connu.
+
+### Installer la nouvelle version
+
 ```bash
 sudo apt install ./musicotekor_<nouvelle_version>_all.deb
 ```

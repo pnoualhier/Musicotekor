@@ -83,6 +83,10 @@ apt-get install -y -qq "$NEW_DEB" >/dev/null
 check "version mise à jour ($(dpkg-query -W -f='${Version}' musicotekor))" test "$(dpkg-query -W -f='${Version}' musicotekor)" != "$(dpkg-deb -f "$OLD_DEB" Version)"
 check "données, configuration et musique inchangées après la mise à jour" same_data
 check "le backend redémarre sur les mêmes données" start_backend
+SYS_INFO=$(curl -sf $API/system/info || true)
+echo "    Écran Système : version $(echo "$SYS_INFO" | jq -r .version), sortie $(echo "$SYS_INFO" | jq -r .release_date), $(echo "$SYS_INFO" | jq -r .installation.label) ; paquet $(dpkg-query -W -f='${Version}' musicotekor)"
+check "écran Système : version du code installé, installation « Paquet Debian »" bash -c '[ "$(echo "$0" | jq -r .installation.type)" = debian ] && [ "$(echo "$0" | jq -r .installation.path)" = /usr/lib/musicotekor ] && [ "$(echo "$0" | jq -r .version)" = "$(cd /usr/lib/musicotekor && python3 -c "import backend; print(backend.__version__)")" ] && [ -n "$(echo "$0" | jq -r .release_date)" ]' "$SYS_INFO"
+check "aucune vérification des mises à jour sans clic" bash -c '[ "$(curl -sf '"$API"'/system/info | jq -r .update_check)" = null ] && [ ! -e /home/alice/.local/state/musicotekor/update_check.json ]'
 check "toujours 3 pistes, la playlist et l'historique" bash -c "[ \"\$(curl -sf $API/library/tracks | jq '.items|length')\" = 3 ] && curl -sf $API/playlists | jq -e '.. | .name? // empty' | grep -q 'Ma playlist de test'"
 sleep 2
 check "pas de réindexation complète au redémarrage (scans et pistes identiques)" bash -c "diff <(grep -E '^(scans|tracks_rows)' /tmp/db.before) <(sqlite3 '$DB' \"SELECT 'scans',count(*) FROM scan_history; SELECT 'tracks_rows',group_concat(id||':'||file_mtime||':'||coalesce(indexed_at,'')||':'||coalesce(updated_at,'')) FROM tracks;\")"

@@ -107,6 +107,14 @@ def get_backups_dir() -> Path:
     return path
 
 
+def get_state_dir() -> Path:
+    """Return XDG state directory (~/.local/state/musicotekor or override)."""
+    override = os.environ.get("MUSICOTEKOR_STATE_DIR", "").strip()
+    path = Path(override).expanduser() if override else _app_dir(_xdg_base("XDG_STATE_HOME", ".local/state"))
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_log_file() -> Path:
     """Return path to rotating application log file."""
     return get_log_dir() / "musicotheque.log"

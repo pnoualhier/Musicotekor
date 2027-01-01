@@ -8,6 +8,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
+### ℹ️ Écran « Système » (01/01/2027)
+
+#### ✨ Ajouté
+- Nouvelle entrée **Système** dans le menu : **version installée**, **date de sortie**, type d'installation (paquet Debian ou copie de développement), emplacement du programme, système, Python, moteur audio, configuration et base de données.
+- **« Vérifier les mises à jour »** : lit la dernière release publiée sur GitHub et indique « à jour » ou « nouvelle version disponible », avec le lien de la release et la commande `apt`. **Date de la dernière vérification** conservée (`~/.local/state/musicotekor/update_check.json`) ; sans connexion, message clair et dernier résultat connu conservé. Uniquement sur clic, aucune donnée personnelle envoyée, rien n'est téléchargé ni installé.
+- API : `GET /api/system/info`, `POST /api/system/check-updates` (protégée par la vérification d'origine comme les autres écritures).
+- Fenêtre desktop : les liens `https` cliqués s'ouvrent dans le navigateur du système (avant : rien ne se passait).
+
+#### 🐛 Corrigé
+- **Backend orphelin** : un arrêt du lanceur pendant le démarrage (SIGTERM, fermeture de session) pouvait laisser le backend tourner. Reproduit (2 fois sur 3) puis corrigé ; c'était la cause de l'échec intermittent du test d'installation vu en CI le 31/12/2026.
+
+#### ✅ Vérifié (01/01/2027)
+- `pytest` local **71 passed** (dont `test_system_info.py`, 11, et `test_launcher_signals.py`, 3, répété 15 fois) · `tsc` OK · Vitest **8 passed** · build OK.
+- Écran vérifié dans l'application (navigateur intégré, dossiers de test) : vraie vérification auprès de GitHub → « Musicotekor est à jour » ; affichage « nouvelle version disponible » simulé.
+- Paquet (conteneurs `debian:trixie`) : construction 70 passed + 1 ignoré · inspection 26/26 · **mise à jour depuis la v1.0.1 publiée** → `purge` **41/41** (dont écran Système et « aucune vérification sans clic ») · test graphique **22/22**.
+
+
 ## [1.0.1] — 2026-12-31 — 📜 Licence MIT
 
 ### 📜 Licence

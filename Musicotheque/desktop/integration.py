@@ -209,3 +209,18 @@ class TrackNotifier:
                     self._replaces_id = int(reply.body[0])
         finally:
             bus.disconnect()
+
+
+def is_external_web_link(url: str) -> bool:
+    """True for an ``https://`` link the user may open in the system browser.
+
+    The embedded window itself never leaves the local backend; a clicked https link
+    (e.g. « Voir la version sur GitHub ») is handed to the desktop's default browser.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return False
+    return parts.scheme.lower() == "https" and bool(parts.hostname) and not parts.username and not parts.password

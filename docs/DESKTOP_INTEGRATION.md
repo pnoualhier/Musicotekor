@@ -19,6 +19,8 @@
 | Réduction / restauration | ✅ vérifié |
 | Fermeture : Ctrl+Q, *Fichier → Quitter*, bouton de fermeture | ✅ vérifié : fenêtre fermée, backend arrêté |
 | Interface | Inchangée (aucune refonte graphique) |
+| Liens externes (`https://…`, ex. « Voir la version » dans **Système**, sources Culture) | ouverts dans le **navigateur du système** ; la fenêtre elle-même ne quitte jamais le backend local. Seuls les liens `https` cliqués sont transmis. |
+| Arrêt pendant le démarrage (SIGTERM, fermeture de session) | le backend lancé est toujours arrêté — corrigé le 01/01/2027 (avant : backend orphelin possible), test `tests/test_launcher_signals.py` |
 
 ## 3. Instance unique
 

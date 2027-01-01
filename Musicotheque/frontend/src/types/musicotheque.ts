@@ -12,7 +12,8 @@ export type NavSection =
   | 'favorites'
   | 'culture'
   | 'discovery'
-  | 'settings';
+  | 'settings'
+  | 'system';
 
 export interface Track {
   id: number;
@@ -336,4 +337,33 @@ export interface WsEnvelope<T = unknown> {
   event: string;
   timestamp?: string;
   data: T;
+}
+
+export type UpdateCheckStatus = 'up_to_date' | 'update_available' | 'error';
+
+export interface UpdateCheckResult {
+  checked_at: string;
+  current_version: string;
+  status: UpdateCheckStatus;
+  message: string;
+  latest_version: string | null;
+  latest_published_at: string | null;
+  release_url: string;
+  deb_asset: string | null;
+  last_success_at: string | null;
+}
+
+export interface SystemInfo {
+  app_name: string;
+  version: string;
+  release_date: string;
+  installation: { type: 'debian' | 'source'; label: string; path: string; update_hint: string };
+  os: string;
+  python_version: string;
+  python_executable: string;
+  audio_engine: string;
+  config_file: string;
+  database: string;
+  releases_url: string;
+  update_check: UpdateCheckResult | null;
 }

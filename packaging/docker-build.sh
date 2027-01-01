@@ -26,6 +26,9 @@ if [ -n "${MUSICOTEKOR_TEST_VERSION:-}" ]; then
   { printf 'musicotekor (%s) unstable; urgency=medium\n\n  * Upgrade test build.\n\n -- Musicotekor maintainers <maintainers@musicotekor.invalid>  %s\n\n' \
       "$MUSICOTEKOR_TEST_VERSION" "$(date -R)"; cat "$STAGE/debian/changelog"; } > "$STAGE/debian/changelog.new"
   mv "$STAGE/debian/changelog.new" "$STAGE/debian/changelog"
+  # Only the changelog says so: the code's own version does not match, so skip pytest (as the CI does
+  # for its +ci1 candidate). The real package is always built with the test suite.
+  case " ${ARGS[*]-} " in *" --nocheck "*) ;; *) ARGS+=(--nocheck) ;; esac
 fi
 mkdir -p "$ROOT/dist-deb"
 

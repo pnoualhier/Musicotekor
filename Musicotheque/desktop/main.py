@@ -120,6 +120,10 @@ def add_music_location_via_api(base_url: str, folder_path: str, timeout: float =
         return False, f"Impossible de contacter le backend local : {exc}"
 
 
+# Backends started by this launcher, stopped if the launcher is interrupted during startup.
+_SPAWNED_BACKENDS: list[subprocess.Popen[bytes]] = []
+
+
 def start_backend_subprocess(host: str, port: int) -> subprocess.Popen[bytes]:
     """Start the local FastAPI backend in a dedicated child process."""
     if not is_loopback(host):
@@ -131,13 +135,15 @@ def start_backend_subprocess(host: str, port: int) -> subprocess.Popen[bytes]:
     env["PYTHONUNBUFFERED"] = "1"
 
     cmd = [sys.executable, "-m", "backend.main"]
-    return subprocess.Popen(
+    proc = subprocess.Popen(
         cmd,
         cwd=str(PROJECT_ROOT),
         env=env,
         shell=False,
         start_new_session=True,
     )
+    _SPAWNED_BACKENDS.append(proc)
+    return proc
 
 
 def stop_backend_subprocess(proc: subprocess.Popen[bytes] | None, timeout: float = 5.0) -> None:
@@ -244,16 +250,28 @@ def _show_startup_error(message: str) -> None:
 def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None, guard=None) -> int:
     """Launch the native PySide6 + Qt WebEngine window."""
     from PySide6.QtCore import QTimer, QUrl
-    from PySide6.QtGui import QAction, QKeySequence
+    from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
     from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMenu, QMessageBox, QSystemTrayIcon
 
-    from desktop.integration import TrackNotifier, load_prefs, notification_text, save_prefs
+    from desktop.integration import TrackNotifier, is_external_web_link, load_prefs, notification_text, save_prefs
 
     parsed_base = urllib.parse.urlparse(base_url)
     allowed_netloc = parsed_base.netloc.lower()
+
+    def open_in_system_browser(url: QUrl) -> None:
+        if is_external_web_link(url.toString()):
+            QDesktopServices.openUrl(url)
+
+    class ExternalLinkCatcher(QWebEnginePage):
+        """Target of ``target=_blank`` links: hands https links to the system browser, loads nothing."""
+
+        def acceptNavigationRequest(self, url: QUrl, nav_type, is_main_frame: bool) -> bool:
+            open_in_system_browser(url)
+            self.deleteLater()
+            return False
 
     class LocalOnlyPage(QWebEnginePage):
         """Restrict navigation strictly to the local Musicothèque backend."""
@@ -266,7 +284,12 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
                 return True
             if scheme == "http" and url.authority().lower() == allowed_netloc:
                 return True
+            if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+                open_in_system_browser(url)  # a link the user clicked: system browser, never this window
             return False
+
+        def createWindow(self, window_type):  # noqa: N802 - Qt override
+            return ExternalLinkCatcher(self.profile(), self)
 
     app = _create_qt_app(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # quitting is explicit (window close or tray "Quitter")
@@ -657,6 +680,27 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
+    # Until a run loop installs its own handler, SIGTERM must still stop the backend we started:
+    # otherwise a stop request during startup leaves an orphan backend (own session).
+    previous_sigterm = signal.signal(signal.SIGTERM, _interrupt_startup)
+    try:
+        return _launch(args, base_url)
+    except KeyboardInterrupt:
+        for proc in list(_SPAWNED_BACKENDS):
+            stop_backend_subprocess(proc)
+        print("Démarrage interrompu : le backend local a été arrêté.", file=sys.stderr)
+        return 130
+    finally:
+        _SPAWNED_BACKENDS.clear()
+        if signal.getsignal(signal.SIGTERM) is _interrupt_startup:
+            signal.signal(signal.SIGTERM, previous_sigterm)
+
+
+def _interrupt_startup(_signum, _frame) -> None:
+    raise KeyboardInterrupt
+
+
+def _launch(args: argparse.Namespace, base_url: str) -> int:
     qt_mode = not args.backend_only and not args.browser and has_qt_webengine()
     guard = None
     if qt_mode:

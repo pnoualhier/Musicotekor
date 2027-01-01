@@ -117,7 +117,12 @@ def _never_touch_real_user_dirs(tmp_path_factory: pytest.TempPathFactory, monkey
         monkeypatch.setenv(var, str(root / var.lower()))
     for var in ("CONFIG_DIR", "DATA_DIR", "LOG_DIR", "CACHE_DIR", "CONFIG_FILE", "DB_PATH", "BACKUPS_DIR"):
         monkeypatch.delenv(f"MUSICOTHEQUE_{var}", raising=False)
+    monkeypatch.delenv("MUSICOTEKOR_STATE_DIR", raising=False)
     monkeypatch.setenv("MUSICOTEKOR_MPRIS", "0")
+    # Tests never contact GitHub: an accidental update check fails at once on a closed local port.
+    from backend.utils import updates
+
+    monkeypatch.setattr(updates, "LATEST_RELEASE_API_URL", "http://127.0.0.1:9/never-github")
 
 
 @pytest.fixture

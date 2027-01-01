@@ -4,6 +4,7 @@ import {
   Disc3,
   Heart,
   Home,
+  Info,
   ListMusic,
   Mic2,
   Moon,
@@ -36,6 +37,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
   { id: 'culture', label: 'Culture', icon: BookOpen },
   { id: 'discovery', label: 'Discovery', icon: Compass },
   { id: 'settings', label: 'Paramètres', icon: Settings },
+  { id: 'system', label: 'Système', icon: Info },
 ];
 
 export function Sidebar({

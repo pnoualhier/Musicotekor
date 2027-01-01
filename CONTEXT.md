@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | 🔐 **Respect des fichiers audio — écriture de tags uniquement volontaire** | Jamais de déplacement, copie, renommage, suppression, ni modification des données sonores. Scan, indexation, lecture, streaming, analyse, Culture, Discovery, doublons et sauvegardes ouvrent les fichiers en `rb` uniquement et **n'écrivent jamais** dedans. Toute donnée nouvelle (favoris, notes, pochettes en cache, corrections en base…) va **dans SQLite ou en XDG**. **Seule exception** : l'éditeur de tags (`TagEditorModal.tsx` → `PATCH /api/library/tracks/{id}/metadata` → `write_track_tags()`), sur action explicite de l'utilisateur : affichage des changements (ancienne → nouvelle valeur), case de confirmation, `confirm_write: true` obligatoire côté API (sinon 400), chemin limité aux emplacements autorisés (sinon 403), **seuls les champs modifiés sont envoyés**, 11 champs texte au maximum, puis réindexation depuis le disque. Voir le [§3.13](#313--stabilisation--30122026-en-pause). |
 | 2 | 🏠 **Local uniquement** | Backend sur `127.0.0.1:8765`, dev Vite sur `127.0.0.1:5173`. Pas d'exposition réseau. |
-| 3 | 🌐 **100 % hors ligne** | Aucune police, image, pochette ou script téléchargé. Pas de télémétrie, pas de cloud. |
+| 3 | 🌐 **100 % hors ligne** | Aucune police, image, pochette ou script téléchargé. Pas de télémétrie, pas de cloud. **Seule exception** (décision utilisateur du 01/01/2027) : « Vérifier les mises à jour » (menu Système), **uniquement sur clic**, lit `api.github.com/repos/pnoualhier/Musicotekor/releases/latest`, n'envoie aucune donnée personnelle, n'installe rien. |
 | 4 | 🐧 **Debian Linux** comme cible | Conventions XDG, inotify, paquets `apt`, moteurs audio Debian, fichier `.desktop`. |
 | 5 | 💽 **Disques amovibles** | Une piste sur un disque absent est marquée `missing` (avec `missing_since`), **jamais supprimée** ; elle redevient `present` à la reconnexion. |
 | 6 | 🇫🇷 **Langue** | Interface, messages d'erreur API et documentation en français. Code et identifiants en anglais. |
@@ -454,7 +454,7 @@ Rapport complet : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIA
 git pull --rebase
 cd Musicotheque
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 57 passed (Core, Culture, Discovery, raccordements, Phase 1)
+./scripts/run_tests.sh       # attendu : 71 passed (Core, Culture, Discovery, raccordements, Phase 1, Système)
 ./scripts/launch.sh          # fenêtre desktop, ou --browser
 ```
 

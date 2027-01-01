@@ -13,9 +13,9 @@
 ![Qt](https://img.shields.io/badge/PySide6-Qt%20WebEngine-41CD52?logo=qt&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
 [![CI](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pnoualhier/Musicotekor/actions/workflows/ci.yml)
-![Tests backend](https://img.shields.io/badge/pytest-57%20passed-brightgreen?logo=pytest&logoColor=white)
+![Tests backend](https://img.shields.io/badge/pytest-71%20passed-brightgreen?logo=pytest&logoColor=white)
 ![Debian](https://img.shields.io/badge/paquet-.deb%20Debian%2013-A81D33?logo=debian&logoColor=white)
-![Tests frontend](https://img.shields.io/badge/vitest-5%20passed-brightgreen?logo=vitest&logoColor=white)
+![Tests frontend](https://img.shields.io/badge/vitest-8%20passed-brightgreen?logo=vitest&logoColor=white)
 ![Offline](https://img.shields.io/badge/mode-100%25%20hors%20ligne-2E7D32)
 ![Tags](https://img.shields.io/badge/tags-%C3%A9criture%20sur%20confirmation-455A64)
 ![Stabilisation](https://img.shields.io/badge/stabilisation-termin%C3%A9e-success)
@@ -67,6 +67,7 @@
 | 📜 | **Playlists** : création, renommage, suppression, ajout/retrait, réorganisation |
 | 🔎 | **Recherche globale** instantanée `Ctrl+K` (morceaux, artistes, albums, genres, fichiers) |
 | 🌗 | **Thèmes** sombre / clair persistants |
+| ℹ️ | **Système** : version installée, date de sortie, et bouton **« Vérifier les mises à jour »** (uniquement sur clic, rien n'est installé automatiquement) |
 | 🖥️ | **Application desktop** PySide6 + Qt WebEngine, avec repli automatique vers le navigateur |
 | 📡 | **WebSocket** : progression des scans, watcher, état du lecteur, notifications |
 | 📖 | **Culture musicale (Chansonor)** : 577 artistes, 397 albums, 870 chansons, 53 analyses, encyclopédie, glossaire, chronologie, parcours guidés — reliés directement à vos fichiers locaux |
@@ -426,7 +427,7 @@ tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/s
 - 🚫 Refus d'indexer `/` et les répertoires système (`/etc`, `/usr`, `/proc`, `/sys`, `/dev`…)
 - 📏 Confinement `realpath` pour les flux audio, les pochettes et les fichiers statiques du frontend (anti path traversal)
 - 🔐 Fichiers audio ouverts en `rb` pour le scan, l'indexation, la lecture et le streaming ; **une seule** route peut écrire dans un fichier : `PATCH /api/library/tracks/{id}/metadata`, refusée (400) sans `confirm_write: true`, limitée aux emplacements autorisés (403)
-- 🌐 100 % hors ligne : aucune police, image ou pochette téléchargée
+- 🌐 100 % hors ligne : aucune police, image ou pochette téléchargée. **Seule exception, à votre demande** : le bouton « Vérifier les mises à jour » (menu Système) lit la liste publique des versions sur GitHub, sans donnée personnelle, et n'installe rien
 - 💉 SQL paramétré via l'ORM
 
 ---
@@ -441,10 +442,10 @@ cd Musicotheque && ./scripts/run_tests.sh
 
 | Suite | Local (Debian 13.8) | CI GitHub |
 |---|---|---|
-| 🐍 `pytest` (backend, 11 fichiers) | **57 passed**, 0 failed, 0 skipped | voir le badge CI (Python 3.11 et 3.13) |
+| 🐍 `pytest` (backend, 13 fichiers) | **71 passed**, 0 failed, 0 skipped | voir le badge CI (Python 3.11 et 3.13) |
 | 📦 Paquet Debian (conteneurs `debian:trixie`) | construction : 56 passed + 1 ignoré (bibliothèques Debian) · inspection 26/26 · installation → purge 37/37 · graphique 22/22 | jobs `deb`, `deb-install`, `deb-gui` |
 | ⚛️ `npm run lint` + `npm run build` | ✅ (⚠️ bundle JS 587 kB > 500 kB) | ✅ |
-| 🧪 `npm test` (Vitest) | **5 passed** | ✅ 5 passed |
+| 🧪 `npm test` (Vitest) | **8 passed** | ✅ |
 
 > Avant la stabilisation : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Rapport complet : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md).
 
@@ -461,6 +462,8 @@ cd Musicotheque && ./scripts/run_tests.sh
 | `test_tag_policy.py` | Politique des tags : scan sans modification, seuls les champs envoyés écrits, total conservé, fichier protégé → 403, absent → 404 |
 | `test_cross_module_integration.py` | Raccordements Core ↔ Culture ↔ Discovery : scénarios A–D et persistance après redémarrage |
 | `test_desktop_integration.py` | Phase 1 : dossiers XDG (ancien nom réutilisé sans déplacement), verrou du backend après plantage, migrations (sauvegarde obligatoire, échec atomique), MPRIS ↔ lecteur Core sur D-Bus privé, notifications, instance unique, fichiers de packaging |
+| `test_system_info.py` | Écran Système : version et date de sortie cohérentes avec le paquet, vérification des mises à jour contre un faux GitHub local (à jour, nouvelle version, hors ligne, erreurs HTTP), aucune requête sans clic, aucune donnée personnelle envoyée |
+| `test_launcher_signals.py` | Le lanceur arrêté pendant le démarrage ne laisse jamais de backend orphelin |
 | `packaging/tests/*.sh` | Paquet : structure, installation, mise à jour, remove, purge, fenêtre Qt (Xvfb) |
 | `frontend/src/components/__tests__/` | Vitest : seuls les champs modifiés sont envoyés à l'éditeur de tags |
 

@@ -32,6 +32,7 @@ import { GenresView } from './views/GenresView';
 import { HomeView } from './views/HomeView';
 import { PlaylistsView } from './views/PlaylistsView';
 import { SettingsView } from './views/SettingsView';
+import { SystemView } from './views/SystemView';
 
 const THEME_STORAGE_KEY = 'musicotheque-theme';
 
@@ -728,6 +729,8 @@ export default function App() {
                 onNotify={notify}
               />
             )}
+
+            {section === 'system' && <SystemView onNotify={notify} />}
           </main>
         </div>
 

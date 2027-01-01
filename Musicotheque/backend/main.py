@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from backend import __version__
 from backend.api.dependencies import AppServices
-from backend.api.routes import culture, discovery, library, player, playlists, scanner, settings
+from backend.api.routes import culture, discovery, library, player, playlists, scanner, settings, system
 from backend.api.websocket import WebSocketManager
 from backend.core.library_manager import LibraryManager
 from backend.discovery.service import DiscoveryService
@@ -218,6 +218,7 @@ def create_app(
     app.include_router(player.router)
     app.include_router(playlists.router)
     app.include_router(settings.router)
+    app.include_router(system.router)
 
     # Serve built offline React frontend when Musicotheque/frontend/dist exists.
     frontend_dist = _PROJECT_ROOT / "frontend" / "dist"
