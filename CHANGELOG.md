@@ -6,15 +6,29 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ---
 
+> Les trois sections « Non publié » ci-dessous formeront la prochaine version. La dernière publiée est la **1.0.2**.
+
 ## [Non publié] — 📱 Accès depuis le téléphone
 
 #### ✨ Ajouté
-- **Écouter depuis un téléphone** du même réseau Wi-Fi, ou s'en servir de télécommande. Désactivé par défaut ; association par QR code ; actions limitées. Voir [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md).
+- **Écouter depuis un téléphone** du même réseau Wi-Fi, ou s'en servir de télécommande. Désactivé par défaut ; association par QR code ou par code ; actions limitées. Voir [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md).
+- **« Écouter ici »** : le son passe de l'ordinateur au téléphone, avec la même file et le même historique. Il revient sur l'ordinateur, en pause, si la page se ferme.
+- **Téléphones associés** : liste dans les Paramètres, retrait immédiat.
 - **Affichage adapté aux écrans étroits** : menu repliable, barre de lecture compacte, listes sans débordement.
 
 #### 🐛 Corrigé
 - Le navigateur pouvait garder une ancienne page d'entrée après une mise à jour.
 - Une page qui ne répondait plus pouvait retarder les autres.
+
+#### 🔒 Sécurité
+- Le serveur habituel reste sur `127.0.0.1`. L'accès passe par une seconde entrée, port 8766, ouverte seulement s'il est activé. Échanges non chiffrés : à réserver à un réseau de confiance.
+
+#### ⚠️ Pas encore essayé
+- Un vrai téléphone, un iPhone, l'écoute écran verrouillé.
+
+#### 📝 Documentation
+- Point de reprise et liste complète des étapes suivantes dans [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire) ; README complété.
+- Conseil corrigé : si le port 8765 est occupé, utiliser 8770, car 8766 sert au téléphone.
 
 ---
 

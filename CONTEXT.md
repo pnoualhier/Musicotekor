@@ -2,7 +2,15 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **02/01/2027** — **Phase 3 terminée**, sur la branche `phase-3`, non publiée ([§3.17](#317-️-phase-3--02012027)). Avant : **Phase 2 terminée** et fusionnée dans `main` ([§3.16](#316-️-phase-2--01012027)). Avant : **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
+> Dernière mise à jour : **02/01/2027 au soir**.
+>
+> | Où en est-on ? | |
+> |---|---|
+> | ✅ Terminé | Missions 1 et 2, Culture, Discovery, Core, stabilisation, Phase 1 (paquet Debian), Phase 2, **Phase 3**, **accès depuis le téléphone** |
+> | 🌿 Dans Git | Phase 3 et téléphone sur la branche **`phase-3`**, poussée ; **pas encore dans `main`** ; CI pas encore passée dessus |
+> | 📦 Publié | **v1.0.2**, sans les Phases 2 et 3 ni le téléphone |
+> | ▶️ **Reprendre ici** | [§6, étape 1](#6--ce-quil-reste-à-faire), puis les commandes du [§7](#7-️-reprendre-le-travail-rapidement) |
+> | 🚫 Pas commencé | Aucune Phase 4. Ne pas en commencer sans cadrage de l'utilisateur |
 
 ---
 
@@ -42,7 +50,12 @@
 | `e2c889f` | Tag **v1.0.0** : première GitHub Release avec le `.deb` (test d'installation : arrêt du backend contrôlé et diagnostiqué). |
 | `1565acd` | **v1.0.1** : licence **MIT** (`LICENSE`, `debian/copyright`), versions alignées en 1.0.1, procédure de release documentée. |
 | `3371adf` | Écran **Système** (version, date de sortie, vérification manuelle des mises à jour), liens `https` vers le navigateur, correction du backend orphelin. |
-| *(ce commit)* | **v1.0.2** : versions alignées, release publiée avec ce paquet. |
+| tag `v1.0.2` | **v1.0.2** : versions alignées, release publiée avec ce paquet. Essayée et validée par l'utilisateur sur son bureau le 01/01/2027. |
+| `d4f932f` | **Phase 2** fusionnée dans `main` (demande de fusion n° 1, CI 7/7). Voir §3.16. |
+| `8ff3ab4` | Cadrage de la Phase 3 ajouté à ce fichier (§8.3). |
+| `146fb09` | **Phase 3** complète (3A à 3G), migration 008. Branche `phase-3`. Voir §3.17. |
+| `49daf61` | **Accès depuis le téléphone**. Branche `phase-3`. Voir §3.18. |
+| *(commit suivant)* | Ce point de reprise, README et CHANGELOG. |
 
 - 🌐 Dépôt : `https://github.com/pnoualhier/Musicotekor`, branche `main`.
 - 🤖 Le projet est développé en partie dans **Google AI Studio** : les fichiers racine (`index.html`, `src/`, `package.json` « react-example », `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`) servent à l'**aperçu AI Studio**. Depuis la Mission 2, `src/App.tsx` et `src/index.css` **réexportent** `Musicotheque/frontend/src`. Ils ne sont **pas** utilisés par l'application locale.
@@ -52,7 +65,9 @@
 
 ## 3. ✅ Ce qui a été fait
 
-Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1.0.2` (`backend/__init__.py`), frontend `1.0.2` (`frontend/package.json`).
+Tout le code de l'application est dans **`Musicotheque/`**. Version affichée : `1.0.2` partout, **à augmenter avant la prochaine publication** (§6, étape 4).
+
+> Les §3.1 à §3.16 décrivent chaque étape **telle qu'elle était à sa date**. En cas d'écart, le §3.17, le §3.18 et le code font foi.
 
 ### 3.1 🏗️ Mission 1 — Backend (`Musicotheque/backend/`)
 
@@ -78,7 +93,23 @@ Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1
 | `player/engine_factory.py` | `vlc`, `qt`, `mpv` (IPC), `ffplay`, `null` ; détection et sélection auto. |
 | `utils/` | `paths.py` (XDG + overrides), `config.py` (écriture atomique), `security.py` (emplacements interdits, confinement, `Origin`/`Host`), `logger.py` (rotatif). |
 
-### 3.2 🗄️ Base de données (9 tables)
+**Ajoutés ensuite**
+
+| Module | Rôle |
+|---|---|
+| `culture/`, `discovery/` | Modules Culture (§3.11) et Discovery (§6.9) |
+| `database/backup.py` | Sauvegardes et restauration (§3.12) |
+| `core/` | `cover_cache`, `m3u` et `playlist_io` (playlists M3U), `missing_tracks` (purge), `lyrics`, `replaygain`, `artist_images`, `search_index` (FTS5) ; Phase 3 : `personal` (étoiles, tags, annotations), `file_facts` |
+| `discovery/` (Phase 3) | `smart_rules` (règles), `periods` (périodes), `export` (CSV, JSON) |
+| `player/` | `mpris` (Phase 1) ; Phase 3 : `equalizer`, `browser_engine` |
+| `remote/` et `api/routes/remote.py` | Accès depuis le téléphone : `devices`, `gate`, `access` (§3.18) |
+| `utils/` (Phase 3) | `appearance`, `text_fold` |
+| `desktop/` | `integration.py` (Phase 1), `texts.py` (français et anglais, Phase 3) |
+
+### 3.2 🗄️ Base de données (31 tables, migrations 001 à 008)
+
+Les 9 tables d'origine :
+
 
 | Table | Contenu clé |
 |---|---|
@@ -92,7 +123,18 @@ Tout le code de l'application est dans **`Musicotheque/`**. Version : backend `1
 | `scan_history` | type, statut, dates, compteurs, résumé d'erreurs |
 | `application_settings` | `key`, `value_json`, `description` |
 
-Migrations : **001** schéma initial + index ; **002** colonne `tracks.is_favorite` + index `ix_tracks_is_favorite` (idempotente via `PRAGMA table_info`).
+| Migration | Apport |
+|---|---|
+| **001** | Schéma initial et index |
+| **002** | `tracks.is_favorite` |
+| **003** | 12 tables Culture |
+| **004** | 7 tables Discovery |
+| **005** | Colonnes Core de `tracks` et `scan_history` (§3.12) |
+| **006** | `track_replaygain`, `artist_images` (caches) |
+| **007** | Recherche plein texte `tracks_fts`, tenue par des déclencheurs, et index de tri |
+| **008** | `track_lyrics_presence` (cache) |
+
+**Prochaine libre : 009.** L'accès depuis le téléphone n'en a pas demandé. Revenir de la Phase 3 à la 1.0.1 a été essayé sur une base de test : l'ancienne version l'ouvre et lit encore les morceaux.
 
 ### 3.3 🎨 Mission 2 — Frontend (`Musicotheque/frontend/`)
 
@@ -136,24 +178,27 @@ React 19 · TypeScript 5 · Vite 6 · Tailwind 4 · lucide-react. Dev sur `127.0
   - `GET /api/library/tracks` : tri via **`sort_by`** et **`sort_dir`** (`asc`/`desc`), **pas** `sort`/`order`.
   - `POST /api/library/tracks/{id}/favorite` : corps JSON optionnel **`{"is_favorite": bool}`** (pas `favorite`) ; omis = bascule.
   - `POST /api/player/play` : corps JSON `{"track_id"?: int, "queue_ids"?: int[], "start_index"?: int}` (pas `queue_track_ids`).
+  - Une route nouvelle est **refusée au téléphone** par défaut (§3.18).
   - `GET/PUT /api/player/queue`, `POST /queue/add`, `DELETE /queue/{index}`, `POST /queue/clear` : la réponse retourne **`items`** (liste d'IDs) et **`tracks`** (pistes hydratées), **pas** `track_ids`.
-- WebSocket : `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`action`: `location_added`, `location_updated`, `location_removed`, `scan_completed`, `added`, `updated`, `missing`, `unavailable`, `reconnected`, `favorite_updated`).
+- WebSocket : `track_played`, `scan_progress`, `scan_completed`, `watcher_event` (`created`, `modified`, `moved`, `deleted`, `location_disconnected`, `location_reconnected`, `location_unavailable`, `watcher_started`, `inotify_limit`, `watcher_error`), `player_state`, `library_notification` (`action`: `location_added`, `location_updated`, `location_removed`, `scan_completed`, `added`, `updated`, `missing`, `unavailable`, `reconnected`, `favorite_updated`).
 
 ### 3.7 ⚙️ Configuration (`config/config.json` → `~/.config/musicotekor/`, ou `~/.config/musicotheque/` s'il existe déjà)
 
 - `locations`, `supported_extensions` (9 formats), `excluded_directories`, `exclude_hidden_files: true`, `follow_symlinks: false`.
 - `watcher` : debounce 1 s, stabilité 0,4 s × 2 (timeout 30 s), resync 300 s, check déconnexion 10 s, 5 redémarrages max, backoff 5 s.
 - `player` : `preferred_engine: auto`, volume 80, `repeat_mode: off`, `shuffle: false`, `restore_queue: false`.
+- `player`, depuis : `gapless`, `crossfade_enabled`, `crossfade_seconds`, `normalization`, `preamp_db`, `prevent_clipping` (Phase 2) ; `eq_enabled`, `eq_profile`, `eq_bands`, `eq_profiles` (Phase 3).
+- `appearance` et `general.language` (Phase 3) ; `remote` : `enabled: false`, `port: 8766` (téléphone). Les téléphones associés sont dans `remote_devices.json`, à côté, lisible par l'utilisateur seul.
 - `server` : `127.0.0.1:8765`, `allowed_origins` (5173, 3000, 8765 sur `127.0.0.1` et `localhost`).
 - `general` : `fr`, log `INFO`, pagination 50 / max 500.
 
 ### 3.8 🔒 Sécurité implémentée
 
-Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements système refusés · confinement `realpath` (audio, pochettes, `frontend/dist`, routes `api/`, `ws`, `docs`, `openapi.json`, `redoc` exclues du fallback SPA) · lecture seule `rb` · SQL paramétré · WebEngine restreint au local · pochette servie avec `X-Content-Type-Options: nosniff`.
+Loopback · `Host` + `Origin` (HTTP & WS) · pas de CORS `*` · emplacements système refusés · confinement `realpath` (audio, pochettes, `frontend/dist`, routes `api/`, `ws`, `docs`, `openapi.json`, `redoc` exclues du fallback SPA) · lecture seule `rb` · SQL paramétré · WebEngine restreint au local · pochette servie avec `X-Content-Type-Options: nosniff`. Téléphone : seconde entrée à part, voir §3.18.
 
 ### 3.9 🧪 Tests — historique
 
-> ⚠️ **État actuel : voir §3.13** (31 passed le 30/12/2026). Ci-dessous, l'état du 28/12/2026, avant Culture/Discovery/Core.
+> ⚠️ **État actuel : voir §3.19.** Ci-dessous, l'état du 28/12/2026, avant Culture/Discovery/Core.
 
 
 - Vérifié sous **Python 3.13.5** (session externe) et dans `Musicotheque/.venv` **Python 3.11.2** (conteneur AI Studio), `ffmpeg` présent :
@@ -289,7 +334,19 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 
 ### 3.17 🎛️ Phase 3 — 02/01/2027
 
-Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md). À savoir avant de modifier :
+Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md).
+
+| Sous-phase | Fait | Document |
+|---|---|---|
+| **3A** | Égaliseur 10 bandes, 8 profils fournis, profils personnels (VLC, mpv, FFplay) | [3A](docs/PHASE_3A_AUDIO_EQUALIZER.md) |
+| **3B** | Playlists intelligentes : 22 critères, ET, OU, groupes, tri, aperçu | [3B](docs/PHASE_3B_SMART_PLAYLISTS.md) |
+| **3C** | Étoiles, tags personnels, annotations, sur un morceau ou une sélection | [3C](docs/PHASE_3C_PERSONAL_RATINGS.md) |
+| **3D** | Statistiques et historique sur une période libre, export CSV et JSON | [3D](docs/PHASE_3D_LISTENING_STATISTICS.md) |
+| **3E** | Thème du système, trois couleurs, taille, densité, colonnes | [3E](docs/PHASE_3E_INTERFACE_CUSTOMIZATION.md) |
+| **3F** | Interface, messages, exports et fenêtre en anglais | [3F](docs/PHASE_3F_INTERNATIONALIZATION.md) |
+| **3G** | Son dans une page de navigateur, MPRIS `Raise` et `TrackList` | [3G](docs/PHASE_3G_BROWSER_MPRIS.md) |
+
+À savoir avant de modifier :
 
 - **Textes** : tout texte visible passe par `tr`, `trn` ou `trServer` (`frontend/src/i18n/`), et par `desktop/texts.py` pour la fenêtre. Un texte sans anglais fait échouer les tests.
 - **Égaliseur** : libVLC baisse le son de 12 dB, FFplay ignore le filtre `equalizer`, `firequalizer` coupe l'enchaînement de mpv. Voir le document 3A.
@@ -306,12 +363,41 @@ Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md). À sav
 
 ### 3.18 📱 Accès depuis le téléphone — 02/01/2027
 
-Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de modifier :
+Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). Demandé par l'utilisateur : « accéder à mon dossier Musique depuis mon téléphone mobile sur le même réseau wifi, sans sortir de mon environnement ».
+
+| Sujet | Ce qui a été fait |
+|---|---|
+| Entrée réseau | Second serveur, port **8766**, démarré seulement si l'accès est activé. Le serveur habituel reste sur `127.0.0.1`. |
+| Association | QR code ou code à 6 chiffres : 5 minutes, une seule fois, annulé après 5 erreurs. 20 téléphones au plus. Retrait immédiat, même pendant un morceau. |
+| Droits | Parcourir, écouter, file, volume, favoris, étoiles, tags personnels, annotations, radios, jeux. Rien d'autre. |
+| Son | « Écouter ici » l'envoie au téléphone ; sinon télécommande. Il revient au PC, en pause, si la page se ferme ou ne répond plus (6 s environ). |
+| Affichage | Menu repliable, barre compacte, listes sans débordement ; commandes prévues pour l'écran verrouillé (`mediaSession`). |
+| Corrigé en route | Le navigateur pouvait garder une ancienne page d'entrée ; une page endormie pouvait retarder les autres. |
+
+À savoir avant de modifier :
 
 - **Une route ajoutée est fermée au téléphone** tant qu'elle n'est pas dans `ALLOWED` (`backend/remote/gate.py`). Ne jamais ouvrir l'écriture des tags, les réglages, les dossiers ni les sauvegardes.
 - Côté interface, `isPhone` (`utils/phone.ts`) et la classe `computer-only` masquent ce qui est réservé à l'ordinateur. La mise en page, elle, dépend de la largeur (`md:`), pas de l'appareil.
 - Le son est **prêté** (`lend_output`, `take_back_output`) : le moteur de l'ordinateur est gardé, et `preferred_engine` ne change jamais.
 - L'adresse proposée vient des vraies cartes réseau : la route par défaut peut être celle d'un VPN.
+- Le port 8766 est pris par cette entrée : ne pas le donner au serveur habituel (`--port`).
+- La page est en HTTP : les fonctions que les navigateurs réservent à HTTPS (installation comme application, fonctionnement hors ligne) n'y sont pas disponibles.
+
+### 3.19 🧪 État vérifié au 02/01/2027
+
+Exécuté sur cette machine, **pas encore par la CI**.
+
+| Suite | Résultat |
+|---|---|
+| `pytest`, environnement de développement | **336 réussis** : 313 et 23 pour le téléphone |
+| `pytest`, bibliothèques de Debian 13 | **334 réussis, 3 ignorés** |
+| Son réel sur une sortie virtuelle enregistrée | 37 réussis : VLC 18, mpv 10, FFplay 9 (avant le travail sur le téléphone, non rejoués depuis) |
+| Vitest, TypeScript, construction | **104 réussis**, sans erreur |
+| Playwright, parcours | **28** : 17 généraux, 5 avec le son dans la page, 6 pour le téléphone |
+| Playwright, accessibilité | **36**, sans violation |
+| Paquet : contenu · mise à jour depuis 1.0.1 puis purge · fenêtre Qt | **29 · 45 · 25** contrôles réussis |
+
+**Jamais essayé** : un vrai téléphone, un iPhone, l'écran verrouillé, Firefox, Orca, l'égaliseur et le fondu sur une vraie carte son, la tâche CI `audio`.
 
 ---
 
@@ -346,25 +432,128 @@ Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de mo
 | 6 | ✅ ~~Doublons sans interface~~ | **Corrigé le 30/12/2026** (Core) : panneau lecture seule dans `SettingsView.tsx` avec modes `metadata`, `probable`, `size` et `exact`. |
 | 7 | ✅ ~~Pochettes non mises en cache~~ | **Corrigé le 30/12/2026** (Core) : cache XDG (`cover_cache.py`), pochettes de dossier (`cover.jpg`/`folder.jpg`/`front.jpg`/`album.jpg`) et purge dans `SettingsView.tsx`. |
 | 8 | 🔊 Moteurs réels en CI | VLC, mpv et FFplay sont testés avec une sortie virtuelle enregistrée (`scripts/run_audio_tests.sh`). |
-| 9 | 🧪 Tests frontend minimes | Vitest ajouté le 30/12/2026 (5 tests sur l'éditeur de tags) ; pas encore de tests de vues/composants (pas de jsdom/Testing Library) ni d'E2E. |
+| 9 | ✅ ~~Tests frontend minimes~~ | **Traité en Phase 2** : Vitest avec Testing Library, et Playwright. |
 | 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
 | 11 | 📏 Bornes de versions | `websockets<16`, `pytest<9`, `watchdog<7`, etc. à revoir. |
-| 12 | 🔐 Pas d'authentification | Tout processus local peut appeler l'API ; acceptable en mono-utilisateur, à réévaluer. |
+| 12 | 🔐 Pas d'authentification en local | Tout processus de l'ordinateur peut appeler l'API ; acceptable en mono-utilisateur, à réévaluer. Le téléphone, lui, doit être associé. |
 | 13 | 📜 ~~Pas de licence~~ | **MIT** depuis la 1.0.1 (31/12/2026). Seul `src/App.tsx` (enveloppe AI Studio, hors paquet) garde son en-tête Apache-2.0 d'origine ; le catalogue Chansonor reste une donnée tierce, hors MIT. |
 | 14 | ✅ ~~Pas de CI~~ | `.github/workflows/ci.yml` ajouté le 31/12/2026 (§3.14). |
 | 15 | 🐛 ~~Écritures Culture/Discovery jamais persistées~~ | **Corrigé le 30/12/2026** (§3.13). Leçon : **toute écriture doit utiliser `db.session(write=True)`** — à vérifier en revue de code et idéalement par un test/lint. |
 | 16 | ✅ Lecture parallèle dans le blind test | **Exception conservée** (décision du 31/12/2026, §4 n° 6) ; conditions garanties par `test_blind_test_exception_does_not_touch_core_player_or_history`. |
-| 17 | 📦 Bundle frontend lourd | `index-*.js` = 587 kB (138 kB gzip), avertissement Vite > 500 kB. Découpage (`import()` dynamique des vues Culture/Discovery) à envisager plus tard — hors périmètre de la stabilisation. |
+| 17 | 📦 Bundle frontend | Découpé en Phase 3 : 471 ko et 238 ko, anglais à part (102 ko). Les vues Culture et Discovery ne sont pas chargées séparément. |
 | 18 | ✍️ Éditeur de tags — cas limites | ✅ Fichier protégé → 403 et total conservé (31/12/2026). Reste : écriture non atomique (Mutagen écrit en place). |
 | 19 | 🧪 Tests désalignés venus d'AI Studio | Les tests Culture/Discovery/Core avaient été écrits sans pouvoir être exécutés (pas de `.venv` dans le conteneur AI Studio) : **toujours exécuter `./scripts/run_tests.sh` sous Debian avant de considérer une fonctionnalité validée**. |
+| 20 | 🧪 Charger l'application pour un essai | `create_app()` sans dossiers isolés vise les **vraies** données de l'utilisateur. Toujours définir `MUSICOTHEQUE_CONFIG_DIR`, `_DATA_DIR`, `_CACHE_DIR`, `_LOG_DIR` et `_BACKUPS_DIR`, comme `tests/conftest.py`. |
+| 21 | 🔊 Port et sortie audio réels | Ne jamais utiliser le port 8765, la sortie audio ni le bus de session de l'utilisateur pendant les tests. |
+| 22 | 🎵 Tests de son réel | Sensibles à la charge. Blanc maximal admis avec VLC porté à 0,2 s en Phase 3 : la variation existait déjà sur `main`. |
 
 ---
 
 ## 6. 🚧 Ce qu'il reste à faire
 
+Liste complète, dans l'ordre conseillé. **Qui** : 👤 l'utilisateur, 🤖 Claude, ❓ une décision de l'utilisateur est nécessaire avant.
+
+### Étape 1 — Faire passer la CI et fusionner
+
+- [ ] ❓🤖 Ouvrir la demande de fusion `phase-3` → `main`. La CI ne se lance **pas** sur une branche seule : il faut cette demande, ou « Run workflow ».
+- [ ] 🤖 Suivre la CI et corriger ce qui échoue. À surveiller, car jamais exécuté là-bas : `phone.spec.ts` (passe par l'adresse réseau de la machine) et `browser-output.spec.ts` (son décodé par la page).
+- [ ] 🤖 Lancer une fois la tâche `audio` (« Run workflow » seulement) : VLC, mpv, FFplay. Jamais lancée depuis la Phase 2.
+- [ ] ❓🤖 Fusionner quand tout est vert. Noter ensuite les numéros d'exécution ici et dans `docs/PHASE_3_FINAL_REPORT.md`, qui indique « CI non exécutée ».
+
+### Étape 2 — Essayer l'accès depuis un vrai téléphone
+
+Paquet d'essai déjà construit sur l'ordinateur de l'utilisateur : `dist-deb/musicotekor_1.0.3~test1_all.deb` (ignoré par Git ; contient la Phase 3 et le téléphone). Ce paquet précis n'a pas été rejoué dans les contrôles, qui portent sur le même code en version 1.0.2. Mise en route et dépannage : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md).
+
+- [ ] 👤 Scanner le QR code avec l'appareil photo, puis associer.
+- [ ] 👤 « Écouter ici » : le son sort du téléphone et s'arrête sur le PC.
+- [ ] 👤 **Écran verrouillé** : la musique continue, et passe seule au morceau suivant. *Point le plus incertain.*
+- [ ] 👤 Commandes sur l'écran verrouillé, casque Bluetooth, appel entrant.
+- [ ] 👤 Télécommande seule : son sur le PC, commandes sur le téléphone.
+- [ ] 👤 Fermer la page, puis perdre le Wi-Fi : le son revient sur le PC, en pause.
+- [ ] 👤 Retirer le téléphone depuis les Paramètres : l'accès est coupé aussitôt.
+- [ ] 👤 Un iPhone avec Safari, si possible. Le volume ne s'y règle qu'avec les boutons.
+- [ ] 👤 Un VPN ou un pare-feu actif : vérifier que le réseau local reste joignable, port TCP 8766.
+- [ ] 🤖 Corriger ce que ces essais révèlent, avec un test quand c'est possible.
+
+### Étape 3 — Essayer les Phases 2 et 3 sur le vrai bureau
+
+La v1.0.2 y a été validée le 01/01/2027. Restent les nouveautés :
+
+- [ ] 👤 Mise à jour depuis la version installée : les migrations manquantes s'appliquent, avec une sauvegarde automatique. Vérifier favoris, playlists et historique.
+- [ ] 👤 Égaliseur, enchaînement et fondu à l'oreille, sur une vraie carte son et avec PipeWire.
+- [ ] 👤 Son dans le navigateur ; le panneau multimédia peut montrer deux lecteurs.
+- [ ] 👤 MPRIS : ramener la fenêtre (`Raise`), liste des morceaux, touches multimédias. GNOME n'affiche pas `TrackList`.
+- [ ] 👤 Anglais, thèmes et tailles dans la fenêtre de bureau.
+- [ ] 👤 Autres environnements : KDE, Xfce, Wayland, GNOME avec AppIndicator.
+
+### Étape 4 — Publier une nouvelle version
+
+Procédure : [`docs/PACKAGING_DEBIAN.md`](docs/PACKAGING_DEBIAN.md) §7.
+
+- [ ] ❓ Choisir le numéro. Proposition : **1.1.0**, car les ajouts sont nombreux. Il doit dépasser `1.0.3~test1` pour remplacer le paquet d'essai.
+- [ ] 🤖 L'aligner à cinq endroits : `backend/__init__.py` (version et date), `frontend/package.json`, `package-lock.json`, `debian/changelog`, `CHANGELOG.md` (les trois sections « Non publié »). `tests/test_system_info.py` contrôle la concordance.
+- [ ] 🤖 Mettre à jour le README (badge, commande d'installation) et `docs/INSTALLATION_DEBIAN.md`.
+- [ ] ❓🤖 Publier le paquet **produit par la CI**, avec sa somme SHA-256, après accord.
+- [ ] 👤 Tester « Vérifier les mises à jour » depuis l'ancienne version.
+
+### Étape 5 — Défauts mineurs connus
+
+- [ ] Messages affichés avant l'ouverture de la fenêtre, et refus d'un dossier ajouté par le menu : toujours en français (3F).
+- [ ] Réglages lents à répondre (plus de 3 s) au démarrage : l'interface s'affiche en français (3F).
+- [ ] Le type d'une radio récente s'affiche sous son nom technique.
+- [ ] Deux fenêtres ouvertes ne se transmettent pas l'apparence choisie (3E).
+- [ ] Pas d'étoiles dans la barre de lecture (3C).
+- [ ] Un tag personnel déjà posé garde sa langue (3F).
+- [ ] L'analyse fait une requête par fichier nouveau ou modifié (2D).
+- [ ] Une recherche sans résultat parcourt toute la bibliothèque : 140 ms à 100 000 morceaux (2D).
+- [ ] « love » ne trouve pas « glove » si un mot commence par « love » (2D).
+- [ ] Les titres accentués sont classés après « Z » (2D).
+- [ ] Une purge laisse les artistes et albums devenus vides (2A).
+- [ ] Un nom de fichier contenant un saut de ligne ne peut pas être exporté en M3U : il est signalé (2A).
+- [ ] Avec VLC, le fondu finit 1,4 s avant la fin du morceau, 2,2 s en Ogg Vorbis (2C).
+- [ ] Statistiques sur 30 jours et pages d'historique un peu plus lentes qu'avant la Phase 3 (3D).
+- [ ] Après un changement d'adresse de l'ordinateur, le téléphone doit être associé de nouveau.
+
+### Étape 6 — Qualité et tests manquants
+
+- [ ] Firefox ; lecteur d'écran Orca ; relecture de l'anglais par une personne anglophone.
+- [ ] Quiz et radio par décennie **sans catalogue Culture** : pas de test dédié.
+- [ ] Migration depuis une base **antérieure** à 1.0.2 : essayée à la main depuis la 1.0.1 (paquet et base de test), pas de test permanent sur une base d'époque.
+- [ ] Enregistrement par la boîte de dialogue Qt (export de playlist) : pas de test automatique.
+- [ ] Avertissement `StarletteDeprecationWarning` (`httpx` et `TestClient`) à chaque suite.
+- [ ] `pyproject.toml`, `ruff`, `mypy`, `pre-commit`, et `eslint`/`prettier` pour l'interface.
+- [ ] Bornes de versions : `websockets<16`, `pytest<9`, `pytest-asyncio<1`, `watchdog<7`, `httpx<1`.
+
+### Étape 7 — Paquet et dépôt
+
+- [ ] ❓ **Mainteneur réel** : `debian/control` et `debian/changelog` utilisent `maintainers@musicotekor.invalid`. Nom et adresse à fournir par l'utilisateur ; ils seront publics.
+- [ ] `lintian` sur le paquet, puis dans la CI.
+- [ ] Reproductibilité du paquet (`reprotest`).
+- [ ] Une seule source pour le numéro de version, au lieu de cinq endroits.
+- [ ] ❓ Dépôt APT, pour des mises à jour par le système.
+- [ ] ❓ **Enveloppe Google AI Studio** à la racine (`package.json` « react-example », `index.html`, `src/`, `metadata.json`, `.env.example`) : la garder ou la supprimer. Si elle reste : `dev` sur `127.0.0.1` au lieu de `0.0.0.0`, retirer `@google/genai`, `express` et `dotenv`, corriger `metadata.json`, aligner Vite et TypeScript avec `Musicotheque/frontend`.
+
+### Étape 8 — Idées, à cadrer avant toute Phase 4
+
+Rien n'est décidé. L'utilisateur choisit et fournit un cadrage ; les règles du §1 et du §8.3 restent valables.
+
+- **Téléphone** : chiffrement (HTTPS local, avec un certificat à accepter), qui permettrait aussi l'installation comme application ; créer ou modifier une playlist ; association conservée après un changement d'adresse. Écouter deux choses à la fois demanderait un second lecteur, contraire à la règle du lecteur unique.
+- **Audio** : limiteur pour l'égaliseur ; calcul du ReplayGain, aujourd'hui seulement lu ; moteur Qt utilisable, qui demande une boucle d'évènements dédiée.
+- **Playlists intelligentes** : plusieurs niveaux de groupes.
+- **Éditeur de tags** : ❓ écriture atomique (copie temporaire puis remplacement) ; cela change l'identité et la date du fichier.
+- **Sécurité** : jeton d'accès local, si l'API doit être protégée des autres programmes de l'ordinateur.
+- **Interface** : autres langues, autres couleurs, chargement séparé de Culture et Discovery.
+- **Écartés pour l'instant**, car contraires au fonctionnement hors ligne : Last.fm, Spotify, YouTube, radios Internet, synchronisation en ligne, télémétrie.
+
+---
+
+### 📚 Archives : listes d'origine
+
+> Gardées pour l'historique (§6.0 à §6.9). Tout ce qui y restait ouvert est repris dans les étapes ci-dessus, **qui font foi**.
+
 ### 6.0 🧪 Mission de stabilisation — reprise
 
-> Historique : le point de reprise actuel est la **Phase 3 (§8)**. Mission mise en pause le 30/12/2026 au soir. Objectifs et règles : §3.13. Ordre conseillé ci-dessous ; cocher au fur et à mesure.
+> Historique. Mission mise en pause le 30/12/2026 au soir. Objectifs et règles : §3.13. Ordre conseillé ci-dessous ; cocher au fur et à mesure.
 
 **Avant tout**
 - [x] `git pull --rebase` puis `./scripts/run_tests.sh` → **40 passed** (31/12) ; `npm ci && npm run build && npm test` → **5 passed**.
@@ -430,7 +619,7 @@ Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de mo
 - [x] 💽 Reliaison d'emplacements / disques déplacés (`POST /api/locations/{id}/relink`) et bouton « Rescanner ce dossier » dans `SettingsView.tsx`.
 - [x] 🧹 Purge **manuelle** des pistes `missing` depuis longtemps (jamais automatique). — Phase 2
 - [x] 📤 Import / export de playlists **M3U/M3U8** (export dans un dossier choisi, jamais dans les dossiers musicaux sans accord). — Phase 2
-- [ ] 🎧 Option de lecture dans le navigateur via `/stream` (utile en mode `--browser` sur une autre sortie audio).
+- [x] 🎧 Lecture dans le navigateur, avec la file et l'historique de Core. — Phase 3G
 
 ### 6.3 🖼️ Pochettes & métadonnées
 
@@ -442,7 +631,7 @@ Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de mo
 
 ### 6.4 🖥️ Intégration desktop Debian
 
-- [x] 🎛️ **MPRIS** (D-Bus) — Phase 1. `LoopStatus`/`Shuffle` en écriture — Phase 2. Reste : `Raise` (via le canal d'instance unique), `TrackList`.
+- [x] 🎛️ **MPRIS** (D-Bus) — Phase 1. `LoopStatus`/`Shuffle` en écriture — Phase 2. `Raise` et `TrackList` — Phase 3G.
 - [x] 🔔 Zone de notification et option « réduire dans la zone de notification » — Phase 1.
 - [x] 💬 Notifications au changement de piste — Phase 1.
 - [x] 🖼️ Icône propre (`packaging/icons/`) — Phase 1.
@@ -478,7 +667,7 @@ Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de mo
 
 ### 6.8 ✨ Idées pour plus tard
 
-Égaliseur · listes intelligentes (règles) · notes/étoiles · statistiques d'écoute avancées · interface multilingue (en) · thèmes supplémentaires · radios/flux · Last.fm (opt-in, contraire au « hors ligne » par défaut) · jeton d'accès local si l'API doit être protégée des autres processus.
+Faits en Phase 3 : égaliseur · listes intelligentes (règles) · notes/étoiles · statistiques d'écoute avancées · interface en anglais · thèmes. Non faits : radios/flux · Last.fm (opt-in, contraire au « hors ligne » par défaut) · jeton d'accès local si l'API doit être protégée des autres processus.
 
 ### 6.9 🧭 Musicotekor Discovery — état & limites restantes
 
@@ -492,30 +681,45 @@ Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de mo
 
 ## 7. ▶️ Reprendre le travail rapidement
 
+**1. Récupérer la branche**
+
 ```bash
-git pull --rebase
-cd Musicotheque
+git switch phase-3 && git pull --rebase
+```
+
+**2. Vérifier que tout marche** (depuis `Musicotheque/`)
+
+```bash
 ./scripts/install.sh --all
-./scripts/run_tests.sh       # attendu : 157 passed, 1 skipped (audio réel, lancé à part)
-./scripts/launch.sh          # fenêtre desktop, ou --browser
+./scripts/run_tests.sh                                   # attendu : 336 réussis, audio réel lancé à part
+cd frontend && npm ci && npm run build && npm test       # attendu : 104 réussis
 ```
 
 ```bash
-cd frontend && npm ci && npm run build && npm test   # attendu : build OK, 48 passed
+npm run test:e2e                                         # depuis Musicotheque/frontend : 64 (28 parcours, 36 accessibilité)
+./scripts/run_audio_tests.sh                             # depuis Musicotheque, machine au calme : 37
 ```
 
+**3. Construire et contrôler le paquet** (depuis la racine)
+
 ```bash
-packaging/docker-build.sh --worktree              # paquet .deb dans dist-deb/ (conteneur Debian 13)
+packaging/docker-build.sh --worktree                     # bibliothèques de Debian 13 : 334 réussis, 3 ignorés
 packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.2_all.deb
 ```
 
-**Prochaine étape :** la **Phase 3** (§8), non commencée. La Phase 2 est dans `main` mais dans aucune release : la dernière publiée est la **v1.0.2**. Restent aussi la **validation sur un vrai bureau** (§6.4) et un **mainteneur** réel (§6.7).
+Un paquet d'essai avec un autre numéro : `MUSICOTEKOR_TEST_VERSION=1.0.3~test2 packaging/docker-build.sh --worktree`. Il est construit **sans** la suite de tests : construire d'abord le paquet normal.
+
+**4. Lancer** : `./scripts/launch.sh` (fenêtre) ou `./scripts/launch.sh --browser`. Une seule instance à la fois utilise la base : fermer d'abord l'application installée.
+
+**Prochaine action : §6, étape 1** (demande de fusion et CI), en parallèle de l'étape 2 (essais sur le téléphone, par l'utilisateur).
+
+**Habitudes de travail** : répondre en français ; ne pas pousser, fusionner ni publier sans demande ; aucun test déclaré réussi sans avoir été exécuté ; ne jamais modifier une migration existante ; tout texte visible a son équivalent anglais ; toujours passer la suite sur les bibliothèques de Debian 13 avant de conclure.
 
 ---
 
 ## 8. ✅ Phase 3 — terminée, non publiée
 
-État au 02/01/2027 : [rapport final](docs/PHASE_3_FINAL_REPORT.md), points à savoir avant de modifier en §3.17. Travail sur la branche `phase-3`. Prochaine migration libre : **009**. Aucune Phase 4 n'est commencée.
+État au 02/01/2027 : [rapport final](docs/PHASE_3_FINAL_REPORT.md), résumé et points à savoir en §3.17, suite en §6. Le cadrage ci-dessous reste utile pour ses **règles**, toujours valables.
 
 ### 8.3 Prompt maître (texte intégral de l'utilisateur)
 

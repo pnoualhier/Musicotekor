@@ -294,7 +294,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz \
 
 ## 🔒 Sécurité intégrée
 
-- 🏠 Écoute restreinte à `127.0.0.1` par défaut (backend et dev server Vite).
+- 🏠 Écoute restreinte à `127.0.0.1` (backend et dev server Vite). Seule exception, désactivée par défaut : l'[accès depuis le téléphone](../docs/PHONE_ACCESS.md).
 - 🛡️ Validation stricte de `Host` et `Origin` sur HTTP et WebSocket (aucun CORS `*`).
 - 🧭 Navigation Qt WebEngine restreinte au serveur local (aucune URL distante chargée).
 - 🚫 Interdiction d'indexer `/` et les répertoires système protégés (`/etc`, `/usr`, `/proc`, `/sys`, `/dev`, etc.).
@@ -310,7 +310,7 @@ tar -czf musicotheque-backup-$(date +%F).tar.gz \
 ./scripts/run_tests.sh
 ```
 
-La suite (**157 tests**, détail dans [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](../docs/PHASE_2E_TESTS_ACCESSIBILITY.md)) couvre notamment les migrations SQLite (`001` et `002`), le scanner récursif sécurisé, l'indexation incrémentale, le watcher Watchdog, les doublons, les API REST/WebSocket, les favoris, les pochettes intégrées locales, la file d'attente hydratée, le service statique hors ligne `frontend/dist` (avec blocage de path traversal) et les utilitaires du lanceur desktop.
+La suite (**336 tests**, détail dans [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](../docs/PHASE_2E_TESTS_ACCESSIBILITY.md) et [`docs/PHASE_3_FINAL_REPORT.md`](../docs/PHASE_3_FINAL_REPORT.md)) couvre notamment les migrations SQLite (`001` à `008`), le scanner récursif sécurisé, l'indexation incrémentale, le watcher Watchdog, les doublons, les API REST/WebSocket, les favoris, les pochettes intégrées locales, la file d'attente hydratée, le service statique hors ligne `frontend/dist` (avec blocage de path traversal) et les utilitaires du lanceur desktop.
 
 ---
 
@@ -322,5 +322,5 @@ La suite (**157 tests**, détail dans [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](.
 | ⚠️ `inotify watch limit reached` | Augmenter `fs.inotify.max_user_watches` (voir Installation) |
 | ⏯️ Pause/seek moins fluide (`ffplay`) | Installer `vlc`, `libvlc5` et `python-vlc`, puis sélectionner `vlc` dans **Paramètres → Lecture audio** |
 | ⬜ Interface blanche / introuvable | Vérifier `frontend/dist/index.html` (`cd frontend && npm install && npm run build`) |
-| 🔌 Port `8765` déjà occupé | Lancer avec `./scripts/launch.sh --port 8766` |
+| 🔌 Port `8765` déjà occupé | Lancer avec `./scripts/launch.sh --port 8770` (8766 sert au téléphone) |
 | 📜 Journaux d'erreur | Consulter `~/.local/state/musicotheque/logs/musicotheque.log` |
