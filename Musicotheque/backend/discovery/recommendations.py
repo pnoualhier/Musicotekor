@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from ..core.personal import parse_tags
 from ..database.database import DatabaseManager
 from ..database.models import (
     CultureArticle,
@@ -64,7 +65,8 @@ def compute_recommendations(db: DatabaseManager, *, limit: int = 24) -> dict[str
         fav_genre_names: dict[int, str] = {}
         fav_decades: Counter[int] = Counter()
         for t in seed_tracks:
-            weight = 3 if t.is_favorite else min(t.play_count, 5)
+            rating = prefs[t.id].rating if t.id in prefs else None
+            weight = rating or (3 if t.is_favorite else min(t.play_count, 5))
             if t.artist_id and t.artist:
                 fav_artist_ids[t.artist_id] += weight
                 fav_artist_names[t.artist_id] = t.artist.name
@@ -73,6 +75,11 @@ def compute_recommendations(db: DatabaseManager, *, limit: int = 24) -> dict[str
                 fav_genre_names[t.genre_id] = t.genre.name
             if t.year and 1900 <= t.year <= 2100:
                 fav_decades[(t.year // 10) * 10] += weight
+
+        # Personal tags of the tracks the user likes
+        liked_tags: dict[str, int] = Counter(
+            tag for t in fav_tracks if t.id in prefs for tag in parse_tags(prefs[t.id].mood_tags_json)
+        )
 
         # Map local artist -> CultureArtist
         c_artist_links = session.execute(select(CultureArtistLink)).scalars().all()
@@ -134,19 +141,25 @@ def compute_recommendations(db: DatabaseManager, *, limit: int = 24) -> dict[str
         scored: list[tuple[float, Track, str, str]] = []
         for t in tracks:
             pref = prefs.get(t.id)
-            if pref and pref.radio_excluded:
-                continue
+            if pref and (pref.radio_excluded or (pref.rating is not None and pref.rating <= 2)):
+                continue  # the user said no, or rated it low
+            liked = t.is_favorite or bool(pref and (pref.rating or 0) >= 4)
             score = 0.0
             reasons: list[str] = []
 
             if t.play_count == 0:
                 score += 1.5
-            elif t.is_favorite:
+            elif liked:
                 score -= 2.0  # Don't just parrot favorites as discoveries
 
-            if t.artist_id in fav_artist_ids and not t.is_favorite:
+            if t.artist_id in fav_artist_ids and not liked:
                 score += 3.0
                 reasons.append(f"Autre morceau de {fav_artist_names[t.artist_id]}")
+
+            shared = next((tag for tag in parse_tags(pref.mood_tags_json) if tag in liked_tags), None) if pref else None
+            if shared and not liked:
+                score += 3.5
+                reasons.insert(0, f"Même tag personnel que vos préférés : {shared}")
 
             # Culture co-occurrence artist match
             for cid in local_to_culture.get(t.artist_id or -1, set()):

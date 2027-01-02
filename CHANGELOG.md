@@ -6,6 +6,32 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ---
 
+## [Non publié] — 🎛️ Phase 3
+
+#### ✨ Ajouté
+- **Égaliseur** 10 bandes avec profils (VLC, mpv, FFplay). À plat ou désactivé, aucun filtre n'est posé.
+- **Playlists intelligentes** : 22 critères, comparaisons, ET, OU, groupes, tri, limite jusqu'à 5 000, aperçu pendant la saisie.
+- **Étoiles, tags personnels et annotations**, sur un morceau ou une sélection. Jamais écrits dans les fichiers audio.
+- **Statistiques et historique** : période libre, recherche, tri, export CSV et JSON.
+- **Apparence** : thème du système, trois couleurs, taille, densité, colonnes.
+- **Anglais** : interface, messages, exports et menus de la fenêtre.
+- **Son dans le navigateur** : nouveau moteur au choix, avec la même file et le même historique.
+- **MPRIS** : ramener la fenêtre (`Raise`) et liste des morceaux autour de celui en cours (`TrackList`).
+
+#### 🐛 Corrigé
+- Un morceau présent deux fois dans la file la faisait tourner en boucle.
+- Le thème était oublié à chaque fermeture de la fenêtre de bureau.
+- Dates affichées avec 1 h ou 2 h de retard ; écoutes d'après minuit comptées la veille.
+- Le volume affiché pouvait revenir à une ancienne valeur.
+- Des règles de playlist illisibles sélectionnaient toute la bibliothèque.
+- Une valeur `NaN` envoyée à l'API donnait une erreur 500.
+- Les tags modifiés du morceau en cours n'apparaissaient pas dans le lecteur.
+
+#### 🗄️ Base de données
+- Migration **008** (un cache sur la présence de paroles). Sauvegarde automatique avant la mise à jour.
+
+Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md).
+
 ## [Non publié] — 🎚️ Phase 2
 
 #### ✨ Ajouté

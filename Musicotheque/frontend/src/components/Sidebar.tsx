@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import {
   BookOpen,
   Compass,
@@ -29,18 +30,18 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
-  { id: 'home', label: 'Accueil', icon: Home },
-  { id: 'music', label: 'Toute la musique', icon: Music2 },
-  { id: 'artists', label: 'Artistes', icon: Mic2 },
-  { id: 'albums', label: 'Albums', icon: Disc3 },
-  { id: 'genres', label: 'Genres', icon: Tag },
-  { id: 'playlists', label: 'Playlists', icon: ListMusic },
-  { id: 'favorites', label: 'Favoris', icon: Heart },
-  { id: 'missing', label: 'Fichiers absents', icon: FileQuestion },
-  { id: 'culture', label: 'Culture', icon: BookOpen },
-  { id: 'discovery', label: 'Discovery', icon: Compass },
-  { id: 'settings', label: 'Paramètres', icon: Settings },
-  { id: 'system', label: 'Système', icon: Info },
+  { id: 'home', label: tr('Accueil'), icon: Home },
+  { id: 'music', label: tr('Toute la musique'), icon: Music2 },
+  { id: 'artists', label: tr('Artistes'), icon: Mic2 },
+  { id: 'albums', label: tr('Albums'), icon: Disc3 },
+  { id: 'genres', label: tr('Genres'), icon: Tag },
+  { id: 'playlists', label: tr('Playlists'), icon: ListMusic },
+  { id: 'favorites', label: tr('Favoris'), icon: Heart },
+  { id: 'missing', label: tr('Fichiers absents'), icon: FileQuestion },
+  { id: 'culture', label: tr('Culture'), icon: BookOpen },
+  { id: 'discovery', label: tr('Discovery'), icon: Compass },
+  { id: 'settings', label: tr('Paramètres'), icon: Settings },
+  { id: 'system', label: tr('Système'), icon: Info },
 ];
 
 export function Sidebar({
@@ -68,7 +69,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Navigation principale">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label={tr('Navigation principale')}>
         {NAV_ITEMS.filter((item) => item.id !== 'missing' || missingCount > 0 || activeSection === 'missing').map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
@@ -123,10 +124,10 @@ export function Sidebar({
             />
             <span className="truncate">
               {!wsConnected
-                ? 'Backend hors ligne'
+                ? tr('Backend hors ligne')
                 : watcherStatus?.running
-                  ? `Surveillance (${watcherActiveCount})`
-                  : 'Surveillance arrêtée'}
+                  ? tr('Surveillance ({watcherActiveCount})', { watcherActiveCount })
+                  : tr('Surveillance arrêtée')}
             </span>
           </span>
         </div>
@@ -138,14 +139,10 @@ export function Sidebar({
         >
           {theme === 'dark' ? (
             <>
-              <Sun className="w-3.5 h-3.5" />
-              Thème clair
-            </>
+              <Sun className="w-3.5 h-3.5" />{tr('Thème clair')}</>
           ) : (
             <>
-              <Moon className="w-3.5 h-3.5" />
-              Thème sombre
-            </>
+              <Moon className="w-3.5 h-3.5" />{tr('Thème sombre')}</>
           )}
         </button>
       </div>

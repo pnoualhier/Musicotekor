@@ -11,6 +11,7 @@ echo "Paquet : $(field Package) $(field Version) ($(field Architecture)), $(du -
 [ "$(field Architecture)" = all ] && ok "architecture all (Python + ressources web, sans code compilé)" || bad "architecture"
 for f in /usr/bin/musicotekor /usr/lib/musicotekor/backend/main.py /usr/lib/musicotekor/desktop/main.py \
          /usr/lib/musicotekor/desktop/integration.py /usr/lib/musicotekor/backend/player/mpris.py \
+         /usr/lib/musicotekor/desktop/texts.py /usr/lib/musicotekor/backend/player/browser_engine.py \
          /usr/lib/musicotekor/frontend/dist/index.html /usr/lib/musicotekor/config/config.json \
          /usr/share/applications/musicotekor.desktop /usr/lib/systemd/user/musicotekor.service \
          /usr/share/icons/hicolor/scalable/apps/musicotekor.svg /usr/share/doc/musicotekor/copyright; do

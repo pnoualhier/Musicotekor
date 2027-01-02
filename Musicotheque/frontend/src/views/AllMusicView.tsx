@@ -1,5 +1,7 @@
+import { tr, trn } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Play, Search, Shuffle, SlidersHorizontal } from 'lucide-react';
+import { discoveryApi } from '../services/discoveryApi';
 import { TrackTable } from '../components/TrackTable';
 import type { LibraryStats, Track } from '../types/musicotheque';
 import { useTrackActions } from '../utils/trackActions';
@@ -43,12 +45,18 @@ export function AllMusicView({
   const [durationMin, setDurationMin] = useState('');
   const [durationMax, setDurationMax] = useState('');
   const [coverFilter, setCoverFilter] = useState('');
+  const [ratingFilter, setRatingFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   // No column chosen: alphabetical, or best matches first while searching.
   const [chosenSort, setChosenSort] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const actions = useTrackActions();
 
   useEffect(() => setSearch(initialSearch), [initialSearch]);
+  useEffect(() => {
+    if (showAdvanced) discoveryApi.listPersonalTags().then((r) => setTags(r.items.map((t) => t.name))).catch(() => undefined);
+  }, [showAdvanced, refreshToken]);
 
   const sortBy = chosenSort ?? (search.trim() ? 'relevance' : 'title');
   const query = useMemo(
@@ -61,10 +69,13 @@ export function AllMusicView({
       duration_min: toNumber(durationMin),
       duration_max: toNumber(durationMax),
       has_cover: coverFilter === 'yes' ? true : coverFilter === 'no' ? false : undefined,
+      rating_min: /^[1-5]$/.test(ratingFilter) ? Number(ratingFilter) : undefined,
+      unrated: ratingFilter === 'none' || undefined,
+      personal_tag: tagFilter || undefined,
       sort_by: sortBy,
       sort_dir: sortDir,
     }),
-    [search, formatFilter, availabilityFilter, yearMin, yearMax, durationMin, durationMax, coverFilter, sortBy, sortDir]
+    [search, formatFilter, availabilityFilter, yearMin, yearMax, durationMin, durationMax, coverFilter, ratingFilter, tagFilter, sortBy, sortDir]
   );
   const { ids, tracks, loading, onVisibleRange } = useTrackList(query, refreshToken, onError);
   const total = ids.length;
@@ -74,7 +85,7 @@ export function AllMusicView({
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setChosenSort(column);
-      setSortDir('asc');
+      setSortDir(column === 'rating' ? 'desc' : 'asc'); // best rated first
     }
   };
 
@@ -84,20 +95,20 @@ export function AllMusicView({
     setDurationMin('');
     setDurationMax('');
     setCoverFilter('');
+    setRatingFilter('');
+    setTagFilter('');
   };
 
-  const hasAdvancedActive = Boolean(yearMin || yearMax || durationMin || durationMax || coverFilter);
+  const hasAdvancedActive = Boolean(yearMin || yearMax || durationMin || durationMax || coverFilter || ratingFilter || tagFilter);
   const availableFormats = Object.keys(stats?.formats ?? {}).sort();
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Toute la musique
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{tr('Toute la musique')}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-            {total} {total > 1 ? 'morceaux' : 'morceau'}
+            {trn(total, '{n} morceau', '{n} morceaux', { n: total })}
           </p>
         </div>
 
@@ -108,18 +119,14 @@ export function AllMusicView({
             onClick={() => actions?.playIds(ids, 'inOrder')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            Lire la liste
-          </button>
+            <Play className="w-3.5 h-3.5 fill-current" />{tr('Lire la liste')}</button>
           <button
             type="button"
             disabled={total === 0}
             onClick={() => actions?.playIds(ids, 'shuffle')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 whitespace-nowrap"
           >
-            <Shuffle className="w-3.5 h-3.5" />
-            Aléatoire
-          </button>
+            <Shuffle className="w-3.5 h-3.5" />{tr('Aléatoire')}</button>
         </div>
       </div>
 
@@ -132,9 +139,9 @@ export function AllMusicView({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filtrer titres, artistes, albums, genres…"
-              aria-label="Filtrer la bibliothèque"
-              title={'Plusieurs mots, "phrase exacte", ou artiste:, titre:, album:, genre:, fichier:'}
+              placeholder={tr('Filtrer titres, artistes, albums, genres…')}
+              aria-label={tr('Filtrer la bibliothèque')}
+              title={tr('Plusieurs mots, "phrase exacte", ou artiste:, titre:, album:, genre:, fichier:')}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] pl-8 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
             />
           </div>
@@ -144,10 +151,10 @@ export function AllMusicView({
             onChange={(e) => {
               setFormatFilter(e.target.value);
             }}
-            aria-label="Filtrer par format"
+            aria-label={tr('Filtrer par format')}
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
           >
-            <option value="">Tous les formats</option>
+            <option value="">{tr('Tous les formats')}</option>
             {availableFormats.map((fmt) => (
               <option key={fmt} value={fmt}>
                 {fmt.toUpperCase()}
@@ -160,14 +167,14 @@ export function AllMusicView({
             onChange={(e) => {
               setAvailabilityFilter(e.target.value);
             }}
-            aria-label="Filtrer par disponibilité"
+            aria-label={tr('Filtrer par disponibilité')}
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
           >
-            <option value="">Toutes disponibilités</option>
-            <option value="present">Présents</option>
-            <option value="missing">Fichiers absents</option>
-            <option value="disconnected">Disques déconnectés</option>
-            <option value="inaccessible">Inaccessibles</option>
+            <option value="">{tr('Toutes disponibilités')}</option>
+            <option value="present">{tr('Présents')}</option>
+            <option value="missing">{tr('Fichiers absents')}</option>
+            <option value="disconnected">{tr('Disques déconnectés')}</option>
+            <option value="inaccessible">{tr('Inaccessibles')}</option>
           </select>
 
           <button
@@ -179,15 +186,13 @@ export function AllMusicView({
                 : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Plus de filtres
-          </button>
+            <SlidersHorizontal className="w-3.5 h-3.5" />{tr('Plus de filtres')}</button>
         </div>
 
         {showAdvanced && (
           <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12151C] p-3 text-xs">
             <label className="space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 block">Année min</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Année min')}</span>
               <input
                 type="number"
                 min={1000}
@@ -196,12 +201,12 @@ export function AllMusicView({
                 onChange={(e) => {
                   setYearMin(e.target.value);
                 }}
-                placeholder="ex. 1970"
+                placeholder={tr('ex. 1970')}
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 block">Année max</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Année max')}</span>
               <input
                 type="number"
                 min={1000}
@@ -210,12 +215,12 @@ export function AllMusicView({
                 onChange={(e) => {
                   setYearMax(e.target.value);
                 }}
-                placeholder="ex. 1999"
+                placeholder={tr('ex. 1999')}
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 block">Durée min (s)</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Durée min (s)')}</span>
               <input
                 type="number"
                 min={0}
@@ -223,12 +228,12 @@ export function AllMusicView({
                 onChange={(e) => {
                   setDurationMin(e.target.value);
                 }}
-                placeholder="ex. 60"
+                placeholder={tr('ex. 60')}
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 block">Durée max (s)</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Durée max (s)')}</span>
               <input
                 type="number"
                 min={0}
@@ -236,12 +241,12 @@ export function AllMusicView({
                 onChange={(e) => {
                   setDurationMax(e.target.value);
                 }}
-                placeholder="ex. 300"
+                placeholder={tr('ex. 300')}
                 className="w-24 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2 py-1 font-mono-tabular"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 block">Pochette</span>
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Pochette')}</span>
               <select
                 value={coverFilter}
                 onChange={(e) => {
@@ -249,9 +254,33 @@ export function AllMusicView({
                 }}
                 className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1"
               >
-                <option value="">Indifférent</option>
-                <option value="yes">Avec pochette</option>
-                <option value="no">Sans pochette</option>
+                <option value="">{tr('Indifférent')}</option>
+                <option value="yes">{tr('Avec pochette')}</option>
+                <option value="no">{tr('Sans pochette')}</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Ma note')}</span>
+              <select
+                value={ratingFilter}
+                onChange={(e) => setRatingFilter(e.target.value)}
+                className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1"
+              >
+                <option value="">{tr('Indifférent')}</option>
+                <option value="5">{tr('5 étoiles')}</option>
+                {[4, 3, 2, 1].map((n) => <option key={n} value={n}>{trn(n, '{n} étoile ou plus', '{n} étoiles ou plus', { n })}</option>)}
+                <option value="none">{tr('Sans note')}</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-500 dark:text-slate-400 block">{tr('Mes tags')}</span>
+              <select
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-2.5 py-1 max-w-44"
+              >
+                <option value="">{tr('Indifférent')}</option>
+                {(tagFilter && !tags.includes(tagFilter) ? [tagFilter, ...tags] : tags).map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </label>
             {hasAdvancedActive && (
@@ -259,9 +288,7 @@ export function AllMusicView({
                 type="button"
                 onClick={resetAdvanced}
                 className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Réinitialiser
-              </button>
+              >{tr('Réinitialiser')}</button>
             )}
           </div>
         )}

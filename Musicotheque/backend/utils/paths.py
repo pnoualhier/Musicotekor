@@ -140,3 +140,10 @@ def describe_paths() -> dict[str, str]:
         "cache": str(env("MUSICOTHEQUE_CACHE_DIR") or _app_dir(_xdg_base("XDG_CACHE_HOME", ".cache"))),
         "logs": str(env("MUSICOTHEQUE_LOG_DIR") or _app_dir(_xdg_base("XDG_STATE_HOME", ".local/state")) / "logs"),
     }
+
+
+def desktop_socket_path() -> str:
+    """Where the desktop window listens for « come to the front » (second launch, MPRIS Raise)."""
+    raw = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    folder = Path(raw) if raw and Path(raw).is_dir() else get_cache_dir()
+    return str(folder / "musicotekor-desktop.sock")

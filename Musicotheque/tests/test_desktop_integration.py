@@ -430,6 +430,7 @@ def test_desktop_single_instance_activation(tmp_path: Path, monkeypatch: pytest.
     pytest.importorskip("PySide6.QtNetwork")
     from PySide6.QtCore import QCoreApplication
 
+    from backend.player import mpris
     from desktop.integration import DesktopInstanceGuard
 
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
@@ -443,8 +444,14 @@ def test_desktop_single_instance_activation(tmp_path: Path, monkeypatch: pytest.
         assert not second.try_become_primary()  # only one primary per session
         assert DesktopInstanceGuard.activate_primary(second.socket_path, timeout_s=3)
         assert _wait_for(lambda: (app.processEvents(), bool(activations))[1], timeout=3)
+        # MPRIS Raise: the backend sees the window and uses the same channel.
+        assert mpris.window_is_listening()
+        activations.clear()
+        mpris.raise_window()
+        assert _wait_for(lambda: (app.processEvents(), bool(activations))[1], timeout=3)
     finally:
         primary.release()
+    assert not mpris.window_is_listening()
     # After the primary is gone (closed or crashed), the next launch becomes primary.
     third = DesktopInstanceGuard()
     assert third.try_become_primary()

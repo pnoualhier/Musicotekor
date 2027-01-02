@@ -63,15 +63,19 @@
 | ❤️ | **Favoris** persistés en base |
 | 🧬 | **Doublons** par métadonnées ou empreinte SHA-256 exacte (API) |
 | ▶️ | **Lecteur** permanent : file d'attente, aléatoire, répétition, seek, volume/muet |
-| 🎚️ | **Moteurs audio** interchangeables : VLC, Qt Multimedia, mpv, ffplay, null |
+| 🎚️ | **Moteurs audio** interchangeables : VLC, mpv, FFplay, navigateur |
 | 📜 | **Playlists** : création, renommage, suppression, ajout/retrait, réorganisation |
 | 🔎 | **Recherche globale** instantanée `Ctrl+K` (morceaux, artistes, albums, genres, fichiers) |
-| 🌗 | **Thèmes** sombre / clair persistants |
+| 🎛️ | **Égaliseur** 10 bandes, 8 profils fournis et profils personnels (VLC, mpv, FFplay) |
+| ⭐ | **Notes**, tags personnels et annotations, jamais écrits dans les fichiers audio |
+| 🌗 | **Apparence** : thème clair, sombre ou du système, couleur, taille, colonnes |
+| 🌍 | **Français et anglais** |
+| 🎧 | **Son dans le navigateur** au choix, avec la même file et le même historique |
 | ℹ️ | **Système** : version installée, date de sortie, et bouton **« Vérifier les mises à jour »** (uniquement sur clic, rien n'est installé automatiquement) |
 | 🖥️ | **Application desktop** PySide6 + Qt WebEngine, avec repli automatique vers le navigateur |
 | 📡 | **WebSocket** : progression des scans, watcher, état du lecteur, notifications |
 | 📖 | **Culture musicale (Chansonor)** : 577 artistes, 397 albums, 870 chansons, 53 analyses, encyclopédie, glossaire, chronologie, parcours guidés — reliés directement à vos fichiers locaux |
-| 🧭 | **Discovery** : tableau de bord personnalisé, radios locales intelligentes, 12 playlists dynamiques + éditeur de règles, recommandations explicables, statistiques réelles, historique d'écoute et 4 jeux musicaux hors ligne |
+| 🧭 | **Discovery** : tableau de bord personnalisé, radios locales intelligentes, 12 playlists dynamiques, éditeur de règles à 22 critères (ET, OU, groupes), recommandations explicables, statistiques et historique sur la période choisie, export CSV et JSON, et 4 jeux musicaux hors ligne |
 
 **Formats :** `MP3` · `FLAC` · `OGG` · `OGA` · `WAV` · `M4A` · `AAC` · `OPUS` · `WMA`
 
@@ -89,6 +93,7 @@
 | 🧪 **Stabilisation** | Politique des tags, tests réels sous Debian, CI GitHub Actions, raccordements Core/Culture/Discovery | ✅ **Traitée** — rapport : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) (reste : validations manuelles) |
 | 📦 **Phase 1 — Paquet Debian** | Paquet `.deb`, lanceur `musicotekor`, menu & icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, CI | ✅ **Terminée** — rapport : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) (reste : validation sur un vrai bureau, licence) |
 | 🎚️ **Phase 2** | Playlists M3U, purge manuelle, raccourcis, images d'artistes, paroles, ReplayGain, enchaînement et fondu, MPRIS complet, recherche FTS5, listes de plus de 50 000 morceaux, tests et accessibilité | ✅ Implémentée — rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) |
+| 🎛️ **Phase 3** | Égaliseur, playlists intelligentes avancées, notes et tags personnels, statistiques et exports, apparence, anglais, son dans le navigateur, MPRIS complété | ✅ Implémentée, non publiée — rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md) |
 | ✨ **Suite** *(proposée)* | Fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
@@ -326,7 +331,10 @@ cd Musicotheque/frontend && npm run dev
 
 | Méthode | Route |
 |---|---|
-| GET | `/status`, `/engines` |
+| GET | `/status`, `/engines`, `/equalizer` |
+| PUT | `/equalizer` |
+| POST / DELETE | `/equalizer/profiles`, `/equalizer/profiles/{nom}` |
+| POST | `/browser/claim`, `/browser/report`, `/browser/release` (réservées à la page qui joue le son) |
 | POST | `/engines/select` |
 | GET / PUT | `/queue` (file « hydratée » avec le détail des pistes) |
 | POST | `/queue/add`, `/queue/clear` |
@@ -372,23 +380,25 @@ cd Musicotheque/frontend && npm run dev
 | `scan_completed` | Fin d'un scan |
 | `watcher_event` | Fichier créé / modifié / déplacé / supprimé, disque déconnecté / reconnecté, limite inotify, erreur |
 | `player_state` | Changement d'état du lecteur |
+| `track_played` | Une écoute vient d'être enregistrée |
 | `library_notification` | Emplacement ajouté / modifié, scan terminé, disque indisponible / reconnecté, favori modifié |
 
 ---
 
 ## 🔊 Moteurs audio
 
-Le son est joué **par le backend sur la machine**. Sélection automatique (`auto`), modifiable dans **Paramètres → Lecture audio** ou via `MUSICOTHEQUE_AUDIO_ENGINE` :
+Le son est joué **par le backend sur la machine**, sauf si vous choisissez le moteur **Navigateur** : il sort alors dans une page de Musicotekor. Sélection automatique (`auto`), modifiable dans **Paramètres → Lecture audio** ou via `MUSICOTHEQUE_AUDIO_ENGINE` :
 
-| Moteur | Enchaînement | Fondu | ReplayGain | Notes |
-|---|---|---|---|---|
-| 🥇 `vlc` | court blanc (0 à 90 ms selon le format) | ✅ | ✅ | Choix automatique |
-| 🎛️ `mpv` | ✅ exact | — | ✅ | IPC JSON via socket Unix |
-| 🎞️ `ffplay` | — | — | ✅ | Repli léger ; pause/seek relancent le flux |
-| 🟦 `qt` | — | — | — | Indisponible : il lui faut une boucle d'évènements Qt dans le backend |
-| 🔇 `null` | simulé | simulé | simulé | Sans son — tests / headless |
+| Moteur | Enchaînement | Fondu | ReplayGain | Égaliseur | Notes |
+|---|---|---|---|---|---|
+| 🥇 `vlc` | court blanc (0 à 90 ms selon le format) | ✅ | ✅ | ✅ | Choix automatique |
+| 🎛️ `mpv` | ✅ exact | — | ✅ | ✅ | IPC JSON via socket Unix |
+| 🎞️ `ffplay` | — | — | ✅ | ✅ | Repli léger ; pause/seek relancent le flux |
+| 🎧 `browser` | blanc d'environ 0,1 s | — | baisse seulement | — | Jamais choisi automatiquement ; WMA non lu |
+| 🟦 `qt` | — | — | — | — | Indisponible : il lui faut une boucle d'évènements Qt dans le backend |
+| 🔇 `null` | simulé | simulé | simulé | simulé | Sans son — tests / headless |
 
-Mesures : [`docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md`](docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md).
+Mesures : [`docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md`](docs/PHASE_2C_GAPLESS_CROSSFADE_MPRIS.md), [`3A`](docs/PHASE_3A_AUDIO_EQUALIZER.md) et [`3G`](docs/PHASE_3G_BROWSER_MPRIS.md).
 
 ---
 
@@ -445,16 +455,16 @@ tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/s
 cd Musicotheque && ./scripts/run_tests.sh
 ```
 
-✅ **Dernière exécution locale — 01/01/2027, Debian 13, Python 3.13** (Phase 2 ; [CI GitHub](https://github.com/pnoualhier/Musicotekor/actions/runs/53191073647) réussie) :
+✅ **Dernière exécution locale — 02/01/2027, Debian 13, Python 3.13** (Phase 3) :
 
 | Suite | Résultat |
 |---|---|
-| 🐍 `pytest` | **157 passed**, 1 ignoré (audio réel, lancé à part) |
-| 🔊 Audio réel, sortie virtuelle enregistrée | VLC 15 · mpv 7 · FFplay 7 |
-| 🧪 Vitest | **48 passed** |
-| 🌐 Playwright | 10 parcours · 24 audits d'accessibilité |
+| 🐍 `pytest` | **313 passed** ; 311 avec les bibliothèques de Debian 13 |
+| 🔊 Audio réel, sortie virtuelle enregistrée | VLC 18 · mpv 10 · FFplay 9 |
+| 🧪 Vitest | **101 passed** |
+| 🌐 Playwright | 22 parcours, dont 5 avec le son joué par le navigateur · 36 audits d'accessibilité |
 
-Détail et commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TESTS_ACCESSIBILITY.md).
+Détail : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md#e-qualité) ; commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TESTS_ACCESSIBILITY.md).
 
 > Avant la stabilisation : la collecte s'arrêtait sur une erreur d'import, puis **8 tests Culture/Discovery échouaient** — dont un vrai bug : les écritures Culture et Discovery n'étaient jamais enregistrées en base. Rapport complet : [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md).
 
@@ -472,6 +482,7 @@ Détail et commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TE
 | `test_cross_module_integration.py` | Raccordements Core ↔ Culture ↔ Discovery : scénarios A–D et persistance après redémarrage |
 | `test_desktop_integration.py` | Phase 1 : dossiers XDG (ancien nom réutilisé sans déplacement), verrou du backend après plantage, migrations (sauvegarde obligatoire, échec atomique), MPRIS ↔ lecteur Core sur D-Bus privé, notifications, instance unique, fichiers de packaging |
 | `test_phase2a_*.py` … `test_phase2e_*.py` | Phase 2 : playlists M3U, purge, paroles, ReplayGain, transitions, MPRIS, FTS5, migration depuis 1.0.2, WebSocket |
+| `test_phase3a_*.py` … `test_phase3g_*.py` | Phase 3 : égaliseur, règles, notes, statistiques, apparence, langues, son dans le navigateur |
 | `test_audio_real_output.py` | Son réellement joué, enregistré et mesuré (`scripts/run_audio_tests.sh`) |
 | `frontend/e2e/` | Parcours dans un vrai navigateur et accessibilité |
 | `test_system_info.py` | Écran Système : version et date de sortie cohérentes avec le paquet, vérification des mises à jour contre un faux GitHub local (à jour, nouvelle version, hors ligne, erreurs HTTP), aucune requête sans clic, aucune donnée personnelle envoyée |
@@ -507,6 +518,7 @@ Détail et commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TE
 - [x] 📦 **Phase 1** : paquet `.deb`, menu & icônes, instance unique, 🔔 zone de notification & notifications, 🎛️ MPRIS / touches multimédias, service systemd utilisateur facultatif, CI du paquet
 - [ ] ✋ Validation de la Phase 1 sur un vrai bureau (GNOME/KDE, Wayland, zone de notification, touches physiques)
 - [x] 🎚️ **Phase 2** : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md)
+- [x] 🎛️ **Phase 3** : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md)
 
 👉 Liste exhaustive : [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire).
 
@@ -521,6 +533,7 @@ Détail et commandes : [`docs/PHASE_2E_TESTS_ACCESSIBILITY.md`](docs/PHASE_2E_TE
 | ✅ [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md) | Rapport de validation Debian & CI |
 | 📦 [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) | Rapport de la Phase 1 (paquet Debian) |
 | 🎚️ [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) | Rapport de la Phase 2, avec les liens vers chaque sous-phase |
+| 🎛️ [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md) | Rapport de la Phase 3, avec les liens vers chaque sous-phase |
 | 💿 [`docs/INSTALLATION_DEBIAN.md`](docs/INSTALLATION_DEBIAN.md) | Installer, lancer, mettre à jour, dépanner |
 | 🛠️ [`docs/PACKAGING_DEBIAN.md`](docs/PACKAGING_DEBIAN.md) | Construire le paquet, dépendances, compatibilité |
 | 🖥️ [`docs/DESKTOP_INTEGRATION.md`](docs/DESKTOP_INTEGRATION.md) | Menu, instance unique, zone de notification, notifications, MPRIS, systemd, inotify |

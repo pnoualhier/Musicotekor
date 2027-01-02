@@ -1,3 +1,4 @@
+import { tr, trn, trServer } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Award,
@@ -33,16 +34,16 @@ interface DiscoveryGamesViewProps {
 }
 
 const GAME_LABELS: Record<GameType, string> = {
-  blind_test: 'Blind test local',
-  covers: 'Jeu des pochettes',
-  years: 'Jeu des années',
-  quiz: 'Quiz Culture',
+  blind_test: tr('Blind test local'),
+  covers: tr('Jeu des pochettes'),
+  years: tr('Jeu des années'),
+  quiz: tr('Quiz Culture'),
 };
 
 const DIFF_LABELS: Record<GameDifficulty, string> = {
-  easy: 'Facile',
-  medium: 'Moyen',
-  hard: 'Difficile',
+  easy: tr('Facile'),
+  medium: tr('Moyen'),
+  hard: tr('Difficile'),
 };
 
 export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProps) {
@@ -145,34 +146,34 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
           mode: blindMode,
         });
         if (res.empty_reason || res.rounds.length === 0) {
-          setEmptyReason(res.empty_reason || 'Aucun morceau disponible pour le blind test.');
+          setEmptyReason(res.empty_reason || tr('Aucun morceau disponible pour le blind test.'));
         } else {
           setBlindRounds(res.rounds);
         }
       } else if (game === 'covers') {
         const res = await discoveryApi.startCoverGame({ count, difficulty });
         if (res.empty_reason || res.rounds.length === 0) {
-          setEmptyReason(res.empty_reason || 'Aucun album disponible pour ce jeu.');
+          setEmptyReason(res.empty_reason || tr('Aucun album disponible pour ce jeu.'));
         } else {
           setCoverRounds(res.rounds);
         }
       } else if (game === 'years') {
         const res = await discoveryApi.startYearsGame({ count, difficulty });
         if (res.empty_reason || res.rounds.length === 0) {
-          setEmptyReason(res.empty_reason || 'Aucun titre avec année connue.');
+          setEmptyReason(res.empty_reason || tr('Aucun titre avec année connue.'));
         } else {
           setYearsRounds(res.rounds);
         }
       } else {
         const res = await discoveryApi.startQuiz({ count, difficulty });
         if (res.empty_reason || res.questions.length === 0) {
-          setEmptyReason(res.empty_reason || 'Importez le catalogue Culture pour lancer le quiz.');
+          setEmptyReason(res.empty_reason || tr('Importez le catalogue Culture pour lancer le quiz.'));
         } else {
           setQuizQuestions(res.questions);
         }
       }
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Impossible de démarrer la partie');
+      onError(err instanceof Error ? err.message : tr('Impossible de démarrer la partie'));
     } finally {
       setLoading(false);
     }
@@ -192,7 +193,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         attempts_count: attempts,
       });
       await loadSummary();
-      onNotify('success', 'Partie enregistrée', `${finalCorrect}/${attempts} · ${finalScore} pts`);
+      onNotify('success', tr('Partie enregistrée'), `${finalCorrect}/${attempts} · ${finalScore} pts`);
     } catch {
       // Keep finished screen visible even if save fails.
     }
@@ -216,7 +217,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         }, round.clip_seconds * 1000);
       })
       .catch(() => {
-        onError('Lecture de l’extrait audio impossible dans ce navigateur.');
+        onError(tr('Lecture de l’extrait audio impossible dans ce navigateur.'));
       });
   };
 
@@ -235,7 +236,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
       setScore((s) => s + res.points);
       if (res.correct) setCorrectCount((c) => c + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Vérification impossible');
+      onError(err instanceof Error ? err.message : tr('Vérification impossible'));
     }
   };
 
@@ -254,7 +255,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
       setScore((s) => s + res.points);
       if (res.correct) setCorrectCount((c) => c + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Vérification impossible');
+      onError(err instanceof Error ? err.message : tr('Vérification impossible'));
     }
   };
 
@@ -273,7 +274,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
       setScore((s) => s + res.points);
       if (res.correct) setCorrectCount((c) => c + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Vérification impossible');
+      onError(err instanceof Error ? err.message : tr('Vérification impossible'));
     }
   };
 
@@ -325,10 +326,10 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {(
           [
-            { id: 'blind_test' as GameType, title: 'Blind test local', desc: 'Extraits audio lus localement', icon: Headphones },
-            { id: 'covers' as GameType, title: 'Jeu des pochettes', desc: 'Retrouvez l’album et l’année', icon: Disc3 },
-            { id: 'years' as GameType, title: 'Jeu des années', desc: 'Devinez l’année de sortie', icon: Calendar },
-            { id: 'quiz' as GameType, title: 'Quiz Culture', desc: 'Faits vérifiés Chansonor', icon: BookOpen },
+            { id: 'blind_test' as GameType, title: tr('Blind test local'), desc: tr('Extraits audio lus localement'), icon: Headphones },
+            { id: 'covers' as GameType, title: tr('Jeu des pochettes'), desc: tr('Retrouvez l’album et l’année'), icon: Disc3 },
+            { id: 'years' as GameType, title: tr('Jeu des années'), desc: tr('Devinez l’année de sortie'), icon: Calendar },
+            { id: 'quiz' as GameType, title: tr('Quiz Culture'), desc: tr('Faits vérifiés Chansonor'), icon: BookOpen },
           ] as const
         ).map((g) => {
           const Icon = g.icon;
@@ -357,22 +358,18 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
 
       {/* Config bar */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">
-          Difficulté
-          <select
+        <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">{tr('Difficulté')}<select
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value as GameDifficulty)}
             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           >
-            <option value="easy">Facile (10 pts)</option>
-            <option value="medium">Moyen (20 pts)</option>
-            <option value="hard">Difficile (30 pts)</option>
+            <option value="easy">{tr('Facile (10 pts)')}</option>
+            <option value="medium">{tr('Moyen (20 pts)')}</option>
+            <option value="hard">{tr('Difficile (30 pts)')}</option>
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">
-          Questions
-          <input
+        <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">{tr('Questions')}<input
             type="number"
             min={3}
             max={15}
@@ -384,21 +381,17 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
 
         {activeGame === 'blind_test' && (
           <>
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">
-              Mode
-              <select
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">{tr('Mode')}<select
                 value={blindMode}
                 onChange={(e) => setBlindMode(e.target.value as 'title' | 'artist' | 'album')}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
               >
-                <option value="title">Deviner le titre</option>
-                <option value="artist">Deviner l’artiste</option>
-                <option value="album">Deviner l’album</option>
+                <option value="title">{tr('Deviner le titre')}</option>
+                <option value="artist">{tr('Deviner l’artiste')}</option>
+                <option value="album">{tr('Deviner l’album')}</option>
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">
-              Extrait (s)
-              <input
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">{tr('Extrait (s)')}<input
                 type="number"
                 min={5}
                 max={30}
@@ -416,9 +409,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
           onClick={() => startGame(activeGame)}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-semibold"
         >
-          {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-          Nouvelle partie
-        </button>
+          {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}{tr('Nouvelle partie')}</button>
       </div>
 
       {/* Play area */}
@@ -430,30 +421,24 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         {finished && (
           <div className="py-8 text-center space-y-3">
             <Trophy className="w-10 h-10 mx-auto text-teal-600 dark:text-teal-400" />
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Partie terminée
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 tabular-nums">
-              Score final : <strong>{score} pts</strong> · {correctCount} bonne{correctCount > 1 ? 's' : ''} réponse{correctCount > 1 ? 's' : ''}
-            </p>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{tr('Partie terminée')}</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 tabular-nums">{tr('Score final :')}{' '}<strong>{tr('{score} pts', { score })}</strong>{' '}{trn(correctCount, '· {correctCount} bonne réponse', '· {correctCount} bonnes réponses', { correctCount })}</p>
             <button
               type="button"
               onClick={() => startGame(activeGame)}
               className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
-            >
-              Rejouer
-            </button>
+            >{tr('Rejouer')}</button>
           </div>
         )}
 
         {!finished && !emptyReason && activeGame === 'blind_test' && currentBlind && (
           <div className="space-y-5 max-w-2xl">
             <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
-              <span>Manche {roundIdx + 1} / {blindRounds.length}</span>
-              <span>Score : {score} pts</span>
+              <span>{tr('Manche {v} / {blindRounds}', { v: roundIdx + 1, blindRounds: blindRounds.length })}</span>
+              <span>{tr('Score : {score} pts', { score })}</span>
             </div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {currentBlind.prompt}
+              {trServer(currentBlind.prompt)}
             </h3>
             <div className="flex items-center gap-3">
               <button
@@ -462,11 +447,9 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
               >
                 {isPlayingClip ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                {isPlayingClip ? 'Arrêter l’extrait' : `Écouter (${currentBlind.clip_seconds} s)`}
+                {isPlayingClip ? tr('Arrêter l’extrait') : tr('Écouter ({clip_seconds} s)', { clip_seconds: currentBlind.clip_seconds })}
               </button>
-              <span className="text-xs text-slate-400">
-                La réponse reste masquée tant que vous n’avez pas validé.
-              </span>
+              <span className="text-xs text-slate-400">{tr('La réponse reste masquée tant que vous n’avez pas validé.')}</span>
             </div>
 
             {currentBlind.options.length > 0 && !blindResult && (
@@ -494,7 +477,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
               >
                 <input
                   type="text"
-                  placeholder="Ou saisissez votre réponse…"
+                  placeholder={tr('Ou saisissez votre réponse…')}
                   value={blindInput}
                   onChange={(e) => setBlindInput(e.target.value)}
                   className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -502,9 +485,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold"
-                >
-                  Valider
-                </button>
+                >{tr('Valider')}</button>
               </form>
             )}
 
@@ -517,11 +498,11 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                     <XCircle className="w-5 h-5 text-rose-500" />
                   )}
                   <span>
-                    {blindResult.correct ? `Exact ! +${blindResult.points} pts` : `Réponse attendue : ${blindResult.expected}`}
+                    {blindResult.correct ? tr('Exact ! +{points} pts', { points: blindResult.points }) : tr('Réponse attendue : {expected}', { expected: blindResult.expected })}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">
-                  {blindResult.track.title} — {blindResult.track.artist || 'Artiste inconnu'}
+                  {blindResult.track.title} — {blindResult.track.artist || tr('Artiste inconnu')}
                   {blindResult.track.album ? ` · ${blindResult.track.album}` : ''}
                   {blindResult.track.year ? ` (${blindResult.track.year})` : ''}
                 </p>
@@ -530,7 +511,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   onClick={() => nextRound(blindRounds.length)}
                   className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
                 >
-                  {roundIdx + 1 >= blindRounds.length ? 'Voir le résultat' : 'Manche suivante'}
+                  {roundIdx + 1 >= blindRounds.length ? tr('Voir le résultat') : tr('Manche suivante')}
                 </button>
               </div>
             )}
@@ -540,11 +521,11 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         {!finished && !emptyReason && activeGame === 'covers' && currentCover && (
           <div className="space-y-5 max-w-2xl">
             <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
-              <span>Manche {roundIdx + 1} / {coverRounds.length}</span>
-              <span>Score : {score} pts</span>
+              <span>{tr('Manche {v} / {coverRounds}', { v: roundIdx + 1, coverRounds: coverRounds.length })}</span>
+              <span>{tr('Score : {score} pts', { score })}</span>
             </div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {currentCover.prompt}
+              {trServer(currentCover.prompt)}
             </h3>
             <div className="flex flex-wrap gap-5 items-start">
               <div className="w-44 h-44 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
@@ -553,7 +534,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                 ) : (
                   <img
                     src={resolveDiscoveryMediaUrl(currentCover.cover_url)}
-                    alt="Pochette à deviner"
+                    alt={tr('Pochette à deviner')}
                     onError={() => setCoverImgError(true)}
                     className="w-full h-full object-cover"
                   />
@@ -561,11 +542,9 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
               </div>
               <div className="flex-1 min-w-[240px] space-y-3">
                 {currentCover.has_year && !coverResult && (
-                  <label className="flex flex-col gap-1 text-xs text-slate-500">
-                    Bonus année (optionnel, ±1 an : +10 pts)
-                    <input
+                  <label className="flex flex-col gap-1 text-xs text-slate-500">{tr('Bonus année (optionnel, ±1 an : +10 pts)')}<input
                       type="number"
-                      placeholder="ex : 1984"
+                      placeholder={tr('ex : 1984')}
                       value={coverYearInput}
                       onChange={(e) => setCoverYearInput(e.target.value)}
                       className="w-36 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm tabular-nums text-slate-900 dark:text-slate-100"
@@ -596,14 +575,12 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   >
                     <input
                       type="text"
-                      placeholder="Nom de l’album…"
+                      placeholder={tr('Nom de l’album…')}
                       value={coverInput}
                       onChange={(e) => setCoverInput(e.target.value)}
                       className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
                     />
-                    <button type="submit" className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold">
-                      Valider
-                    </button>
+                    <button type="submit" className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold">{tr('Valider')}</button>
                   </form>
                 )}
               </div>
@@ -618,9 +595,9 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                     <XCircle className="w-5 h-5 text-rose-500" />
                   )}
                   <span>
-                    {coverResult.expected_album} — {coverResult.expected_artist || 'Artiste inconnu'}
+                    {coverResult.expected_album} — {coverResult.expected_artist || tr('Artiste inconnu')}
                     {coverResult.expected_year ? ` (${coverResult.expected_year})` : ''}
-                    {` · +${coverResult.points} pts`}
+                    {tr(' · +{points} pts', { points: coverResult.points })}
                   </span>
                 </div>
                 <button
@@ -628,7 +605,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   onClick={() => nextRound(coverRounds.length)}
                   className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
                 >
-                  {roundIdx + 1 >= coverRounds.length ? 'Voir le résultat' : 'Manche suivante'}
+                  {roundIdx + 1 >= coverRounds.length ? tr('Voir le résultat') : tr('Manche suivante')}
                 </button>
               </div>
             )}
@@ -638,12 +615,12 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         {!finished && !emptyReason && activeGame === 'years' && currentYear && (
           <div className="space-y-4 max-w-xl">
             <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
-              <span>Manche {roundIdx + 1} / {yearsRounds.length}</span>
-              <span>Tolérance : ±{currentYear.tolerance} an{currentYear.tolerance > 1 ? 's' : ''}</span>
+              <span>{tr('Manche {v} / {yearsRounds}', { v: roundIdx + 1, yearsRounds: yearsRounds.length })}</span>
+              <span>{trn(currentYear.tolerance, 'Tolérance : ±{tolerance} an', 'Tolérance : ±{tolerance} ans', { tolerance: currentYear.tolerance })}</span>
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                « {currentYear.title} »
+                {tr('« {title} »', { title: currentYear.title })}
               </h3>
               <p className="text-sm text-slate-500 dark:text-slate-400">{currentYear.artist}</p>
             </div>
@@ -657,9 +634,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   onChange={(e) => setYearsInput(e.target.value)}
                   className="w-32 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100"
                 />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">
-                  Valider l’année
-                </button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">{tr('Valider l’année')}</button>
               </form>
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
@@ -669,16 +644,14 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   ) : (
                     <XCircle className="w-5 h-5 text-rose-500" />
                   )}
-                  <span>
-                    Année exacte : {yearsResult.expected_year} (écart : {yearsResult.delta} an{yearsResult.delta > 1 ? 's' : ''}) · +{yearsResult.points} pts
-                  </span>
+                  <span>{trn(yearsResult.delta, 'Année exacte : {expected_year} (écart : {delta} an) · +{points} pts', 'Année exacte : {expected_year} (écart : {delta} ans) · +{points} pts', { expected_year: yearsResult.expected_year, delta: yearsResult.delta, points: yearsResult.points })}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => nextRound(yearsRounds.length)}
                   className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
                 >
-                  {roundIdx + 1 >= yearsRounds.length ? 'Voir le résultat' : 'Manche suivante'}
+                  {roundIdx + 1 >= yearsRounds.length ? tr('Voir le résultat') : tr('Manche suivante')}
                 </button>
               </div>
             )}
@@ -688,11 +661,11 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
         {!finished && !emptyReason && activeGame === 'quiz' && currentQuiz && (
           <div className="space-y-4 max-w-2xl">
             <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
-              <span>Question {roundIdx + 1} / {quizQuestions.length}</span>
-              <span>Score : {score} pts</span>
+              <span>{tr('Question {v} / {quizQuestions}', { v: roundIdx + 1, quizQuestions: quizQuestions.length })}</span>
+              <span>{tr('Score : {score} pts', { score })}</span>
             </div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {currentQuiz.question}
+              {trServer(currentQuiz.question)}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {currentQuiz.options.map((opt) => {
@@ -719,13 +692,13 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
             </div>
             {quizPicked !== null && (
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <span className="text-xs text-slate-500">Source : {currentQuiz.source_note}</span>
+                <span className="text-xs text-slate-500">{tr('Source : {source_note}', { source_note: trServer(currentQuiz.source_note) })}</span>
                 <button
                   type="button"
                   onClick={() => nextRound(quizQuestions.length)}
                   className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
                 >
-                  {roundIdx + 1 >= quizQuestions.length ? 'Voir le résultat' : 'Question suivante'}
+                  {roundIdx + 1 >= quizQuestions.length ? tr('Voir le résultat') : tr('Question suivante')}
                 </button>
               </div>
             )}
@@ -739,9 +712,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
           !currentCover &&
           !currentYear &&
           !currentQuiz && (
-            <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-              Cliquez sur « Nouvelle partie » pour démarrer {GAME_LABELS[activeGame]}.
-            </div>
+            <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{tr('Cliquez sur « Nouvelle partie » pour démarrer {v}.', { v: GAME_LABELS[activeGame] })}</div>
           )}
       </section>
 
@@ -751,12 +722,8 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
           <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <Award className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                Progression
-              </div>
-              <span className="text-xs font-semibold text-teal-700 dark:text-teal-300 tabular-nums">
-                Niveau {summary.level} · {summary.total_score} pts
-              </span>
+                <Award className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Progression')}</div>
+              <span className="text-xs font-semibold text-teal-700 dark:text-teal-300 tabular-nums">{tr('Niveau {level} · {total_score} pts', { level: summary.level, total_score: summary.total_score })}</span>
             </div>
             <div className="space-y-2.5">
               {summary.goals.map((goal) => {
@@ -765,7 +732,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                   <div key={goal.code} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className={`font-medium ${goal.unlocked ? 'text-teal-700 dark:text-teal-300' : 'text-slate-700 dark:text-slate-300'}`}>
-                        {goal.title}
+                        {trServer(goal.title)}
                       </span>
                       <span className="text-slate-500 tabular-nums">
                         {goal.current_value} / {goal.target_value}
@@ -781,11 +748,9 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
           </div>
 
           <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Historique récent des parties
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Historique récent des parties')}</h3>
             {summary.history.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4">Aucune partie terminée pour le moment.</p>
+              <p className="text-xs text-slate-500 py-4">{tr('Aucune partie terminée pour le moment.')}</p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
                 {summary.history.slice(0, 6).map((h) => (
@@ -796,9 +761,7 @@ export function DiscoveryGamesView({ onNotify, onError }: DiscoveryGamesViewProp
                       </span>
                       <span className="ml-2 text-slate-500">{DIFF_LABELS[h.difficulty] || h.difficulty}</span>
                     </div>
-                    <span className="text-slate-500 tabular-nums whitespace-nowrap">
-                      {h.correct_count}/{h.attempts_count} · {h.score} pts · {formatDateTime(h.completed_at)}
-                    </span>
+                    <span className="text-slate-500 tabular-nums whitespace-nowrap">{tr('{correct_count}/{attempts_count} · {score} pts · {completed_at}', { correct_count: h.correct_count, attempts_count: h.attempts_count, score: h.score, completed_at: formatDateTime(h.completed_at) })}</span>
                   </div>
                 ))}
               </div>

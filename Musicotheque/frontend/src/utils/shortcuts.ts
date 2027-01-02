@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useRef } from 'react';
 
 export type PlayerShortcut =
@@ -14,20 +15,20 @@ export const SEEK_STEP_SECONDS = 10;
 export const VOLUME_STEP = 5;
 
 export const SHORTCUT_HELP: Array<{ keys: string; label: string }> = [
-  { keys: 'Espace', label: 'Lecture / pause' },
-  { keys: '→', label: 'Morceau suivant' },
-  { keys: '←', label: 'Morceau précédent' },
-  { keys: 'Ctrl + →', label: `Avancer de ${SEEK_STEP_SECONDS} s` },
-  { keys: 'Ctrl + ←', label: `Reculer de ${SEEK_STEP_SECONDS} s` },
-  { keys: '↑', label: 'Augmenter le volume' },
-  { keys: '↓', label: 'Baisser le volume' },
-  { keys: 'M', label: 'Couper ou rétablir le son' },
-  { keys: 'Ctrl + K', label: 'Rechercher' },
-  { keys: '↑ ↓ dans une liste', label: 'Changer de ligne' },
-  { keys: 'Entrée dans une liste', label: 'Lire le morceau' },
-  { keys: 'Maj + ↑ ↓ dans une liste', label: 'Étendre la sélection' },
-  { keys: 'Ctrl + Espace', label: 'Ajouter ou retirer la ligne' },
-  { keys: 'Ctrl + A dans une liste', label: 'Tout sélectionner' },
+  { keys: tr('Espace'), label: tr('Lecture / pause') },
+  { keys: '→', label: tr('Morceau suivant') },
+  { keys: '←', label: tr('Morceau précédent') },
+  { keys: 'Ctrl + →', label: tr('Avancer de {SEEK_STEP_SECONDS} s', { SEEK_STEP_SECONDS }) },
+  { keys: 'Ctrl + ←', label: tr('Reculer de {SEEK_STEP_SECONDS} s', { SEEK_STEP_SECONDS }) },
+  { keys: '↑', label: tr('Augmenter le volume') },
+  { keys: '↓', label: tr('Baisser le volume') },
+  { keys: 'M', label: tr('Couper ou rétablir le son') },
+  { keys: 'Ctrl + K', label: tr('Rechercher') },
+  { keys: tr('↑ ↓ dans une liste'), label: tr('Changer de ligne') },
+  { keys: tr('Entrée dans une liste'), label: tr('Lire le morceau') },
+  { keys: tr('Maj + ↑ ↓ dans une liste'), label: tr('Étendre la sélection') },
+  { keys: tr('Ctrl + Espace'), label: tr('Ajouter ou retirer la ligne') },
+  { keys: tr('Ctrl + A dans une liste'), label: tr('Tout sélectionner') },
 ];
 
 /** Elements where a key already has a meaning: text, choices, sliders, menus, grids. */

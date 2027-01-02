@@ -14,11 +14,13 @@ No ``from __future__ import annotations`` here: dbus-fast reads the D-Bus signat
 
 import asyncio
 import os
+import socket
 import time
 from pathlib import Path
 from typing import Any, Callable
 
 from ..utils.logger import get_logger
+from ..utils.paths import desktop_socket_path
 
 logger = get_logger("player.mpris")
 
@@ -27,6 +29,9 @@ OBJECT_PATH = "/org/mpris/MediaPlayer2"
 # Received positions may be a little late; a smaller difference is not a seek.
 SEEK_TOLERANCE_SECONDS = 1.0
 NO_TRACK = "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+
+# The specification wants a short list around the current track, not the whole queue.
+TRACKS_BEFORE, TRACKS_AFTER = 10, 40
 
 _STATUS_MAP = {"playing": "Playing", "paused": "Paused"}
 
@@ -49,6 +54,35 @@ def track_object_path(track_id: Any) -> str:
         return f"/org/musicotekor/track/{int(track_id)}"
     except (TypeError, ValueError):
         return NO_TRACK
+
+
+def entry_path(track_id: int, rank: int) -> str:
+    """Object path of a queue entry; a track present several times gets one path per entry."""
+    return track_object_path(track_id) + (f"/{rank}" if rank else "")
+
+
+def window_is_listening() -> bool:
+    """Is the desktop window there to be raised? Connecting would disturb it: its instance lock is enough.
+
+    The lock is only looked up, never tried: taking it, even briefly, could make a window that is just
+    starting believe that another one is open.
+    """
+    channel = desktop_socket_path()
+    try:
+        inode = os.stat(channel + ".lock").st_ino
+        with open("/proc/locks", encoding="ascii", errors="replace") as locks:
+            held = any("FLOCK" in line and f":{inode} " in line for line in locks)
+    except OSError:
+        return False
+    return held and os.path.exists(channel)
+
+
+def raise_window() -> None:
+    """Same message as a second launch of the application (see desktop/integration.py)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+        channel.settimeout(2.0)
+        channel.connect(desktop_socket_path())
+        channel.sendall(b"activate\n")
 
 
 def build_metadata_values(status: dict[str, Any], base_url: str) -> dict[str, tuple[str, Any]]:
@@ -85,6 +119,12 @@ def build_metadata_values(status: dict[str, Any], base_url: str) -> dict[str, tu
     return meta
 
 
+def as_variants(values: dict[str, tuple[str, Any]]) -> dict[str, Any]:
+    from dbus_fast import Variant
+
+    return {key: Variant(signature, value) for key, (signature, value) in values.items()}
+
+
 def mpris_enabled_by_env() -> bool:
     return os.environ.get("MUSICOTEKOR_MPRIS", "1").strip().lower() not in {"0", "false", "no", "off"}
 
@@ -93,7 +133,11 @@ class MprisBridge:
     """Owns the D-Bus connection; `notify_status` may be called from any thread."""
 
     def __init__(
-        self, player: Any, base_url: str, persist: Callable[[dict[str, Any]], Any] | None = None
+        self,
+        player: Any,
+        base_url: str,
+        persist: Callable[[dict[str, Any]], Any] | None = None,
+        tracks: Callable[[list[int]], list[dict[str, Any]]] | None = None,
     ) -> None:
         self._player = player
         self._base_url = base_url
@@ -103,6 +147,12 @@ class MprisBridge:
         self._last: dict[str, Any] = {}
         self._last_at = time.monotonic()
         self._persist = persist
+        self._tracks = tracks
+        self._root_iface: Any = None
+        self._list_iface: Any = None
+        self._shown_metadata: dict[str, tuple[str, Any]] = {}
+        self._shown_tracks: list[str] = []
+        self._can_raise = False
         self.active = False
 
     async def start(self) -> bool:
@@ -121,18 +171,21 @@ class MprisBridge:
         except Exception as exc:  # no session bus (server, container, ssh...)
             logger.info("MPRIS indisponible : pas de bus D-Bus de session (%s).", exc)
             return False
-        root_iface, player_iface = _make_interfaces(self)
-        bus.export(OBJECT_PATH, root_iface)
-        bus.export(OBJECT_PATH, player_iface)
+        interfaces = _make_interfaces(self)
+        for interface in interfaces:
+            bus.export(OBJECT_PATH, interface)
         reply = await bus.request_name(BUS_NAME, NameFlag.DO_NOT_QUEUE)
         if reply not in (RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER):
             logger.warning("MPRIS : le nom %s est déjà utilisé par un autre processus ; intégration ignorée.", BUS_NAME)
             bus.disconnect()
             return False
         self._bus = bus
-        self._player_iface = player_iface
+        self._root_iface, self._player_iface, self._list_iface = interfaces
         self._last = self._player.get_status()
         self._last_at = time.monotonic()
+        self._shown_metadata = self._metadata_values()
+        self._shown_tracks = self.track_paths()[0]
+        self._can_raise = window_is_listening()
         self.active = True
         logger.info("MPRIS actif sur le bus de session (%s).", BUS_NAME)
         return True
@@ -168,9 +221,10 @@ class MprisBridge:
         capabilities = self._capabilities(status)
         if capabilities != self._capabilities(old):
             changed.update(capabilities)
-        if old_id != new_id or old.get("duration_seconds") != status.get("duration_seconds"):
+        before, self._shown_metadata = self._shown_metadata, self._metadata_values()
+        if before != self._shown_metadata:
             changed["Metadata"] = self.metadata()
-        elif new_id is not None:
+        if old_id == new_id and new_id is not None:
             # Same track, but not where normal playback would have led: the user moved in it.
             expected = float(old.get("position_seconds") or 0)
             if old.get("state") == "playing":
@@ -189,15 +243,70 @@ class MprisBridge:
                 self._player_iface.emit_properties_changed(changed)
             except Exception as exc:
                 logger.debug("MPRIS : PropertiesChanged non émis : %s", exc)
+        self._apply_tracks()
+        self._apply_window()
+
+    def _apply_tracks(self) -> None:
+        paths, current = self.track_paths()
+        if paths == self._shown_tracks:
+            return
+        self._shown_tracks = paths
+        self._list_iface.TrackListReplaced(paths, current)
+        self._list_iface.emit_properties_changed({}, ["Tracks"])
+
+    def _apply_window(self) -> None:
+        listening = window_is_listening()
+        if self._root_iface is not None and listening != self._can_raise:
+            self._can_raise = listening
+            self._root_iface.emit_properties_changed({"CanRaise": listening})
+
+    def page_changed(self) -> None:
+        """An interface page connected or left (event loop only): the desktop window may be one of them."""
+        if self.active and self._loop is not None:
+            self._loop.call_later(0.5, self._apply_window)
+
+    # ---- the queue, always read from the Core player -------------------------
+    def _entries(self) -> tuple[dict[str, tuple[int, int]], str]:
+        """Path -> (index in the queue, track id), in playing order, and the path of the current entry."""
+        entries, place = self._player.queue.around_current(TRACKS_BEFORE, TRACKS_AFTER)
+        paths = [entry_path(track_id, rank) for _, track_id, rank in entries]
+        return {p: (e[0], e[1]) for p, e in zip(paths, entries)}, paths[place] if entries else NO_TRACK
+
+    def track_paths(self) -> tuple[list[str], str]:
+        entries, current = self._entries()
+        return list(entries), current
+
+    def current_path(self) -> str:
+        """Path of the track being played: the one of its queue entry when it is still there."""
+        playing = (self.status().get("current_track") or {}).get("id")
+        entries, current = self._entries()
+        return current if current in entries and entries[current][1] == playing else track_object_path(playing)
+
+    def go_to(self, path: str) -> None:
+        entry = self._entries()[0].get(path)
+        if entry is not None:  # unknown entries are ignored, as required by the specification
+            self._player.play_queue_index(entry[0])
+
+    def tracks_metadata(self, paths: list[str]) -> list[dict[str, tuple[str, Any]]]:
+        entries = self._entries()[0]
+        wanted = [(path, entries[path][1]) for path in paths if path in entries]
+        known = {t["id"]: t for t in (self._tracks([i for _, i in wanted]) if self._tracks and wanted else [])}
+        return [
+            build_metadata_values({"current_track": known[i]}, self._base_url) | {"mpris:trackid": ("o", path)}
+            for path, i in wanted
+            if i in known
+        ]
 
     # ---- values exposed to D-Bus ------------------------------------------
     def status(self) -> dict[str, Any]:
         return self._last or self._player.get_status()
 
-    def metadata(self) -> dict[str, Any]:
-        from dbus_fast import Variant
+    def _metadata_values(self) -> dict[str, tuple[str, Any]]:
+        values = build_metadata_values(self.status(), self._base_url)
+        return values | {"mpris:trackid": ("o", self.current_path())}
 
-        return {k: Variant(sig, val) for k, (sig, val) in build_metadata_values(self.status(), self._base_url).items()}
+    def metadata(self) -> dict[str, Any]:
+        return as_variants(self._metadata_values())
 
     def volume(self) -> float:
         st = self.status()
@@ -246,7 +355,7 @@ class MprisBridge:
                 pass
 
 
-def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
+def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any, Any]:
     from dbus_fast.constants import PropertyAccess
     from dbus_fast.service import ServiceInterface, dbus_property, method, signal
 
@@ -257,8 +366,8 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
             super().__init__("org.mpris.MediaPlayer2")
 
         @method()
-        def Raise(self) -> None:  # the desktop window raises itself through its own single-instance channel
-            return None
+        async def Raise(self) -> None:
+            await bridge.call(raise_window)
 
         @method()
         def Quit(self) -> None:
@@ -270,11 +379,11 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
 
         @dbus_property(access=PropertyAccess.READ)
         def CanRaise(self) -> "b":
-            return False
+            return window_is_listening()
 
         @dbus_property(access=PropertyAccess.READ)
         def HasTrackList(self) -> "b":
-            return False
+            return True
 
         @dbus_property(access=PropertyAccess.READ)
         def Identity(self) -> "s":
@@ -337,7 +446,7 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
 
         @method()
         async def SetPosition(self, track_id: "o", position: "x") -> None:
-            if track_id != track_object_path((bridge.status().get("current_track") or {}).get("id")):
+            if track_id != bridge.current_path():
                 return  # stale request, as required by the specification
             duration = float(bridge.status().get("duration_seconds") or 0)
             if position < 0 or (duration and position > duration * 1_000_000):
@@ -427,4 +536,37 @@ def _make_interfaces(bridge: MprisBridge) -> tuple[Any, Any]:
         def CanControl(self) -> "b":
             return True
 
-    return Root(), Player()
+    class TrackList(ServiceInterface):
+        def __init__(self) -> None:
+            super().__init__("org.mpris.MediaPlayer2.TrackList")
+
+        @method()
+        async def GetTracksMetadata(self, track_ids: "ao") -> "aa{sv}":
+            found = await asyncio.get_running_loop().run_in_executor(None, bridge.tracks_metadata, track_ids)
+            return [as_variants(values) for values in found]
+
+        @method()
+        def AddTrack(self, uri: "s", after_track: "o", set_as_current: "b") -> None:
+            return None  # CanEditTracks is false: the queue is edited in the application
+
+        @method()
+        def RemoveTrack(self, track_id: "o") -> None:
+            return None
+
+        @method()
+        async def GoTo(self, track_id: "o") -> None:
+            await bridge.call(bridge.go_to, track_id)
+
+        @signal()
+        def TrackListReplaced(self, tracks: Any, current: Any) -> "aoo":
+            return [tracks, current]
+
+        @dbus_property(access=PropertyAccess.READ)
+        def Tracks(self) -> "ao":
+            return bridge.track_paths()[0]
+
+        @dbus_property(access=PropertyAccess.READ)
+        def CanEditTracks(self) -> "b":
+            return False
+
+    return Root(), Player(), TrackList()

@@ -1,3 +1,4 @@
+import { tr, trServer } from '../i18n';
 import type {
   CultureAlbumDetail,
   CultureAlbumSummary,
@@ -37,14 +38,14 @@ async function cultureRequest<T>(path: string, init: RequestInit = {}): Promise<
     },
   });
   if (!res.ok) {
-    let detail = `Erreur HTTP ${res.status}`;
+    let detail = tr('Erreur HTTP {status}', { status: res.status });
     try {
       const body = await res.json();
       if (body && typeof body.detail === 'string') detail = body.detail;
     } catch {
       // ignore json parse error
     }
-    throw new Error(detail);
+    throw new Error(trServer(detail));
   }
   return (await res.json()) as T;
 }

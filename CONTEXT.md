@@ -2,7 +2,7 @@
 
 > Document de référence pour reprendre le projet à tout moment (humain ou IA).
 > Il décrit **ce qui a été fait**, **les décisions prises**, **l'état vérifié** et **tout ce qu'il reste à faire**.
-> Dernière mise à jour : **01/01/2027** — ▶️ **Prochaine étape : Phase 3, non commencée** : voir [§8](#8-️-phase-3--à-faire-non-commencée). **Phase 2 terminée** et fusionnée dans `main` ([§3.16](#316-️-phase-2--01012027)). Avant : **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
+> Dernière mise à jour : **02/01/2027** — **Phase 3 terminée**, sur la branche `phase-3`, non publiée ([§3.17](#317-️-phase-3--02012027)). Avant : **Phase 2 terminée** et fusionnée dans `main` ([§3.16](#316-️-phase-2--01012027)). Avant : **Phase 1 (paquet Debian & intégration au bureau) terminée** : voir [§3.15](#315--phase-1--paquet-debian-et-intégration-au-bureau--31122026) et [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md). Avant : **mission de stabilisation : objectifs 1 à 4 traités** (voir [§3.14](#314--stabilisation--partie-2--31122026) et [`docs/VALIDATION_DEBIAN.md`](docs/VALIDATION_DEBIAN.md)). Blind test : exception **conservée** (décision du 31/12/2026, §4 n° 6). Reste ouvert : validations manuelles ([§6.0](#60--mission-de-stabilisation--reprise)).
 
 ---
 
@@ -287,6 +287,21 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 - **Contrastes** : variables de couleur en tête de `index.css`.
 - **Migrations** : vérifier avec `tests/data/library_1_0_2.sql`, produite par la vraie 1.0.2.
 
+### 3.17 🎛️ Phase 3 — 02/01/2027
+
+Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md). À savoir avant de modifier :
+
+- **Textes** : tout texte visible passe par `tr`, `trn` ou `trServer` (`frontend/src/i18n/`), et par `desktop/texts.py` pour la fenêtre. Un texte sans anglais fait échouer les tests.
+- **Égaliseur** : libVLC baisse le son de 12 dB, FFplay ignore le filtre `equalizer`, `firequalizer` coupe l'enchaînement de mpv. Voir le document 3A.
+- **Notes, tags, annotations** : `core/personal.py` et `track_discovery_prefs`, seule source.
+- **Périodes** : `discovery/periods.py`, commun aux statistiques, à l'historique et aux exports.
+- **Apparence et langue** : dans `config.json`. Le stockage du navigateur ne survit pas à la fermeture de la fenêtre de bureau.
+- **États du lecteur** : numérotés (`revision`) ; l'interface ignore un état plus ancien que celui affiché.
+- **Moteur « navigateur »** : la page exécute et signale, elle ne décide jamais. Voir le document 3G.
+- **Fenêtre de bureau détectée par son verrou** (`/proc/locks`) : ne jamais essayer de prendre ce verrou depuis le serveur.
+- **FastAPI de Debian 13 (0.115)** : plus ancien que celui du `.venv`. Une classe utilisée comme dépendance (`Depends()`) y empêchait tout démarrage : écrire des fonctions, et toujours passer la suite sur les bibliothèques Debian (construction du paquet) avant de conclure.
+- **Tests dans le navigateur** : l'enregistrement de trace de Playwright compte comme un clic dans la page.
+
 ---
 
 ## 4. 🧠 Décisions techniques à respecter
@@ -296,7 +311,7 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 3. **Indexation incrémentale** sur (`file_size`, `file_mtime`) ; SHA-256 uniquement à la demande.
 4. **Disponibilité** `present` / `missing` (+ `inaccessible`, `disconnected` acceptés par l'API) ; aucune suppression automatique.
 5. **Moteur audio abstrait** : nouveau moteur = nouvelle classe dans `engine_factory.py`.
-6. **Lecture côté serveur** : le son sort de la machine via le moteur ; le frontend **pilote** le lecteur Core, il ne joue pas l'audio lui-même. **Seule exception, décidée par l'utilisateur le 31/12/2026** : le blind test (`DiscoveryGamesView.tsx`) lit ses extraits dans le navigateur (`<audio>` + `/api/library/tracks/{id}/stream`) pour ne pas remplacer la file d'attente en cours. Conditions de l'exception, vérifiées par `tests/test_cross_module_integration.py::test_blind_test_exception_does_not_touch_core_player_or_history` : ne modifie ni la lecture en cours, ni la file, ni l'historique d'écoute, ni les compteurs. Toute autre fonctionnalité doit passer par le lecteur Core.
+6. **Un seul lecteur, Core** : le son sort de la machine via le moteur et le frontend **pilote**. Depuis la phase 3G, le moteur « navigateur », choisi par l'utilisateur, fait sortir le son dans une page, toujours sous les ordres de Core. **Seule lecture hors de Core, décidée par l'utilisateur le 31/12/2026** : le blind test (`DiscoveryGamesView.tsx`) lit ses extraits dans le navigateur (`<audio>` + `/api/library/tracks/{id}/stream`) pour ne pas remplacer la file d'attente en cours. Conditions de l'exception, vérifiées par `tests/test_cross_module_integration.py::test_blind_test_exception_does_not_touch_core_player_or_history` : ne modifie ni la lecture en cours, ni la file, ni l'historique d'écoute, ni les compteurs. Toute autre fonctionnalité doit passer par le lecteur Core.
 7. **Événements** : tout changement visible passe par le WebSocket.
 8. **Pochettes** : uniquement intégrées aux fichiers, lues à la volée (5 premières pistes présentes de l'album), sans cache disque pour l'instant.
 9. **Le frontend vit dans `Musicotheque/frontend/`** ; la racine n'est qu'une enveloppe AI Studio.
@@ -319,7 +334,7 @@ Rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md). À sav
 | 5 | ✅ ~~`player.restore_queue`~~ | **Corrigé le 30/12/2026** (Core) : persisté dans `application_settings` (`player_queue_state`), restauré sans auto-lecture avec avertissement si des pistes manquent. |
 | 6 | ✅ ~~Doublons sans interface~~ | **Corrigé le 30/12/2026** (Core) : panneau lecture seule dans `SettingsView.tsx` avec modes `metadata`, `probable`, `size` et `exact`. |
 | 7 | ✅ ~~Pochettes non mises en cache~~ | **Corrigé le 30/12/2026** (Core) : cache XDG (`cover_cache.py`), pochettes de dossier (`cover.jpg`/`folder.jpg`/`front.jpg`/`album.jpg`) et purge dans `SettingsView.tsx`. |
-| 8 | 🔊 Moteurs réels non testés | Seul `null` tourne en CI ; `vlc`/`qt`/`mpv`/`ffplay` non couverts. |
+| 8 | 🔊 Moteurs réels en CI | VLC, mpv et FFplay sont testés avec une sortie virtuelle enregistrée (`scripts/run_audio_tests.sh`). |
 | 9 | 🧪 Tests frontend minimes | Vitest ajouté le 30/12/2026 (5 tests sur l'éditeur de tags) ; pas encore de tests de vues/composants (pas de jsdom/Testing Library) ni d'E2E. |
 | 10 | 🧾 Dépréciation httpx/TestClient | À corriger lors d'une montée de version. |
 | 11 | 📏 Bornes de versions | `websockets<16`, `pytest<9`, `watchdog<7`, etc. à revoir. |
@@ -487,29 +502,9 @@ packaging/tests/inspect-deb.sh dist-deb/musicotekor_1.0.2_all.deb
 
 ---
 
-## 8. ▶️ Phase 3 — À FAIRE (non commencée)
+## 8. ✅ Phase 3 — terminée, non publiée
 
-> **Reprendre ici.** Enregistré le 01/01/2027 au soir. Aucun développement de la Phase 3 n'a commencé. Première étape : l'audit `docs/PHASE_3_INITIAL_AUDIT.md` (§3 du prompt), puis 3A.
-
-### 8.1 Point de départ
-- `main` à `c06ba31`, CI verte. Phase 2 : [rapport final](docs/PHASE_2_FINAL_REPORT.md), points à savoir avant de modifier en §3.16.
-- Prochaine migration libre : **008**.
-
-### 8.2 Déjà présent dans le code (vérifié le 01/01/2027, à confirmer par l'audit)
-
-| Sous-phase | Ce qui existe | Ce qui manque |
-|---|---|---|
-| 3A | `EngineInfo` déclare les capacités de chaque moteur (`supports_gapless`, `supports_crossfade`, `gain_support`) | Aucun égaliseur |
-| 3B | `smart_playlists` (règles en JSON), API complète, formulaire dans `DiscoverySmartPlaylistsView.tsx`. Critères : artiste, album, genre, style, dossier, format, ambiance, année, durée, écoutes, note minimale, favori, Culture, dates d'ajout et d'écoute | Opérateurs, OU, groupes. Le calcul se fait en Python sur les morceaux, et le résultat est limité à 500 |
-| 3C | `track_discovery_prefs` contient **déjà** `rating`, `mood_tags_json` et `notes` ; `GET`/`PUT /api/discovery/tracks/{id}/prefs` (note de 1 à 5, annotation de 1 000 caractères au plus) | L'interface : `getTrackPrefs` et `updateTrackPrefs` ne sont appelées par aucun écran. **Ne pas créer de nouvelle table** |
-| 3D | `discovery/stats.py` et `history.py` : périodes jour, semaine, mois, année, tout | Période personnalisée, export |
-| 3E | Thème clair et sombre, gardé dans le navigateur (`musicotheque-theme`) | Thème système, autres préférences visuelles |
-| 3F | — | Aucune bibliothèque de traduction |
-| 3G | `/api/library/tracks/{id}/stream` avec HTTP Range, utilisé par le blind test | Lecture de la bibliothèque dans le navigateur. MPRIS : `Raise` ne fait rien, `CanRaise` et `HasTrackList` valent `false` |
-
-À surveiller :
-- 3B utilise la note et les tags personnels, que 3C rend modifiables : les colonnes existent déjà, l'ordre du prompt reste donc possible.
-- `track_discovery_prefs` est supprimée avec le morceau : la purge des fichiers absents effacerait aussi les notes et annotations. À annoncer dans sa confirmation.
+État au 02/01/2027 : [rapport final](docs/PHASE_3_FINAL_REPORT.md), points à savoir avant de modifier en §3.17. Travail sur la branche `phase-3`. Prochaine migration libre : **009**. Aucune Phase 4 n'est commencée.
 
 ### 8.3 Prompt maître (texte intégral de l'utilisateur)
 

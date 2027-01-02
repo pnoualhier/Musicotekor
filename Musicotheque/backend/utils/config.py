@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from ..player.equalizer import FLAT, clean_bands, clean_profiles
+from .appearance import clean_appearance, clean_language
 from .logger import get_logger
 from .paths import DEFAULT_CONFIG_TEMPLATE, get_config_file
 
@@ -66,6 +68,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "normalization": "off",
         "preamp_db": 0.0,
         "prevent_clipping": True,
+        "eq_enabled": False,
+        "eq_profile": "flat",
+        "eq_bands": [0.0] * 10,
+        "eq_profiles": [],
     },
     "server": {
         "host": "127.0.0.1",
@@ -85,6 +91,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "page_size_default": 50,
         "page_size_max": 500,
     },
+    "appearance": clean_appearance(None),
 }
 
 
@@ -119,6 +126,12 @@ def normalize_extensions(exts: list[str]) -> list[str]:
             seen.add(cleaned)
             result.append(cleaned)
     return result
+
+
+def _clean_general(raw: Any) -> dict[str, Any]:
+    general = {**DEFAULT_CONFIG["general"], **(raw if isinstance(raw, dict) else {})}
+    general["language"] = clean_language(general["language"])
+    return general
 
 
 class ConfigManager:
@@ -159,6 +172,8 @@ class ConfigManager:
                 merged["supported_extensions"] = normalize_extensions(merged.get("supported_extensions", []))
                 # Hard rule: never silently enable recursive symlink traversal unless explicitly set.
                 merged["follow_symlinks"] = bool(merged.get("follow_symlinks", False))
+                merged["appearance"] = clean_appearance(merged.get("appearance"))
+                merged["general"] = _clean_general(merged.get("general"))
                 self._data = merged
             except (OSError, json.JSONDecodeError, ValueError) as exc:
                 logger.error("Erreur lecture configuration %s : %s. Utilisation des valeurs par défaut.", self._path, exc)
@@ -211,8 +226,13 @@ class ConfigManager:
                     p["normalization"] = "off"
                 p["crossfade_seconds"] = _bounded(p.get("crossfade_seconds"), 1.0, 12.0, 4.0)
                 p["preamp_db"] = _bounded(p.get("preamp_db"), -12.0, 12.0, 0.0)
-                for key, fallback in (("gapless", True), ("crossfade_enabled", False), ("prevent_clipping", True)):
+                for key, fallback in (("gapless", True), ("crossfade_enabled", False), ("prevent_clipping", True), ("eq_enabled", False)):
                     p[key] = p[key] if isinstance(p.get(key), bool) else fallback
+                p["eq_bands"] = list(clean_bands(p.get("eq_bands")) or FLAT)
+                p["eq_profiles"] = clean_profiles(p.get("eq_profiles"))
+                p["eq_profile"] = str(p.get("eq_profile") or "custom")[:80]
+            merged["appearance"] = clean_appearance(merged.get("appearance"))
+            merged["general"] = _clean_general(merged.get("general"))
             # Strip wildcard CORS origins if someone tries to inject "*".
             if "server" in merged and isinstance(merged["server"].get("allowed_origins"), list):
                 merged["server"]["allowed_origins"] = [

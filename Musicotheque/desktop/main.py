@@ -186,6 +186,13 @@ def has_qt_webengine() -> bool:
         return False
 
 
+# The only files the window may save, with the text of the file dialog.
+EXPORTS = {
+    (".m3u8", ".m3u"): "Playlists (*.m3u8 *.m3u)",
+    (".csv",): "Tableaux CSV (*.csv)",
+    (".json",): "Données JSON (*.json)",
+}
+
 APP_ICON_NAME = "musicotekor"
 DESKTOP_FILE_NAME = "musicotekor"
 
@@ -249,7 +256,7 @@ def _show_startup_error(message: str) -> None:
 
 def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None, guard=None) -> int:
     """Launch the native PySide6 + Qt WebEngine window."""
-    from PySide6.QtCore import QTimer, QUrl
+    from PySide6.QtCore import QLocale, QTimer, QUrl
     from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
     from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
     from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineSettings
@@ -257,6 +264,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMenu, QMessageBox, QSystemTrayIcon
 
     from desktop.integration import TrackNotifier, is_external_web_link, load_prefs, notification_text, save_prefs
+    from desktop.texts import Texts, language_of
 
     parsed_base = urllib.parse.urlparse(base_url)
     allowed_netloc = parsed_base.netloc.lower()
@@ -294,6 +302,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     app = _create_qt_app(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # quitting is explicit (window close or tray "Quitter")
     prefs = load_prefs()
+    texts = Texts()
 
     window = QMainWindow()
     window.setWindowTitle("Musicothèque")
@@ -309,16 +318,19 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
     settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
     settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
+    # This window only shows Musicotekor: media keys and the tray must be able to start the sound played by the page.
+    settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
 
     def on_download(download: QWebEngineDownloadRequest) -> None:
-        """Let the user choose where an exported playlist goes; refuse every other download."""
+        """Let the user choose where an export (playlist, statistics, history) goes; refuse every other download."""
         suggested = Path(download.suggestedFileName() or download.downloadFileName()).name
-        if download.url().authority().lower() != allowed_netloc or not suggested.lower().endswith((".m3u", ".m3u8")):
+        kind = next((text for ends, text in EXPORTS.items() if suggested.lower().endswith(ends)), None)
+        if download.url().authority().lower() != allowed_netloc or kind is None:
             download.cancel()
             return
         start_dir = Path.home()
         chosen, _ = QFileDialog.getSaveFileName(
-            window, "Exporter la playlist", str(start_dir / suggested), "Playlists (*.m3u8 *.m3u)"
+            window, texts("Exporter"), str(start_dir / suggested), texts(kind)
         )
         if not chosen:
             download.cancel()
@@ -365,7 +377,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     def add_folder() -> None:
         folder = QFileDialog.getExistingDirectory(
             window,
-            "Sélectionner un dossier musical",
+            texts("Sélectionner un dossier musical"),
             str(Path.home()),
             QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks,
         )
@@ -374,9 +386,10 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
         ok, message = add_music_location_via_api(base_url, folder)
         if ok:
             view.reload()
-            QMessageBox.information(window, "Emplacement ajouté", f"{message}\n\nVous pouvez lancer un scan depuis les Paramètres.")
+            added = texts("Emplacement ajouté : {folder}\n\nVous pouvez lancer un scan depuis les Paramètres.").format(folder=folder)
+            QMessageBox.information(window, texts("Emplacement ajouté"), added)
         else:
-            QMessageBox.warning(window, "Ajout impossible", message)
+            QMessageBox.warning(window, texts("Ajout impossible"), message)
 
     def toggle_fullscreen() -> None:
         if window.isFullScreen():
@@ -386,40 +399,49 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
 
     menu_bar = window.menuBar()
 
-    file_menu = menu_bar.addMenu("&Fichier")
-    add_action = QAction("Ajouter un dossier musical…", window)
+    file_menu = menu_bar.addMenu("")
+    texts.show(file_menu.setTitle, "&Fichier", file_menu)
+    add_action = QAction(window)
+    texts.show(add_action.setText, "Ajouter un dossier musical…", add_action)
     add_action.setShortcut(QKeySequence("Ctrl+O"))
     add_action.triggered.connect(add_folder)
     file_menu.addAction(add_action)
     file_menu.addSeparator()
-    quit_action = QAction("&Quitter", window)
+    quit_action = QAction(window)
+    texts.show(quit_action.setText, "&Quitter", quit_action)
     quit_action.setShortcut(QKeySequence("Ctrl+Q"))
     quit_action.triggered.connect(quit_app)
     file_menu.addAction(quit_action)
 
-    view_menu = menu_bar.addMenu("&Affichage")
-    reload_action = QAction("&Actualiser", window)
+    view_menu = menu_bar.addMenu("")
+    texts.show(view_menu.setTitle, "&Affichage", view_menu)
+    reload_action = QAction(window)
+    texts.show(reload_action.setText, "&Actualiser", reload_action)
     reload_action.setShortcut(QKeySequence("F5"))
     reload_action.triggered.connect(view.reload)
     view_menu.addAction(reload_action)
 
-    fullscreen_action = QAction("&Plein écran", window)
+    fullscreen_action = QAction(window)
+    texts.show(fullscreen_action.setText, "&Plein écran", fullscreen_action)
     fullscreen_action.setShortcut(QKeySequence("F11"))
     fullscreen_action.triggered.connect(toggle_fullscreen)
     view_menu.addAction(fullscreen_action)
     view_menu.addSeparator()
 
-    zoom_in = QAction("Zoom &avant", window)
+    zoom_in = QAction(window)
+    texts.show(zoom_in.setText, "Zoom &avant", zoom_in)
     zoom_in.setShortcut(QKeySequence.StandardKey.ZoomIn)
     zoom_in.triggered.connect(lambda: view.setZoomFactor(min(2.0, view.zoomFactor() + 0.1)))
     view_menu.addAction(zoom_in)
 
-    zoom_out = QAction("Zoom a&rrière", window)
+    zoom_out = QAction(window)
+    texts.show(zoom_out.setText, "Zoom a&rrière", zoom_out)
     zoom_out.setShortcut(QKeySequence.StandardKey.ZoomOut)
     zoom_out.triggered.connect(lambda: view.setZoomFactor(max(0.6, view.zoomFactor() - 0.1)))
     view_menu.addAction(zoom_out)
 
-    zoom_reset = QAction("&Taille réelle", window)
+    zoom_reset = QAction(window)
+    texts.show(zoom_reset.setText, "&Taille réelle", zoom_reset)
     zoom_reset.setShortcut(QKeySequence("Ctrl+0"))
     zoom_reset.triggered.connect(lambda: view.setZoomFactor(1.0))
     view_menu.addAction(zoom_reset)
@@ -431,14 +453,17 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     net = QNetworkAccessManager(window)
     player_state: dict[str, Any] = {"state": None, "track_id": "unset", "track": None}
 
-    options_menu = menu_bar.addMenu("&Options")
-    tray_pref = QAction("Réduire dans la zone de notification à la fermeture", window)
+    options_menu = menu_bar.addMenu("")
+    texts.show(options_menu.setTitle, "&Options", options_menu)
+    tray_pref = QAction(window)
+    texts.show(tray_pref.setText, "Réduire dans la zone de notification à la fermeture", tray_pref)
     tray_pref.setCheckable(True)
     tray_pref.setChecked(bool(prefs["close_to_tray"]) and tray_supported)
     tray_pref.setEnabled(tray_supported)
     if not tray_supported:
-        tray_pref.setText(tray_pref.text() + " (non prise en charge par ce bureau)")
-    notif_pref = QAction("Notifications de changement de piste", window)
+        texts.show(tray_pref.setText, "Réduire dans la zone de notification à la fermeture (non prise en charge par ce bureau)", tray_pref)
+    notif_pref = QAction(window)
+    texts.show(notif_pref.setText, "Notifications de changement de piste", notif_pref)
     notif_pref.setCheckable(True)
     notif_pref.setChecked(bool(prefs["notifications"]))
     notif_pref.setEnabled(notifier is not None or tray is not None)
@@ -465,17 +490,23 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     def toggle_play() -> None:
         player_command("pause" if player_state["state"] in ("playing", "paused") else "play")
 
-    now_playing = QAction("Aucune lecture en cours", window)
+    now_playing = QAction(window)
+    texts.show(now_playing.setText, "Aucune lecture en cours", now_playing)
     now_playing.setEnabled(False)
-    play_action = QAction("Lecture / Pause", window)
+    play_action = QAction(window)
+    texts.show(play_action.setText, "Lecture / Pause", play_action)
     play_action.triggered.connect(toggle_play)
-    prev_action = QAction("Piste précédente", window)
+    prev_action = QAction(window)
+    texts.show(prev_action.setText, "Piste précédente", prev_action)
     prev_action.triggered.connect(lambda: player_command("previous"))
-    next_action = QAction("Piste suivante", window)
+    next_action = QAction(window)
+    texts.show(next_action.setText, "Piste suivante", next_action)
     next_action.triggered.connect(lambda: player_command("next"))
-    show_action = QAction("Afficher Musicotekor", window)
+    show_action = QAction(window)
+    texts.show(show_action.setText, "Afficher Musicotekor", show_action)
     show_action.triggered.connect(activate_window)
-    tray_quit = QAction("Quitter", window)
+    tray_quit = QAction(window)
+    texts.show(tray_quit.setText, "Quitter", tray_quit)
     tray_quit.triggered.connect(quit_app)
 
     if tray is not None:
@@ -500,12 +531,13 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
         track = status.get("current_track") or None
         track_id = track.get("id") if track else None
         player_state["state"] = status.get("state")
-        play_action.setText("Pause" if status.get("state") == "playing" else "Lecture")
+        texts.show(play_action.setText, "Pause" if status.get("state") == "playing" else "Lecture", play_action)
         if track_id != player_state["track_id"]:
             first_poll = player_state["track_id"] == "unset"
             player_state["track_id"] = track_id
             if track:
                 summary, body = notification_text(track)
+                texts.forget(now_playing)
                 now_playing.setText(f"♪ {summary}" + (f" — {body}" if body else ""))
                 if tray is not None:
                     tray.setToolTip(f"Musicotekor — {summary}")
@@ -520,7 +552,7 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
                     elif tray is not None:
                         tray.showMessage(summary, body, app.windowIcon(), 5000)
             else:
-                now_playing.setText("Aucune lecture en cours")
+                texts.show(now_playing.setText, "Aucune lecture en cours", now_playing)
                 if tray is not None:
                     tray.setToolTip("Musicotekor")
 
@@ -533,18 +565,34 @@ def _run_qt_desktop(base_url: str, backend_proc: subprocess.Popen[bytes] | None,
     status_timer.start(1500)
     QTimer.singleShot(300, poll_status)
 
+    def on_settings(reply) -> None:
+        reply.deleteLater()
+        if reply.error() == QNetworkReply.NetworkError.NoError:
+            texts.switch(language_of(bytes(reply.readAll().data()), QLocale.system().uiLanguages()))
+
+    def read_language(_ok: bool = True) -> None:
+        reply = net.get(QNetworkRequest(QUrl(f"{base_url}/api/settings")))
+        reply.finished.connect(lambda r=reply: on_settings(r))
+
+    # The interface loads its page again when the language changes: the menus then follow.
+    view.loadFinished.connect(read_language)
+
     if guard is not None:
         guard.listen(activate_window)
 
-    help_menu = menu_bar.addMenu("&Aide")
-    about_action = QAction("À propos de Musicothèque", window)
+    help_menu = menu_bar.addMenu("")
+    texts.show(help_menu.setTitle, "&Aide", help_menu)
+    about_action = QAction(window)
+    texts.show(about_action.setText, "À propos de Musicothèque", about_action)
     about_action.triggered.connect(
         lambda: QMessageBox.about(
             window,
-            "À propos de Musicothèque",
-            "Musicothèque — Bibliothèque et lecteur musical local hors ligne.\n\n"
-            "Vos fichiers audio originaux sont consultés strictement en lecture seule : "
-            "aucun fichier n'est déplacé, copié, renommé ou modifié.",
+            texts("À propos de Musicothèque"),
+            texts(
+                "Musicothèque — Bibliothèque et lecteur musical local hors ligne.\n\n"
+                "Vos fichiers audio originaux sont consultés strictement en lecture seule : "
+                "aucun fichier n'est déplacé, copié, renommé ou modifié."
+            ),
         )
     )
     help_menu.addAction(about_action)

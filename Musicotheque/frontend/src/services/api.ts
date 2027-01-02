@@ -1,9 +1,11 @@
+import { tr, trServer } from '../i18n';
 import type {
   AlbumReplayGain,
   LyricsResponse,
   ReplayGainInfo,
   Album,
   AlbumDetail,
+  Appearance,
   AppSettings,
   Artist,
   AudioEngineInfo,
@@ -11,6 +13,7 @@ import type {
   CoverCacheStats,
   DuplicateGroup,
   DuplicateMode,
+  EqualizerState,
   Genre,
   HealthResponse,
   LibraryStats,
@@ -37,10 +40,11 @@ import type {
 
 export class ApiError extends Error {
   status: number;
+  /** As the server wrote it; `message` is in the language of the interface. */
   detail: string;
 
   constructor(status: number, detail: string) {
-    super(detail);
+    super(trServer(detail));
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
@@ -99,7 +103,7 @@ async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 1
     });
 
     if (!response.ok) {
-      let detail = `Erreur HTTP ${response.status}`;
+      let detail = tr('Erreur HTTP {status}', { status: response.status });
       try {
         const errJson = await response.json();
         if (errJson && typeof errJson.detail === 'string') {
@@ -118,9 +122,9 @@ async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 1
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError(0, 'Délai dépassé lors de la communication avec le backend local.');
+      throw new ApiError(0, tr('Délai dépassé lors de la communication avec le backend local.'));
     }
-    throw new ApiError(0, 'Backend local inaccessible. Vérifiez que Musicothèque est démarré.');
+    throw new ApiError(0, tr('Backend local inaccessible. Vérifiez que Musicothèque est démarré.'));
   } finally {
     window.clearTimeout(timer);
   }
@@ -152,6 +156,9 @@ export interface TracksQuery {
   has_cover?: boolean;
   favorite_only?: boolean;
   played_only?: boolean;
+  rating_min?: number;
+  unrated?: boolean;
+  personal_tag?: string;
   sort_by?: string;
   sort_dir?: 'asc' | 'desc';
   offset?: number;
@@ -161,6 +168,11 @@ export interface TracksQuery {
 /** Every player state is dated, so that the playing position can be followed between two states. */
 export function stampStatus(status: PlayerStatus): PlayerStatus {
   return { ...status, received_at: performance.now() };
+}
+
+/** Answers and WebSocket messages travel separately: keeps the newest of two states. */
+export function newerStatus(shown: PlayerStatus | null, received: PlayerStatus | null): PlayerStatus | null {
+  return shown?.revision && received?.revision && received.revision < shown.revision ? shown : received;
 }
 
 async function playerRequest(path: string, init?: RequestInit): Promise<PlayerStatus> {
@@ -303,12 +315,32 @@ export const api = {
 
   // Player
   getPlayerStatus: () => playerRequest('/api/player/status'),
+  getEqualizer: () => request<EqualizerState>('/api/player/equalizer'),
+  updateEqualizer: (patch: { enabled?: boolean; bands?: number[]; profile?: string }) =>
+    request<EqualizerState>('/api/player/equalizer', { method: 'PUT', body: JSON.stringify(patch) }),
+  saveEqualizerProfile: (name: string, bands: number[], replace = false) =>
+    request<EqualizerState>('/api/player/equalizer/profiles', {
+      method: 'POST',
+      body: JSON.stringify({ name, bands, replace }),
+    }),
+  deleteEqualizerProfile: (name: string) =>
+    request<EqualizerState>(`/api/player/equalizer/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   getEngines: () => request<{ active: string; engines: AudioEngineInfo[] }>('/api/player/engines'),
   selectEngine: (engine: string) =>
     playerRequest('/api/player/engines/select', {
       method: 'POST',
       body: JSON.stringify({ engine }),
     }),
+  claimBrowserOutput: (client: string, unplayable: string[]) =>
+    playerRequest('/api/player/browser/claim', { method: 'POST', body: JSON.stringify({ client, unplayable }) }),
+  reportBrowserOutput: (body: object) =>
+    request<{ accepted: boolean }>('/api/player/browser/report', { method: 'POST', body: JSON.stringify(body) }),
+  /** Sent while the page closes: an ordinary request would be cancelled. */
+  releaseBrowserOutput: (client: string) =>
+    void navigator.sendBeacon(
+      `${getApiBaseUrl()}/api/player/browser/release`,
+      new Blob([JSON.stringify({ client })], { type: 'application/json' })
+    ),
   getQueue: () => request<QueueSnapshot>('/api/player/queue?include_tracks=true'),
   setQueue: (trackIds: number[], startIndex = 0) =>
     request<QueueSnapshot>('/api/player/queue', {
@@ -417,7 +449,7 @@ export const api = {
 
   // Settings & Backups
   getSettings: () => request<SettingsResponse>('/api/settings'),
-  updateSettings: (patch: Partial<AppSettings>) =>
+  updateSettings: (patch: Partial<Omit<AppSettings, 'appearance'>> & { appearance?: Partial<Appearance> }) =>
     request<SettingsResponse>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),

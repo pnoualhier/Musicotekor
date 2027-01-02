@@ -16,6 +16,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -65,9 +66,11 @@ def create_app(
     except AudioEngineError as exc:  # removed since it was chosen: the application must still start
         logger.warning("Moteur audio « %s » indisponible (%s) ; choix automatique.", engine_choice, exc)
         audio_engine = create_audio_engine("auto")
-    discovery_service = DiscoveryService(db)
+    discovery_service = DiscoveryService(db, library_manager.file_facts)
     # Every observer of the Core player state (WebSocket clients, MPRIS) is fed from this one hook.
     state_listeners: list = [lambda st: ws_manager.broadcast_threadsafe("player_state", st)]
+
+    page_listeners: list = []
 
     def _on_player_state(st: dict) -> None:
         for listener in list(state_listeners):
@@ -110,10 +113,14 @@ def create_app(
             from backend.player.mpris import MprisBridge
 
             mpris = MprisBridge(
-                audio_player, public_base_url, persist=lambda patch: config.update({"player": patch})
+                audio_player,
+                public_base_url,
+                persist=lambda patch: config.update({"player": patch}),
+                tracks=library_manager.get_tracks_by_ids,
             )
             if await mpris.start():
                 state_listeners.append(mpris.notify_status)
+                page_listeners.append(mpris.page_changed)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
         try:
             yield
@@ -152,6 +159,12 @@ def create_app(
         allow_headers=["Content-Type", "Accept", "Range"],
         expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "X-Image-Source"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # The received value is not repeated: NaN, for example, cannot be written back in JSON (error 500).
+        errors = [{"type": e.get("type"), "loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.middleware("http")
     async def local_security_middleware(request: Request, call_next):
@@ -196,6 +209,8 @@ def create_app(
             return
 
         await ws_manager.connect(websocket)
+        for listener in page_listeners:
+            listener()
         try:
             await websocket.send_json(
                 {
@@ -214,9 +229,13 @@ def create_app(
                 if msg.strip().lower() == "ping":
                     await websocket.send_json({"event": "pong", "data": {}})
         except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            logger.debug("WebSocket fermé : %s", exc)
+        finally:
             ws_manager.disconnect(websocket)
-        except Exception:
-            ws_manager.disconnect(websocket)
+            for listener in page_listeners:
+                listener()
 
     app.include_router(library.router)
     app.include_router(culture.router)

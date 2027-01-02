@@ -1,3 +1,4 @@
+import { tr, trn } from '../i18n';
 import { useState, type FormEvent } from 'react';
 import { ListMusic, Plus } from 'lucide-react';
 import { Dialog } from './Dialog';
@@ -39,15 +40,13 @@ export function PlaylistPickerModal({
 
   return (
     <Dialog
-      title="Ajouter à une playlist"
+      title={tr('Ajouter à une playlist')}
       subtitle={selection.label}
       onClose={onClose}
     >
         <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
           {playlists.length === 0 ? (
-            <p className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">
-              Aucune playlist enregistrée. Créez-en une ci-dessous.
-            </p>
+            <p className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">{tr('Aucune playlist enregistrée. Créez-en une ci-dessous.')}</p>
           ) : (
             playlists.map((pl) => (
               <button
@@ -72,7 +71,7 @@ export function PlaylistPickerModal({
                   </span>
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0 ml-3">
-                  {pl.track_count} {pl.track_count > 1 ? 'titres' : 'titre'}
+                  {trn(pl.track_count, '{n} titre', '{n} titres', { n: pl.track_count })}
                 </span>
               </button>
             ))
@@ -84,8 +83,8 @@ export function PlaylistPickerModal({
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Nouvelle playlist…"
-            aria-label="Nom de la nouvelle playlist"
+            placeholder={tr('Nouvelle playlist…')}
+            aria-label={tr('Nom de la nouvelle playlist')}
             className="flex-1 min-w-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
           />
           <button
@@ -93,9 +92,7 @@ export function PlaylistPickerModal({
             disabled={!newName.trim() || busy}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Créer
-          </button>
+            <Plus className="w-3.5 h-3.5" />{tr('Créer')}</button>
         </form>
     </Dialog>
   );

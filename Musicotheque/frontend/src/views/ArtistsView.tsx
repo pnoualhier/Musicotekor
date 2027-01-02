@@ -1,3 +1,4 @@
+import { tr, trn } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Play, Search, Shuffle, Trash2 } from 'lucide-react';
 import { ArtistImage } from '../components/ArtistImage';
@@ -58,7 +59,7 @@ export function ArtistsView({
           });
         }
       } catch (err) {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement artistes.');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement artistes.'));
       } finally {
         if (!cancelled) setLoadingList(false);
       }
@@ -78,7 +79,7 @@ export function ArtistsView({
       await api.setArtistImage(selectedId, await fileToBase64(file));
       setImageVersion((n) => n + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Image refusée.');
+      onError(err instanceof Error ? err.message : tr('Image refusée.'));
     }
   };
 
@@ -88,7 +89,7 @@ export function ArtistsView({
       await api.removeArtistImage(selectedId);
       setImageVersion((n) => n + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Image non retirée.');
+      onError(err instanceof Error ? err.message : tr('Image non retirée.'));
     }
   };
 
@@ -97,11 +98,9 @@ export function ArtistsView({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Artistes
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{tr('Artistes')}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-          {artists.length} {artists.length > 1 ? 'artistes' : 'artiste'}
+          {trn(artists.length, '{n} artiste', '{n} artistes', { n: artists.length })}
         </p>
       </div>
 
@@ -114,7 +113,7 @@ export function ArtistsView({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher un artiste…"
+                placeholder={tr('Rechercher un artiste…')}
                 className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#181C25] pl-8 pr-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
               />
             </div>
@@ -122,11 +121,9 @@ export function ArtistsView({
 
           <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
             {loadingList ? (
-              <p className="px-4 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">Chargement…</p>
+              <p className="px-4 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">{tr('Chargement…')}</p>
             ) : artists.length === 0 ? (
-              <p className="px-4 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">
-                Aucun artiste trouvé.
-              </p>
+              <p className="px-4 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">{tr('Aucun artiste trouvé.')}</p>
             ) : (
               artists.map((artist) => {
                 const active = artist.id === selectedId;
@@ -142,9 +139,7 @@ export function ArtistsView({
                     }`}
                   >
                     <p className="text-sm font-medium truncate">{artist.name}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                      {artist.album_count} album{artist.album_count > 1 ? 's' : ''} · {artist.track_count} morceau{artist.track_count > 1 ? 'x' : ''}
-                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">{trn(artist.album_count, '{n} album', '{n} albums', { n: artist.album_count })} · {trn(artist.track_count, '{n} morceau', '{n} morceaux', { n: artist.track_count })}</p>
                   </button>
                 );
               })
@@ -167,15 +162,13 @@ export function ArtistsView({
                     <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
                       {selectedArtist.name}
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {selectedArtist.album_count} album{selectedArtist.album_count > 1 ? 's' : ''} · {selectedArtist.track_count} morceau{selectedArtist.track_count > 1 ? 'x' : ''}
-                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{trn(selectedArtist.album_count, '{n} album', '{n} albums', { n: selectedArtist.album_count })} · {trn(selectedArtist.track_count, '{n} morceau', '{n} morceaux', { n: selectedArtist.track_count })}</p>
                     <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       <input
                         ref={fileRef}
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
-                        aria-label="Fichier image de l’artiste"
+                        aria-label={tr('Fichier image de l’artiste')}
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
@@ -188,20 +181,16 @@ export function ArtistsView({
                         onClick={() => fileRef.current?.click()}
                         className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
                       >
-                        <ImagePlus className="w-3 h-3" />
-                        Choisir une image…
-                      </button>
+                        <ImagePlus className="w-3 h-3" />{tr('Choisir une image…')}</button>
                       {imageSource === 'custom' && (
                         <button
                           type="button"
                           onClick={() => void handleRemoveImage()}
                           className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
                         >
-                          <Trash2 className="w-3 h-3" />
-                          Retirer mon image
-                        </button>
+                          <Trash2 className="w-3 h-3" />{tr('Retirer mon image')}</button>
                       )}
-                      {imageSource === 'album' && <span>Image tirée d’un album</span>}
+                      {imageSource === 'album' && <span>{tr('Image tirée d’un album')}</span>}
                     </div>
                   </div>
                 </div>
@@ -212,23 +201,19 @@ export function ArtistsView({
                     onClick={() => actions?.playIds(ids, 'inOrder')}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
                   >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    Lire
-                  </button>
+                    <Play className="w-3.5 h-3.5 fill-current" />{tr('Lire')}</button>
                   <button
                     type="button"
                     disabled={ids.length === 0}
                     onClick={() => actions?.playIds(ids, 'shuffle')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
-                    <Shuffle className="w-3.5 h-3.5" />
-                    Aléatoire
-                  </button>
+                    <Shuffle className="w-3.5 h-3.5" />{tr('Aléatoire')}</button>
                 </div>
               </div>
 
               {loadingTracks ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 py-8">Chargement des morceaux…</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-8">{tr('Chargement des morceaux…')}</p>
               ) : (
                 <TrackTable
                   tracks={tracks}
@@ -245,9 +230,7 @@ export function ArtistsView({
             </>
           ) : (
             <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-800 py-14 text-center">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sélectionnez un artiste pour consulter ses morceaux.
-              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Sélectionnez un artiste pour consulter ses morceaux.')}</p>
             </div>
           )}
         </div>

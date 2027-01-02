@@ -134,6 +134,31 @@ class PlaybackQueue:
                 return self._items[self._current_index]
             return None
 
+    def around_current(self, before: int, after: int) -> tuple[list[tuple[int, int, int]], int]:
+        """Entries around the current one in playing order, and the place of the current one among them.
+
+        Each entry is (index in the queue, track id, how many times this track appears before it).
+        """
+        with self._lock:
+            if not 0 <= self._current_index < len(self._items):
+                return [], -1
+            order: Any = range(len(self._items))
+            place = self._current_index
+            if self._shuffle and len(self._shuffled_order) == len(self._items):
+                order, place = self._shuffled_order, self._shuffle_pos
+            start = max(0, place - before)
+            indexes = list(order[start : place + after + 1])
+            wanted = {self._items[i] for i in indexes}
+            seen: dict[int, int] = {}
+            rank: dict[int, int] = {}
+            chosen = set(indexes)
+            for index, track_id in enumerate(self._items):
+                if track_id in wanted:
+                    if index in chosen:
+                        rank[index] = seen.get(track_id, 0)
+                    seen[track_id] = seen.get(track_id, 0) + 1
+            return [(i, self._items[i], rank[i]) for i in indexes], place - start
+
     def peek_next(self, *, auto_advance: bool = True) -> int | None:
         """Track that ``next()`` would return, without moving."""
         with self._lock:

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
@@ -84,7 +85,7 @@ export function Dialog({ title, subtitle, onClose, children, widthClass = 'max-w
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={tr('Fermer')}
             className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />

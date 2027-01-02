@@ -1,3 +1,4 @@
+import { tr, currentLanguage } from '../i18n';
 import { ApiError, getApiBaseUrl } from './api';
 import type {
   BlindTestCheckResponse,
@@ -5,11 +6,12 @@ import type {
   CoverCheckResponse,
   CoverGameResponse,
   DiscoveryHomeResponse,
-  DiscoveryPeriod,
   DiscoveryStatsResponse,
   GameDifficulty,
   GameType,
   GamesSummaryResponse,
+  HistoryFilters,
+  HistorySort,
   ListeningHistoryItem,
   ListeningHistoryResponse,
   QuizResponse,
@@ -18,7 +20,10 @@ import type {
   RadioType,
   RecommendationsResponse,
   SmartPlaylistDetail,
-  SmartPlaylistRules,
+  PeriodChoice,
+  PersonalTags,
+  SmartPlaylistPreview,
+  SmartRuleSet,
   SmartPlaylistSortBy,
   SmartPlaylistSummary,
   TrackDiscoveryPref,
@@ -46,7 +51,7 @@ async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 1
     });
 
     if (!response.ok) {
-      let detail = `Erreur HTTP ${response.status}`;
+      let detail = tr('Erreur HTTP {status}', { status: response.status });
       try {
         const errJson = await response.json();
         if (errJson && typeof errJson.detail === 'string') {
@@ -65,9 +70,9 @@ async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 1
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError(0, 'Délai dépassé lors de la communication avec le backend local.');
+      throw new ApiError(0, tr('Délai dépassé lors de la communication avec le backend local.'));
     }
-    throw new ApiError(0, 'Backend local inaccessible.');
+    throw new ApiError(0, tr('Backend local inaccessible.'));
   } finally {
     window.clearTimeout(timer);
   }
@@ -92,23 +97,18 @@ export function resolveDiscoveryMediaUrl(relativePath: string): string {
 
 export const discoveryApi = {
   getHome: () => request<DiscoveryHomeResponse>('/api/discovery/home'),
-  getStats: (period: DiscoveryPeriod = 'all', refresh = false) =>
-    request<DiscoveryStatsResponse>(`/api/discovery/stats${buildQuery({ period, refresh: refresh || undefined })}`),
+  getStats: (when: PeriodChoice, refresh = false) =>
+    request<DiscoveryStatsResponse>(`/api/discovery/stats${buildQuery({ ...when, refresh: refresh || undefined })}`, {}, 30000),
+  statsExportUrl: (when: PeriodChoice, format: 'csv' | 'json') =>
+    `${getApiBaseUrl()}/api/discovery/stats/export${buildQuery({ ...when, format, lang: currentLanguage() })}`,
   getRecommendations: (limit = 24) =>
     request<RecommendationsResponse>(`/api/discovery/recommendations${buildQuery({ limit })}`),
 
   // History & track prefs
-  getHistory: (
-    params: {
-      artist_id?: number;
-      album_id?: number;
-      source?: string;
-      period?: DiscoveryPeriod;
-      significant_only?: boolean;
-      offset?: number;
-      limit?: number;
-    } = {}
-  ) => request<ListeningHistoryResponse>(`/api/discovery/history${buildQuery(params)}`),
+  getHistory: (params: HistoryFilters & { sort_by?: HistorySort; sort_dir?: 'asc' | 'desc'; offset?: number; limit?: number }) =>
+    request<ListeningHistoryResponse>(`/api/discovery/history${buildQuery({ ...params })}`),
+  historyExportUrl: (filters: HistoryFilters, format: 'csv' | 'json') =>
+    `${getApiBaseUrl()}/api/discovery/history/export${buildQuery({ ...filters, format, lang: currentLanguage() })}`,
   setHistoryExcluded: (entryId: number, excluded_from_stats: boolean) =>
     request<Pick<ListeningHistoryItem, 'id' | 'excluded_from_stats'>>(`/api/discovery/history/${entryId}`, {
       method: 'PATCH',
@@ -135,15 +135,35 @@ export const discoveryApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateManyTrackPrefs: (payload: {
+    track_ids: number[];
+    rating?: number;
+    clear_rating?: boolean;
+    add_tags: string[];
+    remove_tags: string[];
+  }) =>
+    request<{ changed: number }>('/api/discovery/tracks/prefs', { method: 'POST', body: JSON.stringify(payload) }),
+  listPersonalTags: () => request<PersonalTags>('/api/discovery/tags'),
+
   // Smart playlists
   listSmartPlaylists: () => request<{ items: SmartPlaylistSummary[] }>('/api/discovery/smart-playlists'),
-  getSmartPlaylist: (playlistId: number) =>
-    request<SmartPlaylistDetail>(`/api/discovery/smart-playlists/${playlistId}`),
+  getSmartPlaylist: (playlistId: number, seed?: number) =>
+    request<SmartPlaylistDetail>(`/api/discovery/smart-playlists/${playlistId}${buildQuery({ seed })}`),
+  previewSmartPlaylist: (payload: {
+    rules: SmartRuleSet;
+    sort_by: SmartPlaylistSortBy;
+    sort_dir: 'asc' | 'desc';
+    limit_count: number;
+  }) =>
+    request<SmartPlaylistPreview>('/api/discovery/smart-playlists/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   createSmartPlaylist: (payload: {
     name: string;
     description?: string;
     icon?: string;
-    rules: SmartPlaylistRules;
+    rules: SmartRuleSet;
     sort_by: SmartPlaylistSortBy;
     sort_dir: 'asc' | 'desc';
     limit_count: number;
@@ -157,7 +177,7 @@ export const discoveryApi = {
     payload: {
       name?: string;
       description?: string;
-      rules?: SmartPlaylistRules;
+      rules?: SmartRuleSet;
       sort_by?: SmartPlaylistSortBy;
       sort_dir?: 'asc' | 'desc';
       limit_count?: number;

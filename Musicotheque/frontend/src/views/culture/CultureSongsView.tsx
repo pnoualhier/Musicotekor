@@ -1,3 +1,4 @@
+import { tr, locale } from '../../i18n';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -42,11 +43,11 @@ interface CultureSongsViewProps {
 const PAGE_SIZE = 40;
 
 const CONFIDENCE_LABELS: Record<CultureTrackMatch['confidence_level'], string> = {
-  certain: 'Correspondance certaine',
-  probable: 'Correspondance probable',
-  ambiguous: 'Correspondance ambiguë',
-  manual_confirmed: 'Validée manuellement',
-  manual_rejected: 'Rejetée manuellement',
+  certain: tr('Correspondance certaine'),
+  probable: tr('Correspondance probable'),
+  ambiguous: tr('Correspondance ambiguë'),
+  manual_confirmed: tr('Validée manuellement'),
+  manual_rejected: tr('Rejetée manuellement'),
 };
 
 function safeHref(url: string | null | undefined): string | null {
@@ -119,7 +120,7 @@ export function CultureSongsView({
           }
         })
         .catch((err) => {
-          if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement chansons');
+          if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement chansons'));
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -144,7 +145,7 @@ export function CultureSongsView({
         if (!cancelled) setDetail(res);
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement fiche chanson');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement fiche chanson'));
       })
       .finally(() => {
         if (!cancelled) setDetailLoading(false);
@@ -162,11 +163,11 @@ export function CultureSongsView({
       await cultureApi.updateMatch(linkId, decision);
       onNotify(
         'success',
-        decision === 'manual_confirmed' ? 'Correspondance confirmée' : 'Correspondance rejetée'
+        decision === 'manual_confirmed' ? tr('Correspondance confirmée') : tr('Correspondance rejetée')
       );
       setLocalReload((n) => n + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Impossible de mettre à jour la correspondance');
+      onError(err instanceof Error ? err.message : tr('Impossible de mettre à jour la correspondance'));
     }
   };
 
@@ -179,12 +180,8 @@ export function CultureSongsView({
             onClick={() => onSelectSong(null)}
             className="inline-flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Retour aux chansons
-          </button>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">
-            Chargement de la chanson…
-          </div>
+            <ArrowLeft className="w-4 h-4" />{tr('Retour aux chansons')}</button>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">{tr('Chargement de la chanson…')}</div>
         </div>
       );
     }
@@ -200,9 +197,7 @@ export function CultureSongsView({
           onClick={() => onSelectSong(null)}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Retour aux chansons
-        </button>
+          <ArrowLeft className="w-4 h-4" />{tr('Retour aux chansons')}</button>
 
         {/* Header */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-6 flex flex-col sm:flex-row gap-6">
@@ -214,9 +209,7 @@ export function CultureSongsView({
             allowExternalImages={allowExternalImages}
           />
           <div className="flex-1 min-w-0 space-y-2.5">
-            <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-              Chanson · Catalogue culturel {detail.source_project}
-            </p>
+            <p className="text-xs font-medium text-teal-700 dark:text-teal-400">{tr('Chanson · Catalogue culturel {source_project}', { source_project: detail.source_project })}</p>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{detail.title}</h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
               {detail.artist_name && (
@@ -239,11 +232,11 @@ export function CultureSongsView({
               )}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              {detail.year && <span className="tabular-nums">Année : {detail.year}</span>}
-              {detail.duration_text && <span className="tabular-nums">Durée : {detail.duration_text}</span>}
-              {detail.style && <span>Style : {detail.style}</span>}
-              {detail.author && <span>Auteur(s) : {detail.author}</span>}
-              {detail.composer && <span>Composition : {detail.composer}</span>}
+              {detail.year && <span className="tabular-nums">{tr('Année : {year}', { year: detail.year })}</span>}
+              {detail.duration_text && <span className="tabular-nums">{tr('Durée : {duration_text}', { duration_text: detail.duration_text })}</span>}
+              {detail.style && <span>{tr('Style : {style}', { style: detail.style })}</span>}
+              {detail.author && <span>{tr('Auteur(s) : {author}', { author: detail.author })}</span>}
+              {detail.composer && <span>{tr('Composition : {composer}', { composer: detail.composer })}</span>}
             </div>
             {srcUrl && (
               <div className="pt-1">
@@ -252,9 +245,7 @@ export function CultureSongsView({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs text-teal-600 dark:text-teal-400 hover:underline"
-                >
-                  Consulter la source Chansonor
-                  <ExternalLink className="w-3 h-3" />
+                >{tr('Consulter la source Chansonor')}<ExternalLink className="w-3 h-3" />
                 </a>
               </div>
             )}
@@ -264,35 +255,28 @@ export function CultureSongsView({
         {/* Play in local library card */}
         <section className="rounded-xl border border-teal-200/80 dark:border-teal-800/70 bg-teal-50/50 dark:bg-teal-950/20 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Écouter cette chanson dans ma bibliothèque
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Écouter cette chanson dans ma bibliothèque')}</h3>
             <span className="text-xs font-medium text-teal-700 dark:text-teal-300 tabular-nums">
               {detail.local_matches.length > 0
-                ? `${detail.local_matches.length} version(s) locale(s) reliée(s)`
-                : 'Non présente dans votre bibliothèque'}
+                ? tr('{local_matches} version(s) locale(s) reliée(s)', { local_matches: detail.local_matches.length })
+                : tr('Non présente dans votre bibliothèque')}
             </span>
           </div>
 
           {detail.local_matches.length === 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Aucun fichier audio local confirmé n’est encore associé à cette œuvre.
-                Vous pouvez rechercher ce titre sur vos disques indexés.
-              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">{tr('Aucun fichier audio local confirmé n’est encore associé à cette œuvre. Vous pouvez rechercher ce titre sur vos disques indexés.')}</p>
               <button
                 type="button"
                 onClick={() => onSearchInLibrary(detail.title)}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#12161F] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                <Search className="w-3.5 h-3.5" />
-                Rechercher dans ma bibliothèque
-              </button>
+                <Search className="w-3.5 h-3.5" />{tr('Rechercher dans ma bibliothèque')}</button>
             </div>
           ) : (
             <div className="space-y-2">
               {detail.local_matches.map((match) => {
-                const tr = match.track;
+                const track = match.track;
                 return (
                   <div
                     key={match.link_id}
@@ -301,7 +285,7 @@ export function CultureSongsView({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {tr.title}
+                          {track.title}
                         </p>
                         {match.version_label && (
                           <span className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
@@ -311,11 +295,11 @@ export function CultureSongsView({
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {[
-                          tr.artist,
-                          tr.album,
-                          tr.year,
-                          tr.file_format?.toUpperCase(),
-                          tr.bitrate_kbps ? `${tr.bitrate_kbps} kbps` : null,
+                          track.artist,
+                          track.album,
+                          track.year,
+                          track.file_format?.toUpperCase(),
+                          track.bitrate_kbps ? `${track.bitrate_kbps} kbps` : null,
                           CONFIDENCE_LABELS[match.confidence_level],
                         ]
                           .filter(Boolean)
@@ -324,40 +308,38 @@ export function CultureSongsView({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs font-mono-tabular text-slate-400 mr-1">
-                        {formatDuration(tr.duration_seconds)}
+                        {formatDuration(track.duration_seconds)}
                       </span>
                       <button
                         type="button"
-                        onClick={() => onPlayTrack(tr, playableTracks, 'culture_discovery')}
+                        onClick={() => onPlayTrack(track, playableTracks, 'culture_discovery')}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        Lire
-                      </button>
+                        <Play className="w-3.5 h-3.5 fill-current" />{tr('Lire')}</button>
                       <button
                         type="button"
-                        onClick={() => onToggleFavorite(tr)}
-                        aria-label="Favori"
+                        onClick={() => onToggleFavorite(track)}
+                        aria-label={tr('Favori')}
                         className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <Heart
                           className={`w-4 h-4 ${
-                            tr.is_favorite ? 'fill-rose-500 text-rose-500' : 'text-slate-400'
+                            track.is_favorite ? 'fill-rose-500 text-rose-500' : 'text-slate-400'
                           }`}
                         />
                       </button>
                       <button
                         type="button"
-                        onClick={() => onAddToQueue(tr)}
-                        aria-label="Ajouter à la file"
+                        onClick={() => onAddToQueue(track)}
+                        aria-label={tr('Ajouter à la file')}
                         className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <ListPlus className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => onOpenPlaylistPicker(tr)}
-                        aria-label="Ajouter à une playlist"
+                        onClick={() => onOpenPlaylistPicker(track)}
+                        aria-label={tr('Ajouter à une playlist')}
                         className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <Plus className="w-4 h-4" />
@@ -373,9 +355,7 @@ export function CultureSongsView({
           {detail.ambiguous_matches.length > 0 && (
             <div className="pt-2 space-y-2">
               <p className="text-xs font-medium text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                {detail.ambiguous_matches.length} correspondance(s) ambiguë(s) à vérifier
-              </p>
+                <AlertTriangle className="w-3.5 h-3.5" />{tr('{ambiguous_matches} correspondance(s) ambiguë(s) à vérifier', { ambiguous_matches: detail.ambiguous_matches.length })}</p>
               {detail.ambiguous_matches.map((m) => (
                 <div
                   key={m.link_id}
@@ -383,10 +363,10 @@ export function CultureSongsView({
                 >
                   <div className="min-w-0">
                     <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                      {m.track.title} — {m.track.artist || 'Artiste inconnu'}
+                      {m.track.title} — {m.track.artist || tr('Artiste inconnu')}
                     </p>
                     <p className="text-slate-500 dark:text-slate-400 truncate">
-                      {[m.track.album, m.version_label, `score ${Math.round(m.score * 100)} %`]
+                      {[m.track.album, m.version_label, tr('score {v} %', { v: Math.round(m.score * 100) })]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
@@ -397,17 +377,13 @@ export function CultureSongsView({
                       onClick={() => handleResolveAmbiguous(m.link_id, 'manual_confirmed')}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                     >
-                      <Check className="w-3 h-3" />
-                      Confirmer
-                    </button>
+                      <Check className="w-3 h-3" />{tr('Confirmer')}</button>
                     <button
                       type="button"
                       onClick={() => handleResolveAmbiguous(m.link_id, 'manual_rejected')}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium"
                     >
-                      <X className="w-3 h-3" />
-                      Rejeter
-                    </button>
+                      <X className="w-3 h-3" />{tr('Rejeter')}</button>
                   </div>
                 </div>
               ))}
@@ -418,9 +394,7 @@ export function CultureSongsView({
         {/* Story */}
         {detail.story && (
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 space-y-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Histoire et genèse
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Histoire et genèse')}</h3>
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
               {detail.story}
             </p>
@@ -432,26 +406,20 @@ export function CultureSongsView({
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                Analyse éditoriale
-              </h3>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Synthèse et commentaire — aucune parole protégée reproduite
-              </span>
+                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Analyse éditoriale')}</h3>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Synthèse et commentaire — aucune parole protégée reproduite')}</span>
             </div>
 
             {analysis.themes.length > 0 && (
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                <strong className="text-slate-800 dark:text-slate-200">Thèmes :</strong>{' '}
+                <strong className="text-slate-800 dark:text-slate-200">{tr('Thèmes :')}</strong>{' '}
                 {analysis.themes.join(', ')}
               </p>
             )}
 
             {analysis.message && (
               <div className="space-y-1">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Message principal
-                </h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Message principal')}</h4>
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                   {analysis.message}
                 </p>
@@ -460,9 +428,7 @@ export function CultureSongsView({
 
             {analysis.verse_summaries.length > 0 && (
               <div className="space-y-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Résumés de structure
-                </h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Résumés de structure')}</h4>
                 <div className="space-y-2">
                   {analysis.verse_summaries.map((vs, idx) => (
                     <div
@@ -481,9 +447,7 @@ export function CultureSongsView({
 
             {analysis.metaphors.length > 0 && (
               <div className="space-y-1.5">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Images et procédés
-                </h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Images et procédés')}</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700 dark:text-slate-300">
                   {analysis.metaphors.map((m, idx) => (
                     <li key={idx}>{m}</li>
@@ -494,9 +458,7 @@ export function CultureSongsView({
 
             {analysis.historical_context && (
               <div className="space-y-1">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Contexte historique
-                </h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Contexte historique')}</h4>
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                   {analysis.historical_context}
                 </p>
@@ -505,9 +467,7 @@ export function CultureSongsView({
 
             {analysis.personal_interpretation && (
               <div className="space-y-1">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Note d’interprétation
-                </h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Note d’interprétation')}</h4>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line italic">
                   {analysis.personal_interpretation}
                 </p>
@@ -520,9 +480,7 @@ export function CultureSongsView({
         {detail.related_articles.length > 0 && (
           <div className="space-y-3">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <BookMarked className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              Articles associés
-            </h3>
+              <BookMarked className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Articles associés')}</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {detail.related_articles.map((art) => (
                 <button
@@ -553,7 +511,7 @@ export function CultureSongsView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrer les chansons…"
+            placeholder={tr('Filtrer les chansons…')}
             className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] pl-9 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
           />
         </div>
@@ -562,7 +520,7 @@ export function CultureSongsView({
           onChange={(e) => setStyle(e.target.value)}
           className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] px-3 py-1.5 text-sm text-slate-800 dark:text-slate-200"
         >
-          <option value="">Tous styles</option>
+          <option value="">{tr('Tous styles')}</option>
           {styles.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -575,29 +533,21 @@ export function CultureSongsView({
             checked={analyzedOnly}
             onChange={(e) => setAnalyzedOnly(e.target.checked)}
             className="rounded border-slate-300 dark:border-slate-600 text-teal-600 focus:ring-teal-500"
-          />
-          Avec analyse
-        </label>
+          />{tr('Avec analyse')}</label>
         <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={localOnly}
             onChange={(e) => setLocalOnly(e.target.checked)}
             className="rounded border-slate-300 dark:border-slate-600 text-teal-600 focus:ring-teal-500"
-          />
-          Présentes en local
-        </label>
-        <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          {total.toLocaleString('fr-FR')} chanson(s)
-        </span>
+          />{tr('Présentes en local')}</label>
+        <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">{tr('{v} chanson(s)', { v: total.toLocaleString(locale()) })}</span>
       </div>
 
       {loading ? (
-        <div className="p-6 text-sm text-slate-500">Chargement…</div>
+        <div className="p-6 text-sm text-slate-500">{tr('Chargement…')}</div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">
-          Aucune chanson ne correspond aux filtres sélectionnés.
-        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">{tr('Aucune chanson ne correspond aux filtres sélectionnés.')}</div>
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
           {items.map((sg) => (
@@ -615,12 +565,10 @@ export function CultureSongsView({
               </div>
               <div className="flex items-center gap-3 shrink-0 text-xs">
                 {sg.has_analysis && (
-                  <span className="text-teal-700 dark:text-teal-400 font-medium">Analyse</span>
+                  <span className="text-teal-700 dark:text-teal-400 font-medium">{tr('Analyse')}</span>
                 )}
                 {sg.ambiguous_count > 0 && (
-                  <span className="text-amber-700 dark:text-amber-400 font-medium tabular-nums">
-                    {sg.ambiguous_count} ambiguë(s)
-                  </span>
+                  <span className="text-amber-700 dark:text-amber-400 font-medium tabular-nums">{tr('{ambiguous_count} ambiguë(s)', { ambiguous_count: sg.ambiguous_count })}</span>
                 )}
                 <span
                   className={
@@ -629,7 +577,7 @@ export function CultureSongsView({
                       : 'text-slate-400 dark:text-slate-500'
                   }
                 >
-                  {sg.has_local ? `En local (${sg.local_count})` : 'Absente'}
+                  {sg.has_local ? tr('En local ({local_count})', { local_count: sg.local_count }) : tr('Absente')}
                 </span>
               </div>
             </button>
@@ -644,20 +592,14 @@ export function CultureSongsView({
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
             className="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            Précédent
-          </button>
-          <span className="tabular-nums">
-            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} sur {total}
-          </span>
+          >{tr('Précédent')}</button>
+          <span className="tabular-nums">{tr('{v}–{v2} sur {total}', { v: offset + 1, v2: Math.min(offset + PAGE_SIZE, total), total })}</span>
           <button
             type="button"
             disabled={offset + PAGE_SIZE >= total}
             onClick={() => setOffset(offset + PAGE_SIZE)}
             className="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            Suivant
-          </button>
+          >{tr('Suivant')}</button>
         </div>
       )}
     </div>

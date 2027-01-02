@@ -9,7 +9,21 @@ export type DiscoveryTab =
   | 'history'
   | 'games';
 
-export type DiscoveryPeriod = 'day' | 'week' | 'month' | 'year' | 'all';
+export type DiscoveryPeriod = 'day' | 'week' | 'month' | 'year' | 'all' | 'custom';
+
+/** Dates are local days (YYYY-MM-DD), both included, and only used by the « custom » period. */
+export interface PeriodChoice {
+  period: DiscoveryPeriod;
+  start?: string;
+  end?: string;
+}
+
+export type ActivityUnit = 'hour' | 'day' | 'month' | 'year';
+export interface ActivityBucket {
+  bucket: string;
+  listened_seconds: number;
+  plays: number;
+}
 export type GameDifficulty = 'easy' | 'medium' | 'hard';
 export type GameType = 'blind_test' | 'covers' | 'years' | 'quiz';
 export type RadioType = 'artist' | 'style' | 'decade' | 'period' | 'mood' | 'smart';
@@ -40,16 +54,36 @@ export interface DiscoveryStatsProgress {
 
 export interface DiscoveryStatsResponse {
   period: DiscoveryPeriod;
+  start: string | null;
+  end: string | null;
   general: DiscoveryStatsGeneral;
   listening: {
+    distinct_tracks: number;
+    replayed_tracks: number;
+    new_tracks: number;
     top_artists: Array<{ id: number; name: string; plays: number; listened_seconds: number }>;
     top_albums: Array<{ id: number; title: string; artist: string | null; year: number | null; plays: number; listened_seconds: number }>;
     top_tracks: Array<{ id: number; title: string; artist: string | null; album: string | null; year: number | null; is_favorite: boolean; plays: number; listened_seconds: number }>;
     top_genres: Array<{ name: string; plays: number; listened_seconds: number }>;
     top_decades: Array<{ decade: string; plays: number; listened_seconds: number; library_tracks: number }>;
-    activity: Array<{ bucket: string; listened_seconds: number; plays: number }>;
+    activity: { unit: ActivityUnit | null; items: ActivityBucket[] };
   };
   discovery: DiscoveryStatsProgress;
+  personal: {
+    ratings: Array<{ rating: number; track_count: number }>;
+    rated_tracks: number;
+    unrated_tracks: number;
+    average_rating: number | null;
+    top_tags: Array<{ name: string; track_count: number }>;
+  };
+}
+
+export type HistorySort = 'started_at' | 'title' | 'artist' | 'listened_seconds' | 'source';
+export interface HistoryFilters extends PeriodChoice {
+  search?: string;
+  source?: string;
+  status?: string;
+  significant_only?: boolean;
 }
 
 export interface RecommendedTrack {
@@ -157,26 +191,25 @@ export interface TrackDiscoveryPref {
   notes: string | null;
 }
 
-export interface SmartPlaylistRules {
-  artist?: string;
-  album?: string;
-  genre?: string;
-  style?: string;
-  folder?: string;
-  file_format?: string;
-  mood?: string;
-  year_min?: number;
-  year_max?: number;
-  duration_min?: number;
-  duration_max?: number;
-  play_count_min?: number;
-  play_count_max?: number;
-  rating_min?: number;
-  never_played?: boolean;
-  is_favorite?: boolean;
-  has_culture?: boolean;
-  last_played_before_days?: number;
-  added_within_days?: number;
+export interface PersonalTags {
+  items: Array<{ name: string; track_count: number }>;
+  suggestions: string[];
+}
+
+export type SmartOperator =
+  | 'is' | 'is_not' | 'contains' | 'not_contains' | 'starts_with' | 'gt' | 'lt' | 'gte' | 'lte' | 'between'
+  | 'present' | 'absent' | 'within_days' | 'older_than_days' | 'before' | 'after';
+
+export interface SmartCondition {
+  field: string;
+  op: SmartOperator;
+  value?: string | number | [number, number] | [string, string];
+}
+export type SmartRuleItem = SmartCondition | SmartRuleSet;
+/** Groups go one level deep: a group only holds conditions. */
+export interface SmartRuleSet {
+  match: 'all' | 'any';
+  conditions: SmartRuleItem[];
 }
 
 export type SmartPlaylistSortBy =
@@ -187,7 +220,9 @@ export type SmartPlaylistSortBy =
   | 'duration_seconds'
   | 'last_played_at'
   | 'indexed_at'
-  | 'rating';
+  | 'rating'
+  | 'album'
+  | 'random';
 
 export interface SmartPlaylistSummary {
   id: number;
@@ -195,7 +230,13 @@ export interface SmartPlaylistSummary {
   description: string | null;
   icon: string | null;
   is_preset: boolean;
-  rules: SmartPlaylistRules;
+  /** As stored: may be in the flat format of version 1.0. Use normalized_rules. */
+  rules: unknown;
+  normalized_rules: SmartRuleSet;
+  error: string | null;
+  depends_on_listening: boolean;
+  /** Before the limit. */
+  total_matching: number;
   sort_by: SmartPlaylistSortBy;
   sort_dir: 'asc' | 'desc';
   limit_count: number;
@@ -206,6 +247,21 @@ export interface SmartPlaylistSummary {
 
 export interface SmartPlaylistDetail extends SmartPlaylistSummary {
   tracks: Array<Track & { rating?: number | null }>;
+  /** Lyrics and ReplayGain are read from the files in the background, when a rule needs them. */
+  reading_files?: FileReading | null;
+}
+
+export interface FileReading {
+  running: boolean;
+  done: number;
+  total: number;
+}
+
+export interface SmartPlaylistPreview {
+  total_matching: number;
+  track_count: number;
+  tracks: Track[];
+  reading_files: FileReading | null;
 }
 
 export interface DiscoveryGoal {

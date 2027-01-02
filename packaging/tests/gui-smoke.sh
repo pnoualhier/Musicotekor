@@ -61,6 +61,11 @@ $G --method org.mpris.MediaPlayer2.Player.PlayPause >/dev/null; sleep 0.7
 check "PlayPause (touche multimédia) met en pause le lecteur Core" test "$(curl -sf $API/player/status | jq -r .state)" = paused
 $G --method org.mpris.MediaPlayer2.Player.Play >/dev/null; $G --method org.mpris.MediaPlayer2.Player.Next >/dev/null; sleep 0.7
 check "Next passe à la piste suivante" test "$(curl -sf $API/player/status | jq -r .queue_index)" = 1
+check "TrackList : la piste en cours y figure" bash -c "ID=\$($G --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player Metadata | grep -o '/org/musicotekor/track/[0-9/]*' | head -1); $G --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.TrackList Tracks | grep -q \"\$ID'\""
+check "CanRaise = true (fenêtre ouverte)" bash -c "$G --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2 CanRaise | grep -q true"
+xdotool windowminimize --sync "$WID"; sleep 1
+$G --method org.mpris.MediaPlayer2.Raise >/dev/null; sleep 1.5
+check "Raise restaure la fenêtre réduite" bash -c "xwininfo -id $WID | grep -q 'IsViewable'"
 
 echo "=== Plein écran ==="
 xdotool windowactivate --sync "$WID" 2>/dev/null || xdotool windowfocus --sync "$WID" 2>/dev/null

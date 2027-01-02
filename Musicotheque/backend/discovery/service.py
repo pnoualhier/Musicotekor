@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.orm import joinedload
 
+from ..core.file_facts import FileFacts
 from ..database.database import DatabaseManager
 from ..database.models import (
     Album,
@@ -49,17 +50,18 @@ from .smart_playlists import (
     create_smart_playlist,
     delete_smart_playlist,
     ensure_preset_smart_playlists,
-    evaluate_smart_playlist_rules,
     get_smart_playlist_detail,
     list_smart_playlists,
+    preview_smart_playlist,
     update_smart_playlist,
 )
 from .stats import compute_discovery_stats
 
 
 class DiscoveryService:
-    def __init__(self, db: DatabaseManager) -> None:
+    def __init__(self, db: DatabaseManager, file_facts: FileFacts | None = None) -> None:
         self.db = db
+        self.file_facts = file_facts
 
     def get_home_dashboard(self) -> dict[str, Any]:
         """Return real-data personalized Discovery overview (never fake suggestions)."""
@@ -230,15 +232,15 @@ class DiscoveryService:
         return update_track_pref(self.db, track_id, **kwargs)
 
     # Stats
-    def get_stats(self, period: str = "all", use_cache: bool = True) -> dict[str, Any]:
-        return compute_discovery_stats(self.db, period=period, use_cache=use_cache)
+    def get_stats(self, period: str = "all", use_cache: bool = True, **dates: Any) -> dict[str, Any]:
+        return compute_discovery_stats(self.db, period=period, use_cache=use_cache, **dates)
 
     # Smart playlists
     def list_smart_playlists(self) -> list[dict[str, Any]]:
         return list_smart_playlists(self.db)
 
-    def get_smart_playlist(self, playlist_id: int) -> dict[str, Any] | None:
-        return get_smart_playlist_detail(self.db, playlist_id)
+    def get_smart_playlist(self, playlist_id: int, seed: int | None = None) -> dict[str, Any] | None:
+        return get_smart_playlist_detail(self.db, playlist_id, seed=seed, facts=self.file_facts)
 
     def create_smart_playlist(self, **kwargs: Any) -> dict[str, Any]:
         return create_smart_playlist(self.db, **kwargs)
@@ -249,8 +251,8 @@ class DiscoveryService:
     def delete_smart_playlist(self, playlist_id: int) -> bool:
         return delete_smart_playlist(self.db, playlist_id)
 
-    def preview_smart_rules(self, rules: dict[str, Any], sort_by: str = "title", sort_dir: str = "asc", limit_count: int = 100):
-        return evaluate_smart_playlist_rules(self.db, rules, sort_by=sort_by, sort_dir=sort_dir, limit_count=limit_count)
+    def preview_smart_rules(self, rules: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        return preview_smart_playlist(self.db, rules, facts=self.file_facts, **kwargs)
 
     # Radios
     def get_radio_facets(self) -> dict[str, Any]:

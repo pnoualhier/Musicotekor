@@ -82,6 +82,24 @@ def fill(db_path: Path, count: int) -> None:
     conn.close()
 
 
+def fill_history(db_path: Path, tracks: int, count: int = 200_000) -> int:
+    """Four listens per track on average, over five years."""
+    rng = random.Random(7)
+    end = time.time()
+    rows = []
+    for _ in range(count):
+        at = time.strftime("%Y-%m-%d %H:%M:%S.000000", time.gmtime(end - rng.random() * 5 * 365 * 86400))
+        seconds = rng.randint(1, 300)
+        rows.append((rng.randint(1, tracks), at, at, seconds, 300, seconds, "library", "interrupted", seconds >= 30, 0))
+    conn = sqlite3.connect(db_path, timeout=30)
+    conn.executemany(
+        "INSERT INTO listening_history (track_id, started_at, ended_at, listened_seconds, duration_seconds, "
+        "end_position_seconds, source, status, is_significant, excluded_from_stats) VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
+    return count
+
+
 def manager(tmp: Path) -> Any:
     for name in ("CONFIG", "DATA", "CACHE", "LOG", "BACKUPS"):
         os.environ[f"MUSICOTHEQUE_{name}_DIR"] = str(tmp / name.lower())
@@ -127,6 +145,22 @@ def bench_database(tmp: Path, count: int) -> dict[str, Any]:
 
     out["update_one_track"] = timed(rename)
     out["queue_1000"] = timed(lambda: lib.get_tracks_by_ids(list(range(1, min(count, 1000) + 1))))
+    from backend.discovery import smart_playlists as smart
+
+    out["smart_lists"] = timed(lambda: smart.list_smart_playlists(lib.db), 3)
+    out["smart_eval"] = timed(lambda: smart.evaluate_smart_playlist_rules(
+        lib.db, {"genre": "rock", "year_min": 1980, "year_max": 1999}, sort_by="artist", limit_count=100), 3)
+    from backend.discovery.history import list_history
+    from backend.discovery.stats import compute_discovery_stats
+
+    out["sessions"] = fill_history(tmp / "bench.db", count)
+    for period in ("all", "month"):
+        out[f"listening_stats_{period}"] = timed(lambda p=period: compute_discovery_stats(lib.db, period=p, use_cache=False), 3)
+    out["history_page"] = timed(lambda: list_history(lib.db, limit=100), 3)
+    try:
+        out["history_search"] = timed(lambda: list_history(lib.db, search="amour bowie", limit=100), 3)
+    except TypeError:
+        pass  # code older than phase 3D
     out["rss_base_mb"], out["rss_peak_mb"] = base, rss_mb(peak=True)
     lib.shutdown()
     return out

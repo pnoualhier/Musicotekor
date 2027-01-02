@@ -27,6 +27,7 @@ MIGRATION_MODULES = (
     "backend.database.migrations.005_core_consolidation",
     "backend.database.migrations.006_replaygain_and_artist_images",
     "backend.database.migrations.007_search_index",
+    "backend.database.migrations.008_lyrics_presence",
 )
 
 

@@ -19,6 +19,7 @@ ALLOWED_TOP_LEVEL_KEYS = {
     "watcher",
     "player",
     "general",
+    "appearance",
 }
 
 
@@ -35,6 +36,7 @@ class SettingsUpdateRequest(BaseModel):
     watcher: dict[str, Any] | None = None
     player: dict[str, Any] | None = None
     general: dict[str, Any] | None = None
+    appearance: dict[str, Any] | None = None
 
 
 @router.get("")
@@ -69,6 +71,8 @@ def update_settings(payload: SettingsUpdateRequest, services: AppServices = Depe
             services.player.set_repeat_mode(patch["player"]["repeat_mode"])
         if AUDIO_SETTINGS & patch["player"].keys():
             services.player.refresh_audio_settings()
+        if {"eq_enabled", "eq_bands"} & patch["player"].keys():
+            services.player.refresh_equalizer()
 
     # Restart/stop watcher if watcher.enabled changed.
     if "watcher" in patch and "enabled" in patch["watcher"]:

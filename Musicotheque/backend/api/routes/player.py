@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from ...player import equalizer as eq
 from ...player.audio_player import AudioEngineError
+from ...player.browser_engine import BrowserAudioEngine
 from ...player.engine_factory import create_audio_engine, probe_available_engines
 from ..dependencies import AppServices, get_services
 
@@ -50,8 +52,36 @@ class QueueAddRequest(BaseModel):
     track_ids: list[int] = Field(..., min_length=1)
 
 
+def _checked_bands(value: list[float]) -> list[float]:
+    if any(not -eq.GAIN_LIMIT_DB <= gain <= eq.GAIN_LIMIT_DB for gain in value):  # also refuses NaN
+        raise ValueError(f"Chaque bande doit être comprise entre -{eq.GAIN_LIMIT_DB:g} et {eq.GAIN_LIMIT_DB:g} dB.")
+    return value
+
+
+class EqualizerRequest(BaseModel):
+    enabled: bool | None = None
+    bands: list[float] | None = Field(default=None, min_length=10, max_length=10)
+    profile: str | None = Field(default=None, max_length=80)
+
+    @field_validator("bands")
+    @classmethod
+    def check_bands(cls, value: list[float] | None) -> list[float] | None:
+        return None if value is None else _checked_bands(value)
+
+
+class EqualizerProfileRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=eq.MAX_NAME_LENGTH)
+    bands: list[float] = Field(..., min_length=10, max_length=10)
+    replace: bool = False
+
+    @field_validator("bands")
+    @classmethod
+    def check_bands(cls, value: list[float]) -> list[float]:
+        return _checked_bands(value)
+
+
 class EngineSelectRequest(BaseModel):
-    engine: str = Field(..., pattern="^(auto|vlc|qt|mpv|ffplay|null)$")
+    engine: str = Field(..., pattern="^(auto|vlc|qt|mpv|ffplay|browser|null)$")
 
 
 @router.get("/status")
@@ -76,6 +106,86 @@ def select_engine(payload: EngineSelectRequest, services: AppServices = Depends(
         return services.player.get_status()
     except AudioEngineError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _equalizer_view(services: AppServices) -> dict[str, Any]:
+    settings = services.config.get("player", {})
+    profiles = [
+        {"id": key, "name": name, "bands": list(bands), "builtin": True} for key, (name, bands) in eq.PRESETS.items()
+    ] + [
+        {"id": f"user:{p['name']}", "name": p["name"], "bands": p["bands"], "builtin": False}
+        for p in eq.clean_profiles(settings.get("eq_profiles"))
+    ]
+    bands = list(eq.clean_bands(settings.get("eq_bands")) or eq.FLAT)
+    # The profile is named only while the sliders still match it.
+    chosen = next((p["id"] for p in profiles if p["id"] == settings.get("eq_profile") and p["bands"] == bands), None)
+    info = services.player.engine.info
+    return {
+        "enabled": settings.get("eq_enabled") is True,
+        "bands": bands,
+        "profile": chosen,
+        "profiles": profiles,
+        "frequencies_hz": list(eq.BANDS_HZ),
+        "limit_db": eq.GAIN_LIMIT_DB,
+        "supported": info.supports_equalizer,
+        "engine": info.display_name,
+    }
+
+
+@router.get("/equalizer")
+def get_equalizer(services: AppServices = Depends(get_services)):
+    return _equalizer_view(services)
+
+
+@router.put("/equalizer")
+def update_equalizer(payload: EqualizerRequest, services: AppServices = Depends(get_services)):
+    patch: dict[str, Any] = {}
+    if payload.enabled is not None:
+        patch["eq_enabled"] = payload.enabled
+    if payload.profile is not None:
+        profile = next((p for p in _equalizer_view(services)["profiles"] if p["id"] == payload.profile), None)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Profil d'égaliseur introuvable.")
+        patch |= {"eq_profile": profile["id"], "eq_bands": profile["bands"]}
+    elif payload.bands is not None:
+        patch["eq_bands"] = payload.bands
+    if not patch:
+        raise HTTPException(status_code=400, detail="Aucun réglage d'égaliseur fourni.")
+    services.config.update({"player": patch})
+    services.player.refresh_equalizer()
+    return _equalizer_view(services)
+
+
+@router.post("/equalizer/profiles", status_code=201)
+def save_equalizer_profile(payload: EqualizerProfileRequest, services: AppServices = Depends(get_services)):
+    name = " ".join(payload.name.split())
+    if not name:
+        raise HTTPException(status_code=400, detail="Le nom du profil est requis.")
+    if name.casefold() in {builtin.casefold() for builtin, _ in eq.PRESETS.values()}:
+        raise HTTPException(status_code=409, detail=f"« {name} » est un profil fourni : choisissez un autre nom.")
+    profiles = eq.clean_profiles(services.config.get("player", {}).get("eq_profiles"))
+    same = next((p for p in profiles if p["name"].casefold() == name.casefold()), None)
+    if same is not None and not payload.replace:
+        raise HTTPException(status_code=409, detail=f"Un profil nommé « {same['name']} » existe déjà.")
+    if same is None and len(profiles) >= eq.MAX_PROFILES:
+        raise HTTPException(status_code=400, detail=f"{eq.MAX_PROFILES} profils personnels au maximum.")
+    profiles = [p for p in profiles if p is not same] + [{"name": name, "bands": payload.bands}]
+    services.config.update(
+        {"player": {"eq_profiles": profiles, "eq_bands": payload.bands, "eq_profile": f"user:{name}"}}
+    )
+    services.player.refresh_equalizer()
+    return _equalizer_view(services)
+
+
+@router.delete("/equalizer/profiles/{name:path}")
+def delete_equalizer_profile(name: str, services: AppServices = Depends(get_services)):
+    """The sliders keep their position: deleting a profile never changes the sound."""
+    profiles = eq.clean_profiles(services.config.get("player", {}).get("eq_profiles"))
+    kept = [p for p in profiles if p["name"] != name]
+    if len(kept) == len(profiles):
+        raise HTTPException(status_code=404, detail="Profil personnel introuvable.")
+    services.config.update({"player": {"eq_profiles": kept}})
+    return _equalizer_view(services)
 
 
 # A queue may hold the whole library: the details are sent for this many tracks at most.
@@ -205,3 +315,54 @@ def set_repeat(payload: RepeatRequest, services: AppServices = Depends(get_servi
     status = services.player.set_repeat_mode(payload.mode)
     services.config.update({"player": {"repeat_mode": status["repeat_mode"]}})
     return status
+
+
+# ---- sound played by a page of the interface (see player/browser_engine.py) --------------------------------
+
+_CLIENT = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+
+
+class BrowserClaimRequest(BaseModel):
+    client: str = _CLIENT
+    unplayable: list[Annotated[str, Field(max_length=16)]] = Field(default_factory=list, max_length=40)
+
+
+class BrowserReportRequest(BaseModel):
+    client: str = _CLIENT
+    load: int
+    seek: int
+    event: Literal["progress", "waiting", "paused", "ended", "blocked", "error"]
+    position: float = Field(default=0.0, ge=0.0, le=1_000_000, allow_inf_nan=False)
+    duration: float | None = Field(default=None, ge=0.0, le=1_000_000, allow_inf_nan=False)
+
+
+class BrowserReleaseRequest(BaseModel):
+    client: str = _CLIENT
+
+
+def _browser_engine(services: AppServices) -> BrowserAudioEngine:
+    engine = services.player.engine
+    if not isinstance(engine, BrowserAudioEngine):
+        raise HTTPException(status_code=409, detail="Le son ne sort pas dans le navigateur : choisissez ce moteur dans les Paramètres.")
+    return engine
+
+
+@router.post("/browser/claim")
+def claim_browser_output(payload: BrowserClaimRequest, services: AppServices = Depends(get_services)):
+    _browser_engine(services).claim(payload.client, payload.unplayable)
+    services.player.notify()
+    return services.player.get_status()
+
+
+@router.post("/browser/report")
+def report_browser_output(payload: BrowserReportRequest, services: AppServices = Depends(get_services)):
+    engine = _browser_engine(services)
+    result = engine.report(payload.client, payload.load, payload.seek, payload.event, payload.position, payload.duration)
+    if result == "started":
+        services.player.notify()
+    return {"accepted": result != "ignored"}
+
+
+@router.post("/browser/release")
+def release_browser_output(payload: BrowserReleaseRequest, services: AppServices = Depends(get_services)):
+    return {"accepted": _browser_engine(services).release(payload.client)}

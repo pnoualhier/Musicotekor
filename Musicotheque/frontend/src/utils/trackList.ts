@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type TracksQuery } from '../services/api';
 import type { Track } from '../types/musicotheque';
@@ -60,7 +61,7 @@ export function useTrackList(
           .catch((err) => {
             if (run !== generation.current) return;
             pages.current.delete(page);
-            onError(err instanceof Error ? err.message : 'Impossible de charger les morceaux.');
+            onError(err instanceof Error ? err.message : tr('Impossible de charger les morceaux.'));
           });
       }
     },
@@ -91,7 +92,7 @@ export function useTrackList(
         });
         loadVisible(run, ids.length);
       } catch (err) {
-        if (run === generation.current) onError(err instanceof Error ? err.message : 'Impossible de charger les morceaux.');
+        if (run === generation.current) onError(err instanceof Error ? err.message : tr('Impossible de charger les morceaux.'));
       } finally {
         if (run === generation.current) setLoading(false);
       }

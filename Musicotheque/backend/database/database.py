@@ -12,12 +12,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ..utils.logger import get_logger
 from ..utils.paths import get_database_path
+from ..utils.text_fold import fold_text, shuffle_key
 from .migrations.migrator import run_migrations
 
 logger = get_logger("database")
 
 
 def _configure_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+    dbapi_connection.create_function("mq_fold", 1, fold_text, deterministic=True)
+    dbapi_connection.create_function("mq_shuffle", 2, shuffle_key, deterministic=True)
     cursor = dbapi_connection.cursor()
     try:
         cursor.execute("PRAGMA foreign_keys = ON;")

@@ -59,6 +59,10 @@ export interface Track {
   indexed_at: string | null;
   updated_at: string | null;
   missing_since: string | null;
+  /** Personal information, kept outside the audio file. */
+  rating?: number | null;
+  personal_tags?: string[];
+  has_note?: boolean;
 }
 
 export interface PaginatedResponse<T> {
@@ -268,6 +272,8 @@ export interface PurgeConsequences {
   history_entries: number;
   culture_links: number;
   favorites: number;
+  /** Tracks with a rating, personal tags or a note. */
+  personal: number;
 }
 
 export interface PurgePreview {
@@ -300,9 +306,12 @@ export interface AudioEngineInfo {
   supports_gapless?: boolean;
   supports_crossfade?: boolean;
   gain_support?: string;
+  supports_equalizer?: boolean;
 }
 
 export interface PlayerStatus {
+  /** Grows with every state the server describes: an answer that took longer must not replace a newer state. */
+  revision?: number;
   state: PlaybackState;
   position_seconds: number;
   duration_seconds: number;
@@ -319,6 +328,9 @@ export interface PlayerStatus {
   /** Changes whenever the content of the queue changes. */
   queue_version?: number;
   normalization?: { mode: string; gain_db: number; applied: boolean; limited: boolean; reason: string };
+  equalizer_active?: boolean;
+  /** Only when a page of the interface plays the sound: which one, and what it must play. */
+  output?: { client: string | null; load: number; seek: number; position: number; gain: number } | null;
   /** Local clock (performance.now) when this state was received; set by the client. */
   received_at?: number;
 }
@@ -370,7 +382,21 @@ export interface QueueSnapshot {
   track_indexes?: number[];
 }
 
+export type Language = 'fr' | 'en' | 'system';
+
+export interface Appearance {
+  /** null: never chosen. */
+  theme: 'dark' | 'light' | 'system' | null;
+  accent: 'teal' | 'blue' | 'violet';
+  text_size: 'normal' | 'large' | 'xlarge';
+  density: 'normal' | 'compact';
+  thumbnails: 'small' | 'normal' | 'large';
+  covers_in_lists: boolean;
+  columns: string[];
+}
+
 export interface AppSettings {
+  appearance: Appearance;
   locations: Array<{
     path: string;
     label?: string | null;
@@ -412,7 +438,7 @@ export interface AppSettings {
     allowed_origins: string[];
   };
   general: {
-    language: string;
+    language: Language;
     log_level: string;
     page_size_default: number;
     page_size_max: number;
@@ -472,4 +498,23 @@ export interface SystemInfo {
   database: string;
   releases_url: string;
   update_check: UpdateCheckResult | null;
+}
+
+export interface EqualizerProfile {
+  id: string;
+  name: string;
+  bands: number[];
+  builtin: boolean;
+}
+
+export interface EqualizerState {
+  enabled: boolean;
+  bands: number[];
+  /** Null when the sliders match no profile. */
+  profile: string | null;
+  profiles: EqualizerProfile[];
+  frequencies_hz: number[];
+  limit_db: number;
+  supported: boolean;
+  engine: string;
 }

@@ -96,20 +96,57 @@ def parse_lrc(text: str) -> Lyrics:
     return result
 
 
-def _sidecars(audio_path: str) -> dict[str, str]:
-    """Files of the same folder sharing the audio file's name, by lower-case extension."""
-    folder, name = os.path.split(audio_path)
-    stem = os.path.splitext(name)[0].casefold()
-    found: dict[str, str] = {}
+def list_sidecars(folder: str) -> list[tuple[str, str, str]]:
+    """(folded base name, lower-case extension, path) of each possible lyrics file of a folder."""
+    found: list[tuple[str, str, str]] = []
     try:
         with os.scandir(folder) as entries:
             for entry in entries:
                 base, ext = os.path.splitext(entry.name)
-                if ext.lower() in (".lrc", ".txt") and base.casefold() in (stem, name.casefold()):
-                    found.setdefault(ext.lower(), entry.path)
+                if ext.lower() in (".lrc", ".txt"):
+                    found.append((base.casefold(), ext.lower(), entry.path))
     except OSError:
         pass
     return found
+
+
+def _match_sidecars(audio_path: str, candidates: list[tuple[str, str, str]]) -> dict[str, str]:
+    """Files sharing the audio file's name, by lower-case extension."""
+    name = os.path.basename(audio_path)
+    names = (os.path.splitext(name)[0].casefold(), name.casefold())
+    found: dict[str, str] = {}
+    for base, ext, path in candidates:
+        if base in names:
+            found.setdefault(ext, path)
+    return found
+
+
+def _sidecars(audio_path: str) -> dict[str, str]:
+    return _match_sidecars(audio_path, list_sidecars(os.path.dirname(audio_path)))
+
+
+def sidecars_of(audio_path: str, candidates: list[tuple[str, str, str]]) -> list[str]:
+    return sorted(_match_sidecars(audio_path, candidates).values()) if candidates else []
+
+
+def sidecar_stamp(paths: list[str]) -> str | None:
+    """Changes when a lyrics file is added, removed or modified."""
+    parts = []
+    for path in paths:
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        parts.append(f"{st.st_size}:{st.st_mtime_ns}")
+    return "|".join(parts) or None
+
+
+def is_lyrics_file(path: str, is_authorized: Callable[[str], bool]) -> bool:
+    return _read_sidecar(path, is_authorized)[0] is not None
+
+
+def has_tag_lyrics(audio_path: str) -> bool:
+    return bool(_tag_lyrics(audio_path))
 
 
 def _read_sidecar(path: str, is_authorized: Callable[[str], bool]) -> tuple[Lyrics | None, str | None]:

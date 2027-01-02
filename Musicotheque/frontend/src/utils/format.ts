@@ -1,3 +1,5 @@
+import { tr, locale } from '../i18n';
+import type { ActivityUnit } from '../types/discovery';
 import type { FileAvailability } from '../types/musicotheque';
 
 export function formatDuration(seconds: number | null | undefined): string {
@@ -20,14 +22,14 @@ export function formatTotalDuration(seconds: number): string {
   const hours = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
   if (hours > 0) {
-    return `${hours} h ${mins} min`;
+    return tr('{hours} h {mins} min', { hours, mins });
   }
   return `${totalMins} min`;
 }
 
 export function formatFileSize(bytes: number | null | undefined): string {
   if (!bytes || bytes <= 0) return '0 o';
-  const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  const units = ['o', tr('Ko'), tr('Mo'), tr('Go'), tr('To')];
   let val = bytes;
   let idx = 0;
   while (val >= 1024 && idx < units.length - 1) {
@@ -37,11 +39,31 @@ export function formatFileSize(bytes: number | null | undefined): string {
   return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
 }
 
+/** The server stores UTC; its dates often come without saying so, and would be read as local time. */
+export function parseServerDate(iso: string): Date {
+  return new Date(iso.includes('T') && !/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? `${iso}Z` : iso);
+}
+
+/** YYYY-MM-DD of the user's own day. */
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Name of a step of the activity chart, such as « 2026-07-01 » or « 2026-07-01T14 » (local time). */
+export function formatBucket(bucket: string, unit: ActivityUnit, long = false): string {
+  if (unit === 'year') return bucket;
+  const [year, month, day = 1, hour = 0] = bucket.split(/[-T]/).map(Number);
+  const d = new Date(year, month - 1, day, hour);
+  if (unit === 'hour') return long ? `${d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}, ${hour} h` : `${hour} h`;
+  if (unit === 'month') return d.toLocaleDateString(locale(), { month: long ? 'long' : 'short', year: 'numeric' });
+  return d.toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' });
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return 'Jamais';
-  const d = new Date(iso);
+  if (!iso) return tr('Jamais');
+  const d = parseServerDate(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('fr-FR', {
+  return d.toLocaleString(locale(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -53,13 +75,13 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function availabilityLabel(status: FileAvailability | string): string {
   switch (status) {
     case 'present':
-      return 'Présent';
+      return tr('Présent');
     case 'missing':
-      return 'Fichier absent';
+      return tr('Fichier absent');
     case 'inaccessible':
-      return 'Inaccessible';
+      return tr('Inaccessible');
     case 'disconnected':
-      return 'Disque déconnecté';
+      return tr('Disque déconnecté');
     default:
       return status;
   }
@@ -93,3 +115,7 @@ export function artworkGradient(seed: string): [string, string] {
   }
   return ARTWORK_PALETTES[hash % ARTWORK_PALETTES.length];
 }
+
+/** « 42 % » in French, « 42% » in English; the value is already a percentage. */
+export const percent = (value: number): string => (value / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 });
+export const formatNumber = (value: number): string => value.toLocaleString(locale());

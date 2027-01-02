@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from ..core.replaygain import GainDecision
 from ..utils.logger import get_logger
+from .equalizer import active_bands
 from .playback_queue import PlaybackQueue, RepeatMode
 
 logger = get_logger("player.audio_player")
@@ -44,6 +45,7 @@ class EngineInfo:
     supports_crossfade: bool = False
     # Normalisation: "full", "attenuation" (cannot amplify) or "none".
     gain_support: str = "none"
+    supports_equalizer: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -122,6 +124,9 @@ class AudioEngine(ABC):
     def set_gain(self, gain_db: float) -> None:
         """Change the normalisation gain of the current track (ignored when unsupported)."""
 
+    def set_equalizer(self, bands: tuple[float, ...] | None) -> None:
+        """Apply ten band gains (see equalizer.py), now and to the next tracks; None switches it off."""
+
     def prepare_next(self, track: NextTrack) -> bool:
         """Open the track to chain. False when the engine cannot chain tracks by itself."""
         return False
@@ -132,6 +137,18 @@ class AudioEngine(ABC):
     def poll_transition(self) -> bool:
         """True exactly once after the engine moved on to the prepared track."""
         return False
+
+    def take_failure(self) -> str | None:
+        """Why the current track turned out to be unplayable after it was started, once; None otherwise."""
+        return None
+
+    def take_interruption(self) -> tuple[str, float] | None:
+        """Why the sound stopped although the track is fine, and for how many seconds already; None otherwise."""
+        return None
+
+    def output(self) -> dict[str, Any] | None:
+        """What the page that plays the sound has to know (see browser_engine.py)."""
+        return None
 
     @abstractmethod
     def close(self) -> None:
@@ -166,6 +183,8 @@ class AudioPlayer:
         self._settings_provider = settings_provider
 
         self._lock = threading.RLock()
+        # Orders the published states. Starting from the clock, it keeps growing after a restart of the server.
+        self._status_revision = int(time.time() * 1000)
         self.queue = PlaybackQueue(shuffle=shuffle, repeat_mode=repeat_mode)
         self._state: PlaybackState = PlaybackState.STOPPED
         self._current_track: dict[str, Any] | None = None
@@ -175,8 +194,11 @@ class AudioPlayer:
         self._muted: bool = self._volume == 0
         self._last_nonzero_volume: int = self._volume if self._volume > 0 else 80
         self._gain = GainDecision()
+        self._equalizer: tuple[float, ...] | None = None
+        self._apply_equalizer()
         self._prepared: _Prepared | None = None
         self._unpreparable: int | None = None
+        self._failures_in_a_row = 0
 
         # Active listening session tracking
         self._session_track_id: int | None = None
@@ -211,6 +233,8 @@ class AudioPlayer:
             self._engine = new_engine
             self._prepared = None
             self._volume = self._engine.set_volume(volume)
+            self._equalizer = None
+            self._apply_equalizer()
             if current_track and was_state in (PlaybackState.PLAYING, PlaybackState.PAUSED):
                 try:
                     self._engine.load(
@@ -245,6 +269,22 @@ class AudioPlayer:
         except Exception as exc:  # normalisation must never prevent playback
             logger.warning("Normalisation ignorée pour %s : %s", track.get("file_path"), exc)
             return GainDecision(reason="error")
+
+    def _apply_equalizer(self) -> None:
+        """Hand the saved equalizer over to the engine, only when it differs (FFplay restarts its stream)."""
+        bands = active_bands((self._settings_provider() if self._settings_provider else None) or {})
+        if not self._engine.info.supports_equalizer:
+            bands = None
+        if bands != self._equalizer:
+            self._engine.set_equalizer(bands)
+            self._equalizer = bands
+
+    def refresh_equalizer(self) -> dict[str, Any]:
+        """Apply equalizer settings that have just changed, without touching the prepared track."""
+        with self._lock:
+            self._apply_equalizer()
+        self._emit_state()
+        return self.get_status()
 
     def refresh_audio_settings(self) -> dict[str, Any]:
         """Apply normalisation and transition settings that have just changed."""
@@ -359,11 +399,13 @@ class AudioPlayer:
                 selected = self.queue.set_queue(queue_ids, start_index=idx)
                 target_id = track_id if track_id is not None else selected
             elif track_id is not None:
-                snap = self.queue.snapshot()
-                if track_id in snap["items"]:
-                    self.queue.set_current_index(snap["items"].index(track_id))
-                else:
-                    self.queue.set_queue([track_id], start_index=0)
+                # Already on it (the queue has just moved there): a track present twice keeps its place.
+                if self.queue.current() != track_id:
+                    snap = self.queue.snapshot()
+                    if track_id in snap["items"]:
+                        self.queue.set_current_index(snap["items"].index(track_id))
+                    else:
+                        self.queue.set_queue([track_id], start_index=0)
                 target_id = track_id
             elif self._state == PlaybackState.PAUSED and self._current_track is not None:
                 try:
@@ -407,6 +449,14 @@ class AudioPlayer:
         self._emit_state()
         return status
 
+    def play_queue_index(self, index: int) -> dict[str, Any]:
+        """Play the entry at this place of the queue, which stays as it is."""
+        with self._lock:
+            track_id = self.queue.set_current_index(index)
+            if track_id is None:
+                raise AudioEngineError("Index de file d'attente invalide.")
+            return self.play_track_id(track_id, source="queue")
+
     def pause(self) -> dict[str, Any]:
         with self._lock:
             if self._state == PlaybackState.PLAYING:
@@ -418,6 +468,7 @@ class AudioPlayer:
             elif self._state == PlaybackState.PAUSED:
                 self._engine.play()
                 self._state = PlaybackState.PLAYING
+                self._last_error = None
                 self._session_resumed_mono = time.monotonic()
             status = self.get_status()
         self._emit_state()
@@ -506,6 +557,17 @@ class AudioPlayer:
         status = self.get_status()
         self._emit_state()
         return status
+
+    def refresh_current_track(self) -> None:
+        """The tags of the current track were edited: show the new ones everywhere (interface, desktop)."""
+        with self._lock:
+            if self._current_track is None:
+                return
+            track = self._track_resolver(int(self._current_track["id"]))
+            if track is None or track == self._current_track:
+                return
+            self._current_track = track
+        self._emit_state()
 
     def forget_tracks(self, track_ids: set[int]) -> int:
         """Drop from the queue tracks that no longer exist in the library (the playing one is kept)."""
@@ -617,7 +679,9 @@ class AudioPlayer:
                 position = min(position, duration)
             info = self._engine.info
             queue = self.queue.snapshot()
+            self._status_revision += 1
             return {
+                "revision": self._status_revision,
                 "state": self._state.value,
                 "position_seconds": round(position, 2),
                 "duration_seconds": round(duration, 2),
@@ -641,8 +705,11 @@ class AudioPlayer:
                     "supports_gapless": info.supports_gapless,
                     "supports_crossfade": info.supports_crossfade,
                     "gain_support": info.gain_support,
+                    "supports_equalizer": info.supports_equalizer,
                 },
+                "equalizer_active": self._equalizer is not None,
                 "normalization": asdict(self._gain),
+                "output": self._engine.output(),
             }
 
     # ---- chaining of tracks (gapless / crossfade) ---------------------------
@@ -712,8 +779,21 @@ class AudioPlayer:
         with self._lock:
             if self._state != PlaybackState.PLAYING:
                 return 0.5
+            interruption = self._engine.take_interruption()
+            failure = self._engine.take_failure()
+        if interruption is not None:
+            self._pause_silent(*interruption)
+            return 0.5
+        if failure is not None:
+            self._skip_unplayable(failure)
+            return 0.1
+        with self._lock:
+            if self._state != PlaybackState.PLAYING:
+                return 0.5
             chained = self._engine.poll_transition()
             if not chained and not self._engine.has_ended():
+                if self._failures_in_a_row and self._engine.get_position() > 1.0:
+                    self._failures_in_a_row = 0
                 remaining = self._maintain_next()
                 return 0.1 if remaining < 2.0 or self._prepared is not None else 0.5
             prepared, self._prepared = self._prepared, None
@@ -734,9 +814,37 @@ class AudioPlayer:
             self._advance_skipping_failures(source)
         return 0.1
 
-    def _advance_skipping_failures(self, source: str) -> None:
+    def _pause_silent(self, reason: str, silent_seconds: float) -> None:
+        """The sound stopped by itself: wait, and do not count the silence as listening."""
+        with self._lock:
+            if self._state != PlaybackState.PLAYING:
+                return
+            self.pause()
+            self._session_accum_sec = max(0.0, self._session_accum_sec - silent_seconds)
+            self._last_error = reason or None
+        self._emit_state()
+
+    def _skip_unplayable(self, reason: str) -> None:
+        """The engine found out after the start that it cannot play the track."""
+        logger.warning("Morceau illisible : %s", reason)
+        with self._lock:
+            source = self._session_source
+            finished = self._flush_active_session(status_hint="skipped")
+            self._failures_in_a_row += 1
+            give_up = self._failures_in_a_row >= max(1, self.queue.snapshot()["length"])
+        self._emit_session(finished)
+        if give_up:
+            self._failures_in_a_row = 0
+            self.stop()
+            with self._lock:
+                self._last_error = f"Lecture arrêtée, aucun autre morceau lisible : {reason}"
+            self._emit_state()
+        else:
+            self._advance_skipping_failures(source, [reason])
+
+    def _advance_skipping_failures(self, source: str, failed: list[str] | None = None) -> None:
         """Play the next playable track; missing or unreadable ones are skipped and reported."""
-        skipped: list[str] = []
+        skipped: list[str] = list(failed or [])
         for _ in range(max(1, self.queue.snapshot()["length"])):
             with self._lock:
                 next_id = self.queue.next(auto_advance=True)

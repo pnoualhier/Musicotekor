@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -42,7 +43,7 @@ function renderSourceItem(src: { label?: string; title?: string; url?: string } 
       <span key={idx}>{src}</span>
     );
   }
-  const label = src.label || src.title || src.url || 'Source';
+  const label = src.label || src.title || src.url || tr('Source');
   const href = safeHref(src.url);
   return href ? (
     <a
@@ -81,7 +82,7 @@ export function CultureTimelineView({ allowExternalImages, onError }: TimelinePr
         if (!cancelled) setEvents(res.items);
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement chronologie');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement chronologie'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -101,23 +102,21 @@ export function CultureTimelineView({ allowExternalImages, onError }: TimelinePr
     [events, category]
   );
 
-  if (loading) return <div className="p-6 text-sm text-slate-500">Chargement de la chronologie…</div>;
+  if (loading) return <div className="p-6 text-sm text-slate-500">{tr('Chargement de la chronologie…')}</div>;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Frise chronologique ({visible.length})
-          </h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Frise chronologique ({visible})', { visible: visible.length })}</h2>
         </div>
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] px-3 py-1.5 text-sm text-slate-800 dark:text-slate-200"
         >
-          <option value="">Toutes catégories</option>
+          <option value="">{tr('Toutes catégories')}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -127,9 +126,7 @@ export function CultureTimelineView({ allowExternalImages, onError }: TimelinePr
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">
-          Aucun événement chronologique disponible.
-        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">{tr('Aucun événement chronologique disponible.')}</div>
       ) : (
         <div className="relative pl-6 border-l-2 border-slate-200 dark:border-slate-800 space-y-5">
           {visible.map((ev) => (
@@ -213,7 +210,7 @@ export function CultureEncyclopediaView({
         }
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement encyclopédie');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement encyclopédie'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -236,9 +233,7 @@ export function CultureEncyclopediaView({
           onClick={() => onSelectArticle(null)}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Retour à l’encyclopédie
-        </button>
+          <ArrowLeft className="w-4 h-4" />{tr('Retour à l’encyclopédie')}</button>
 
         <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-6 space-y-5">
           <header className="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -261,9 +256,7 @@ export function CultureEncyclopediaView({
 
           {activeArticle.key_dates.length > 0 && (
             <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 p-4 space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Dates clés
-              </h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Dates clés')}</h3>
               <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
                 {activeArticle.key_dates.map((kd, idx) =>
                   typeof kd === 'string' ? (
@@ -307,9 +300,7 @@ export function CultureEncyclopediaView({
             activeArticle.related_albums.length > 0 ||
             activeArticle.related_songs.length > 0) && (
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Entités liées dans le catalogue
-              </h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Entités liées dans le catalogue')}</h3>
               <div className="flex flex-wrap gap-2">
                 {activeArticle.related_artists.map((ar) => (
                   <button
@@ -317,9 +308,7 @@ export function CultureEncyclopediaView({
                     type="button"
                     onClick={() => onOpenArtist(ar.id)}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500/60 hover:text-teal-700 dark:hover:text-teal-300"
-                  >
-                    Artiste : {ar.name}
-                  </button>
+                  >{tr('Artiste : {name}', { name: ar.name })}</button>
                 ))}
                 {activeArticle.related_albums.map((al) => (
                   <button
@@ -327,9 +316,7 @@ export function CultureEncyclopediaView({
                     type="button"
                     onClick={() => onOpenAlbum(al.id)}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500/60 hover:text-teal-700 dark:hover:text-teal-300"
-                  >
-                    Album : {al.title}
-                  </button>
+                  >{tr('Album : {title}', { title: al.title })}</button>
                 ))}
                 {activeArticle.related_songs.map((sg) => (
                   <button
@@ -337,9 +324,7 @@ export function CultureEncyclopediaView({
                     type="button"
                     onClick={() => onOpenSong(sg.id)}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500/60 hover:text-teal-700 dark:hover:text-teal-300"
-                  >
-                    Chanson : {sg.title}
-                  </button>
+                  >{tr('Chanson : {title}', { title: sg.title })}</button>
                 ))}
               </div>
             </div>
@@ -347,9 +332,7 @@ export function CultureEncyclopediaView({
 
           {activeArticle.sources.length > 0 && (
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-1.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Sources et références
-              </h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Sources et références')}</h3>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                 {activeArticle.sources.map((src, idx) => renderSourceItem(src, idx))}
               </div>
@@ -365,16 +348,14 @@ export function CultureEncyclopediaView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <BookMarked className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Encyclopédie musicale ({articles.length})
-          </h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Encyclopédie musicale ({articles})', { articles: articles.length })}</h2>
         </div>
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] px-3 py-1.5 text-sm text-slate-800 dark:text-slate-200"
         >
-          <option value="">Toutes catégories</option>
+          <option value="">{tr('Toutes catégories')}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -384,11 +365,9 @@ export function CultureEncyclopediaView({
       </div>
 
       {loading ? (
-        <div className="p-6 text-sm text-slate-500">Chargement des articles…</div>
+        <div className="p-6 text-sm text-slate-500">{tr('Chargement des articles…')}</div>
       ) : articles.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">
-          Aucun article trouvé.
-        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">{tr('Aucun article trouvé.')}</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {articles.map((art) => (
@@ -437,7 +416,7 @@ export function CultureGlossaryView({ onError }: { onError: (msg: string) => voi
           }
         })
         .catch((err) => {
-          if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement glossaire');
+          if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement glossaire'));
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -458,7 +437,7 @@ export function CultureGlossaryView({ onError }: { onError: (msg: string) => voi
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher un terme…"
+            placeholder={tr('Rechercher un terme…')}
             className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] pl-9 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
           />
         </div>
@@ -467,24 +446,20 @@ export function CultureGlossaryView({ onError }: { onError: (msg: string) => voi
           onChange={(e) => setCategory(e.target.value)}
           className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] px-3 py-1.5 text-sm text-slate-800 dark:text-slate-200"
         >
-          <option value="">Toutes catégories</option>
+          <option value="">{tr('Toutes catégories')}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
         </select>
-        <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          {terms.length} terme(s)
-        </span>
+        <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">{tr('{terms} terme(s)', { terms: terms.length })}</span>
       </div>
 
       {loading ? (
-        <div className="p-6 text-sm text-slate-500">Chargement du glossaire…</div>
+        <div className="p-6 text-sm text-slate-500">{tr('Chargement du glossaire…')}</div>
       ) : terms.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">
-          Aucun terme trouvé.
-        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">{tr('Aucun terme trouvé.')}</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {terms.map((t) => (
@@ -506,28 +481,25 @@ export function CultureGlossaryView({ onError }: { onError: (msg: string) => voi
               <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{t.definition}</p>
               {t.everyday_meaning && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-200">Sens courant :</strong>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">{tr('Sens courant :')}</strong>{' '}
                   {t.everyday_meaning}
                 </p>
               )}
               {t.song_meaning && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-200">En chanson :</strong>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">{tr('En chanson :')}</strong>{' '}
                   {t.song_meaning}
                 </p>
               )}
               {t.examples.length > 0 && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Exemples :{' '}
-                  {t.examples
+                <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Exemples : {v}', { v: t.examples
                     .map((ex) =>
                       typeof ex === 'string'
                         ? ex
                         : [ex.title, ex.artist].filter(Boolean).join(' — ')
                     )
                     .filter(Boolean)
-                    .join(' · ')}
-                </p>
+                    .join(' · ') })}</p>
               )}
             </article>
           ))}
@@ -556,7 +528,7 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
         }
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement parcours');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement parcours'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -566,12 +538,10 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
     };
   }, [onError]);
 
-  if (loading) return <div className="p-6 text-sm text-slate-500">Chargement des parcours guidés…</div>;
+  if (loading) return <div className="p-6 text-sm text-slate-500">{tr('Chargement des parcours guidés…')}</div>;
   if (paths.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">
-        Aucun parcours guidé disponible.
-      </div>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500">{tr('Aucun parcours guidé disponible.')}</div>
     );
   }
 
@@ -595,7 +565,7 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
             >
               <div className="flex items-center gap-2 text-xs text-teal-700 dark:text-teal-400 font-medium">
                 <Compass className="w-3.5 h-3.5" />
-                <span>{p.theme_label || 'Parcours'}</span>
+                <span>{p.theme_label || tr('Parcours')}</span>
                 {p.duration_label && <span>· {p.duration_label}</span>}
               </div>
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1">{p.title}</p>
@@ -610,7 +580,7 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
       <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-6 space-y-5">
         <div className="space-y-1">
           <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-            {[active.theme_label, active.duration_label, `${active.steps.length} étape(s)`]
+            {[active.theme_label, active.duration_label, tr('{steps} étape(s)', { steps: active.steps.length })]
               .filter(Boolean)
               .join(' · ')}
           </p>
@@ -629,9 +599,7 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
               className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-1.5"
             >
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-mono-tabular font-bold text-teal-700 dark:text-teal-400">
-                  Étape {idx + 1}
-                </span>
+                <span className="font-mono-tabular font-bold text-teal-700 dark:text-teal-400">{tr('Étape {v}', { v: idx + 1 })}</span>
                 {step.period && <span className="text-slate-500 dark:text-slate-400">· {step.period}</span>}
               </div>
               {step.title && (
@@ -644,13 +612,11 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
               )}
               {step.keyIdea && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-200">Idée clé :</strong> {step.keyIdea}
+                  <strong className="text-slate-800 dark:text-slate-200">{tr('Idée clé :')}</strong> {step.keyIdea}
                 </p>
               )}
               {step.listeningTip && (
-                <p className="text-xs text-teal-700 dark:text-teal-400">
-                  À écouter : {step.listeningTip}
-                </p>
+                <p className="text-xs text-teal-700 dark:text-teal-400">{tr('À écouter : {listeningTip}', { listeningTip: step.listeningTip })}</p>
               )}
             </li>
           ))}
@@ -658,9 +624,7 @@ export function CulturePathsView({ onError }: { onError: (msg: string) => void }
 
         {active.conclusion && (
           <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-              Pour aller plus loin
-            </h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">{tr('Pour aller plus loin')}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{active.conclusion}</p>
           </div>
         )}
@@ -684,7 +648,7 @@ export function CultureCollectionsView({ onError }: { onError: (msg: string) => 
         if (!cancelled) setCollections(res.items);
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement collections');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement collections'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -694,20 +658,15 @@ export function CultureCollectionsView({ onError }: { onError: (msg: string) => 
     };
   }, [onError]);
 
-  if (loading) return <div className="p-6 text-sm text-slate-500">Chargement des collections…</div>;
+  if (loading) return <div className="p-6 text-sm text-slate-500">{tr('Chargement des collections…')}</div>;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <FolderHeart className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-          Collections éditoriales ({collections.length})
-        </h2>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Collections éditoriales ({collections})', { collections: collections.length })}</h2>
       </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Métadonnées des collections importées depuis Chansonor. Les règles de filtrage dynamiques JS
-        du site d’origine ne sont pas exécutées côté serveur afin de préserver la sécurité locale.
-      </p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Métadonnées des collections importées depuis Chansonor. Les règles de filtrage dynamiques JS du site d’origine ne sont pas exécutées côté serveur afin de préserver la sécurité locale.')}</p>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {collections.map((c) => (
           <article

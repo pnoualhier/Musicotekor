@@ -1,3 +1,4 @@
+import { tr, locale, trServer } from '../i18n';
 import type { UpdateCheckResult } from '../types/musicotheque';
 
 /** « 2026-12-31 » → « 31 décembre 2026 » (date civile, sans décalage de fuseau). */
@@ -6,7 +7,7 @@ export function formatReleaseDate(isoDate: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
   if (!match) return isoDate;
   const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export type UpdateTone = 'success' | 'info' | 'warning' | 'neutral';
@@ -22,28 +23,28 @@ export function summarizeUpdateCheck(check: UpdateCheckResult | null): UpdateSum
   if (!check) {
     return {
       tone: 'neutral',
-      title: 'Aucune vérification effectuée',
-      detail: 'Cliquez sur « Vérifier les mises à jour » pour interroger la page des versions publiées.',
+      title: tr('Aucune vérification effectuée'),
+      detail: tr('Cliquez sur « Vérifier les mises à jour » pour interroger la page des versions publiées.'),
     };
   }
   if (check.status === 'update_available') {
     return {
       tone: 'info',
-      title: `Nouvelle version disponible : ${check.latest_version}`,
+      title: tr('Nouvelle version disponible : {latest_version}', { latest_version: check.latest_version }),
       detail: check.latest_published_at
-        ? `Publiée le ${formatReleaseDate(check.latest_published_at)}. Vous utilisez la ${check.current_version}.`
-        : `Vous utilisez la ${check.current_version}.`,
+        ? tr('Publiée le {latest_published_at}. Vous utilisez la {current_version}.', { latest_published_at: formatReleaseDate(check.latest_published_at), current_version: check.current_version })
+        : tr('Vous utilisez la {current_version}.', { current_version: check.current_version }),
     };
   }
   if (check.status === 'up_to_date') {
-    return { tone: 'success', title: 'Musicotekor est à jour', detail: check.message };
+    return { tone: 'success', title: tr('Musicotekor est à jour'), detail: trServer(check.message) };
   }
   return {
     tone: 'warning',
-    title: 'La vérification a échoué',
+    title: tr('La vérification a échoué'),
     detail: check.latest_version
-      ? `${check.message} Dernière version connue : ${check.latest_version}.`
-      : check.message,
+      ? tr('{message} Dernière version connue : {latest_version}.', { message: trServer(check.message), latest_version: check.latest_version })
+      : trServer(check.message),
   };
 }
 

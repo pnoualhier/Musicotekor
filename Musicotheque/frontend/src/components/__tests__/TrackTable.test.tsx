@@ -8,7 +8,7 @@ import { AllMusicView } from '../../views/AllMusicView';
 import { remapSelection, TrackTable } from '../TrackTable';
 
 const many = Array.from({ length: 50_000 }, (_, i) => makeTrack(i + 1));
-const actions = { playIds: vi.fn(), addIdsToQueue: vi.fn(), pickPlaylistForIds: vi.fn() } satisfies TrackActions;
+const actions = { playIds: vi.fn(), addIdsToQueue: vi.fn(), pickPlaylistForIds: vi.fn(), editPersonal: vi.fn(), rate: vi.fn() } satisfies TrackActions;
 const handlers = {
   onPlayTrack: vi.fn(), onToggleFavorite: vi.fn(), onAddToQueue: vi.fn(), onOpenPlaylistPicker: vi.fn(),
 };
@@ -29,6 +29,15 @@ const selected = () => rows().filter((r) => r.getAttribute('aria-selected') === 
 beforeEach(() => vi.clearAllMocks());
 
 describe('tableau de 50 000 morceaux', () => {
+  it('passe de vide à rempli, et inversement', () => {
+    const { rerender } = render(table({ tracks: [] }));
+    expect(rows()).toHaveLength(0);
+    rerender(table());
+    expect(rows()).toHaveLength(5);
+    rerender(table({ tracks: [] }));
+    expect(rows()).toHaveLength(0);
+  });
+
   it('ne crée que les lignes visibles et garde la hauteur totale', () => {
     render(table({ tracks: many }));
     expect(rows().length).toBeLessThan(60);

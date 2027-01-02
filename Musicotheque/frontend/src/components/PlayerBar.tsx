@@ -1,9 +1,11 @@
+import { tr, trn, trServer } from '../i18n';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Heart,
   ListMusic,
   MicVocal,
+  MonitorSpeaker,
   Pause,
   Play,
   Repeat,
@@ -11,21 +13,26 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  SlidersVertical,
   Square,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type { PlayerStatus, RepeatMode, Track } from '../types/musicotheque';
-import { formatDuration } from '../utils/format';
+import { formatDuration, percent } from '../utils/format';
 import { usePlaybackPosition } from '../utils/playbackPosition';
 import { AlbumArtwork } from './AlbumArtwork';
 
 interface PlayerBarProps {
   status: PlayerStatus | null;
+  /** The sound comes out of another page; this one is a remote control. */
+  soundElsewhere?: boolean;
+  onListenHere?: () => void;
   queueOpen: boolean;
   onToggleQueue: () => void;
   lyricsOpen: boolean;
   onToggleLyrics: () => void;
+  onOpenEqualizer: () => void;
   onPlayPause: () => void;
   onStop: () => void;
   onNext: () => void;
@@ -40,10 +47,13 @@ interface PlayerBarProps {
 
 export function PlayerBar({
   status,
+  soundElsewhere = false,
+  onListenHere,
   queueOpen,
   onToggleQueue,
   lyricsOpen,
   onToggleLyrics,
+  onOpenEqualizer,
   onPlayPause,
   onStop,
   onNext,
@@ -87,7 +97,21 @@ export function PlayerBar({
       {status?.last_error && (
         <div className="mb-2 flex items-center gap-2 rounded-md border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{status.last_error}</span>
+          <span className="truncate">{trServer(status.last_error)}</span>
+        </div>
+      )}
+
+      {soundElsewhere && (
+        <div className="mb-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <MonitorSpeaker className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{tr('Le son sort dans une autre page de Musicotekor.')}</span>
+          <button
+            type="button"
+            onClick={onListenHere}
+            className="shrink-0 font-semibold text-teal-700 dark:text-teal-400 hover:underline"
+          >
+            {tr('Écouter ici')}
+          </button>
         </div>
       )}
 
@@ -107,17 +131,15 @@ export function PlayerBar({
                   {track.title}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {track.artist || 'Artiste inconnu'}
+                  {track.artist || tr('Artiste inconnu')}
                   {track.album ? ` · ${track.album}` : ''}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Aucune lecture en cours
-                </p>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">{tr('Aucune lecture en cours')}</p>
                 <p className="text-xs text-slate-400 dark:text-slate-500 truncate">
-                  {status?.engine.display_name || 'Lecteur prêt'}
+                  {trServer(status?.engine.display_name) || tr('Lecteur prêt')}
                 </p>
               </>
             )}
@@ -126,7 +148,7 @@ export function PlayerBar({
             <button
               type="button"
               onClick={() => onToggleFavorite(track)}
-              aria-label={track.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+              aria-label={track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
               className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
                 track.is_favorite
                   ? 'text-rose-500'
@@ -144,7 +166,7 @@ export function PlayerBar({
             <button
               type="button"
               onClick={onToggleShuffle}
-              aria-label="Lecture aléatoire"
+              aria-label={tr('Lecture aléatoire')}
               aria-pressed={Boolean(status?.shuffle)}
               className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
                 status?.shuffle
@@ -158,7 +180,7 @@ export function PlayerBar({
               type="button"
               onClick={onPrevious}
               disabled={!track && (status?.queue_length ?? 0) === 0}
-              aria-label="Précédent"
+              aria-label={tr('Précédent')}
               className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
             >
               <SkipBack className="w-4 h-4 fill-current" />
@@ -167,7 +189,7 @@ export function PlayerBar({
               type="button"
               onClick={onPlayPause}
               disabled={!track && (status?.queue_length ?? 0) === 0}
-              aria-label={isPlaying ? 'Pause' : 'Lecture'}
+              aria-label={isPlaying ? tr('Pause') : tr('Lecture')}
               className="w-9 h-9 rounded-full bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 flex items-center justify-center transition-colors disabled:opacity-35"
             >
               {isPlaying ? (
@@ -180,7 +202,7 @@ export function PlayerBar({
               type="button"
               onClick={onStop}
               disabled={!track && status?.state === 'stopped'}
-              aria-label="Arrêt"
+              aria-label={tr('Arrêt')}
               className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-35 transition-colors hidden sm:inline-flex"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -189,7 +211,7 @@ export function PlayerBar({
               type="button"
               onClick={onNext}
               disabled={!track && (status?.queue_length ?? 0) === 0}
-              aria-label="Suivant"
+              aria-label={tr('Suivant')}
               className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
             >
               <SkipForward className="w-4 h-4 fill-current" />
@@ -197,8 +219,8 @@ export function PlayerBar({
             <button
               type="button"
               onClick={() => onCycleRepeat(nextRepeatMode())}
-              aria-label={`Répétition : ${repeatMode}`}
-              title={`Répétition : ${repeatMode === 'off' ? 'désactivée' : repeatMode === 'one' ? 'morceau' : 'liste'}`}
+              aria-label={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
+              title={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
               className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
                 repeatMode !== 'off'
                   ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15'
@@ -234,11 +256,11 @@ export function PlayerBar({
                 e.preventDefault();
                 commitSeek(Math.max(0, Math.min(duration, target)));
               }}
-              aria-label="Position de lecture"
-              aria-valuetext={`${formatDuration(effectivePos)} sur ${formatDuration(duration)}`}
+              aria-label={tr('Position de lecture')}
+              aria-valuetext={tr('{effectivePos} sur {duration}', { effectivePos: formatDuration(effectivePos), duration: formatDuration(duration) })}
               className="mq-slider flex-1"
               style={{
-                background: `linear-gradient(to right, #0d9488 ${progressPct}%, rgba(148,163,184,0.3) ${progressPct}%)`,
+                background: `linear-gradient(to right, var(--chart-fill) ${progressPct}%, rgba(148,163,184,0.3) ${progressPct}%)`,
               }}
             />
             <span className="text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400 w-10">
@@ -252,9 +274,9 @@ export function PlayerBar({
           <button
             type="button"
             onClick={onToggleLyrics}
-            aria-label="Paroles"
+            aria-label={tr('Paroles')}
             aria-pressed={lyricsOpen}
-            title="Paroles"
+            title={tr('Paroles')}
             className={`p-1.5 rounded-md transition-colors ${
               lyricsOpen
                 ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
@@ -265,8 +287,22 @@ export function PlayerBar({
           </button>
           <button
             type="button"
+            onClick={onOpenEqualizer}
+            aria-label={status?.equalizer_active ? tr('Égaliseur (actif)') : tr('Égaliseur')}
+            aria-haspopup="dialog"
+            title={tr('Égaliseur')}
+            className={`p-1.5 rounded-md transition-colors ${
+              status?.equalizer_active
+                ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <SlidersVertical className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={onToggleQueue}
-            aria-label="File d'attente"
+            aria-label={trn(status?.queue_length ?? 0, 'File d\'attente, {n} morceau', 'File d\'attente, {n} morceaux', { n: status?.queue_length ?? 0 })}
             aria-pressed={queueOpen}
             className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
               queueOpen
@@ -275,14 +311,14 @@ export function PlayerBar({
             }`}
           >
             <ListMusic className="w-4 h-4" />
-            <span className="tabular-nums">{status?.queue_length ?? 0}</span>
+            <span aria-hidden="true" className="tabular-nums">{status?.queue_length ?? 0}</span>
           </button>
 
           <div className="flex items-center gap-2 w-28">
             <button
               type="button"
               onClick={onToggleMute}
-              aria-label={volume > 0 ? 'Couper le son' : 'Rétablir le son'}
+              aria-label={volume > 0 ? tr('Couper le son') : tr('Rétablir le son')}
               className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
             >
               {volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -293,11 +329,11 @@ export function PlayerBar({
               max={100}
               value={volume}
               onChange={(e) => onVolumeChange(Number(e.target.value))}
-              aria-label="Volume"
-              aria-valuetext={`${volume} %`}
+              aria-label={tr('Volume')}
+              aria-valuetext={percent(volume)}
               className="mq-slider flex-1 min-w-0"
               style={{
-                background: `linear-gradient(to right, #0d9488 ${volume}%, rgba(148,163,184,0.3) ${volume}%)`,
+                background: `linear-gradient(to right, var(--chart-fill) ${volume}%, rgba(148,163,184,0.3) ${volume}%)`,
               }}
             />
           </div>

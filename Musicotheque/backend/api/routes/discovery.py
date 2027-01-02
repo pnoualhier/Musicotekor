@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import date
+from typing import Any, Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ...core import personal
+from ...discovery import export
+from ...discovery.history import SORTS as HISTORY_SORTS
+from ...discovery.history import invalidate_discovery_cache, iter_history
+from ...discovery.periods import PERIODS, PeriodError, resolve
 from ...discovery.service import DiscoveryService
+from ...discovery.smart_playlists import MAX_TRACKS, SORTS
 from ..dependencies import AppServices, get_services
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 
 
 def _svc(services: AppServices) -> DiscoveryService:
-    return DiscoveryService(services.library.db)
+    return DiscoveryService(services.library.db, services.library.file_facts)
 
 
 # ---------------------------------------------------------------------------
@@ -37,10 +45,28 @@ class HistoryExcludeRequest(BaseModel):
 class TrackPrefUpdateRequest(BaseModel):
     rating: int | None = Field(default=None, ge=1, le=5)
     clear_rating: bool = False
-    mood_tags: list[str] | None = None
+    mood_tags: list[str] | None = Field(default=None, max_length=100)
     radio_excluded: bool | None = None
     exclude_from_stats: bool | None = None
-    notes: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=personal.MAX_NOTE_LENGTH)
+
+
+class PersonalBulkRequest(BaseModel):
+    track_ids: list[int] = Field(..., min_length=1, max_length=100_000)
+    rating: int | None = Field(default=None, ge=1, le=5)
+    clear_rating: bool = False
+    add_tags: list[str] = Field(default_factory=list, max_length=100)
+    remove_tags: list[str] = Field(default_factory=list, max_length=100)
+
+
+SORT_PATTERN = f"^({'|'.join(SORTS)})$"
+
+
+class SmartPlaylistPreviewRequest(BaseModel):
+    rules: dict[str, Any] = Field(default_factory=dict)
+    sort_by: str = Field(default="title", pattern=SORT_PATTERN)
+    sort_dir: str = Field(default="asc", pattern="^(asc|desc)$")
+    limit_count: int = Field(default=100, ge=1, le=MAX_TRACKS)
 
 
 class SmartPlaylistCreateRequest(BaseModel):
@@ -48,18 +74,18 @@ class SmartPlaylistCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     icon: str | None = Field(default=None, max_length=64)
     rules: dict[str, Any] = Field(default_factory=dict)
-    sort_by: str = Field(default="title", pattern="^(title|artist|year|play_count|duration_seconds|last_played_at|indexed_at|rating)$")
+    sort_by: str = Field(default="title", pattern=SORT_PATTERN)
     sort_dir: str = Field(default="asc", pattern="^(asc|desc)$")
-    limit_count: int = Field(default=100, ge=1, le=500)
+    limit_count: int = Field(default=100, ge=1, le=MAX_TRACKS)
 
 
 class SmartPlaylistUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=256)
     description: str | None = Field(default=None, max_length=1000)
     rules: dict[str, Any] | None = None
-    sort_by: str | None = Field(default=None, pattern="^(title|artist|year|play_count|duration_seconds|last_played_at|indexed_at|rating)$")
+    sort_by: str | None = Field(default=None, pattern=SORT_PATTERN)
     sort_dir: str | None = Field(default=None, pattern="^(asc|desc)$")
-    limit_count: int | None = Field(default=None, ge=1, le=500)
+    limit_count: int | None = Field(default=None, ge=1, le=MAX_TRACKS)
 
 
 class RadioCreateRequest(BaseModel):
@@ -113,13 +139,67 @@ def get_discovery_home(services: AppServices = Depends(get_services)):
     return _svc(services).get_home_dashboard()
 
 
+PERIOD_PATTERN = f"^({'|'.join(PERIODS)})$"
+
+
+# Functions, not classes: FastAPI 0.115 (Debian 13) cannot read the annotations of a class used as a dependency here.
+def period_query(
+    period: str = Query(default="all", pattern=PERIOD_PATTERN),
+    start: date | None = Query(default=None),
+    end: date | None = Query(default=None),
+) -> dict[str, Any]:
+    """Period of the statistics, the history and their exports. Dates are local days, both included."""
+    try:
+        resolve(period, start, end)
+    except PeriodError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"period": period, "start": start, "end": end}
+
+
+def history_query(
+    when: dict[str, Any] = Depends(period_query),
+    artist_id: int | None = Query(default=None, ge=1),
+    album_id: int | None = Query(default=None, ge=1),
+    source: str | None = Query(default=None, max_length=64),
+    status: str | None = Query(default=None, pattern="^(completed|interrupted|skipped)$"),
+    search: str | None = Query(default=None, max_length=200),
+    significant_only: bool = Query(default=False),
+) -> dict[str, Any]:
+    """Filters shared by the history and its export."""
+    return when | {
+        "artist_id": artist_id, "album_id": album_id, "source": source, "status": status,
+        "search": search, "significant_only": significant_only,
+    }
+
+
+def _download(chunks: Iterator[str], name: str, fmt: str) -> StreamingResponse:
+    filename = f"musicotekor-{name}-{date.today().isoformat()}.{fmt}"
+    return StreamingResponse(
+        chunks,
+        media_type="text/csv; charset=utf-8" if fmt == "csv" else "application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+    )
+
+
 @router.get("/stats")
 def get_discovery_stats(
-    period: str = Query(default="all", pattern="^(day|week|month|year|all)$"),
+    when: dict[str, Any] = Depends(period_query),
     refresh: bool = Query(default=False),
     services: AppServices = Depends(get_services),
 ):
-    return _svc(services).get_stats(period=period, use_cache=not refresh)
+    return _svc(services).get_stats(use_cache=not refresh, **when)
+
+
+@router.get("/stats/export")
+def export_discovery_stats(
+    when: dict[str, Any] = Depends(period_query),
+    fmt: str = Query(default="csv", alias="format", pattern="^(csv|json)$"),
+    lang: str = Query(default="fr", pattern="^(fr|en)$"),
+    services: AppServices = Depends(get_services),
+):
+    stats = _svc(services).get_stats(use_cache=False, **when)
+    chunks = export.stats_csv(stats, lang) if fmt == "csv" else export.stats_json(stats)
+    return _download(chunks, "statistics" if lang == "en" else "statistiques", fmt)
 
 
 @router.get("/recommendations")
@@ -137,24 +217,26 @@ def get_discovery_recommendations(
 
 @router.get("/history")
 def list_listening_history(
-    artist_id: int | None = Query(default=None, ge=1),
-    album_id: int | None = Query(default=None, ge=1),
-    source: str | None = Query(default=None, max_length=64),
-    period: str | None = Query(default=None, pattern="^(day|week|month|year|all)$"),
-    significant_only: bool = Query(default=False),
+    filters: dict[str, Any] = Depends(history_query),
+    sort_by: str = Query(default="started_at", pattern=f"^({'|'.join(HISTORY_SORTS)})$"),
+    sort_dir: str = Query(default="desc", pattern="^(asc|desc)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     services: AppServices = Depends(get_services),
 ):
-    return _svc(services).get_history(
-        artist_id=artist_id,
-        album_id=album_id,
-        source=source,
-        period=period,
-        significant_only=significant_only,
-        offset=offset,
-        limit=limit,
-    )
+    return _svc(services).get_history(sort_by=sort_by, sort_dir=sort_dir, offset=offset, limit=limit, **filters)
+
+
+@router.get("/history/export")
+def export_listening_history(
+    filters: dict[str, Any] = Depends(history_query),
+    fmt: str = Query(default="csv", alias="format", pattern="^(csv|json)$"),
+    lang: str = Query(default="fr", pattern="^(fr|en)$"),
+    services: AppServices = Depends(get_services),
+):
+    rows = iter_history(services.library.db, **filters)
+    chunks = export.history_csv(rows, lang) if fmt == "csv" else export.history_json(rows)
+    return _download(chunks, "history" if lang == "en" else "historique", fmt)
 
 
 @router.post("/history", status_code=201)
@@ -204,18 +286,32 @@ def update_track_discovery_prefs(
     payload: TrackPrefUpdateRequest,
     services: AppServices = Depends(get_services),
 ):
-    updated = _svc(services).update_track_pref(
-        track_id,
-        rating=payload.rating,
-        clear_rating=payload.clear_rating,
-        mood_tags=payload.mood_tags,
-        radio_excluded=payload.radio_excluded,
-        exclude_from_stats=payload.exclude_from_stats,
-        notes=payload.notes,
-    )
+    try:
+        updated = _svc(services).update_track_pref(track_id, **payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Piste introuvable.")
+    services.library.notify("personal_updated", tracks=1)
     return updated
+
+
+@router.post("/tracks/prefs")
+def update_many_track_prefs(payload: PersonalBulkRequest, services: AppServices = Depends(get_services)):
+    """Rating and personal tags of several tracks at once."""
+    try:
+        changed = personal.update_many(services.library.db, **payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if changed:
+        invalidate_discovery_cache(services.library.db)
+        services.library.notify("personal_updated", tracks=changed)
+    return {"changed": changed}
+
+
+@router.get("/tags")
+def list_personal_tags(services: AppServices = Depends(get_services)):
+    return personal.list_tags(services.library.db)
 
 
 # ---------------------------------------------------------------------------
@@ -229,11 +325,23 @@ def list_all_smart_playlists(services: AppServices = Depends(get_services)):
 
 
 @router.get("/smart-playlists/{playlist_id}")
-def get_smart_playlist(playlist_id: int, services: AppServices = Depends(get_services)):
-    detail = _svc(services).get_smart_playlist(playlist_id)
+def get_smart_playlist(
+    playlist_id: int,
+    seed: int | None = Query(default=None, ge=0, le=2**31),
+    services: AppServices = Depends(get_services),
+):
+    detail = _svc(services).get_smart_playlist(playlist_id, seed=seed)
     if detail is None:
         raise HTTPException(status_code=404, detail="Playlist intelligente introuvable.")
     return detail
+
+
+@router.post("/smart-playlists/preview")
+def preview_smart_playlist_rules(payload: SmartPlaylistPreviewRequest, services: AppServices = Depends(get_services)):
+    try:
+        return _svc(services).preview_smart_rules(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/smart-playlists", status_code=201)
@@ -261,15 +369,10 @@ def patch_smart_playlist(
     payload: SmartPlaylistUpdateRequest,
     services: AppServices = Depends(get_services),
 ):
-    updated = _svc(services).update_smart_playlist(
-        playlist_id,
-        name=payload.name,
-        description=payload.description,
-        rules=payload.rules,
-        sort_by=payload.sort_by,
-        sort_dir=payload.sort_dir,
-        limit_count=payload.limit_count,
-    )
+    try:
+        updated = _svc(services).update_smart_playlist(playlist_id, **payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Playlist intelligente introuvable.")
     return updated

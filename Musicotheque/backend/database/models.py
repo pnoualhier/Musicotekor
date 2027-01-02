@@ -228,6 +228,8 @@ class Track(Base):
         back_populates="track",
         cascade="all, delete-orphan",
     )
+    # Rating, personal tags and note (written by core/personal.py and discovery/history.py).
+    pref: Mapped[TrackDiscoveryPref | None] = relationship("TrackDiscoveryPref", viewonly=True, uselist=False)
 
 
 class Playlist(Base):
@@ -316,6 +318,19 @@ class TrackReplayGain(Base):
     track_peak: Mapped[float | None] = mapped_column(Float, nullable=True)
     album_gain_db: Mapped[float | None] = mapped_column(Float, nullable=True)
     album_peak: Mapped[float | None] = mapped_column(Float, nullable=True)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_mtime: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class TrackLyricsPresence(Base):
+    """Whether a track has local lyrics, as last seen on disk (cache: the files stay the reference)."""
+
+    __tablename__ = "track_lyrics_presence"
+
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True)
+    in_tags: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    in_file: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    sidecar_stamp: Mapped[str | None] = mapped_column(String(128), nullable=True)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     file_mtime: Mapped[float] = mapped_column(Float, nullable=False)
 

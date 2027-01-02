@@ -8,6 +8,9 @@ export interface TrackActions {
   playIds: (ids: number[], start: PlayStart) => void;
   addIdsToQueue: (ids: number[]) => void;
   pickPlaylistForIds: (ids: number[]) => void;
+  /** Rating, personal tags and note. */
+  editPersonal: (ids: number[], title: string) => void;
+  rate: (trackId: number, rating: number | null) => void;
 }
 
 export const TrackActionsContext = createContext<TrackActions | null>(null);

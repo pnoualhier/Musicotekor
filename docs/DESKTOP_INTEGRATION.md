@@ -68,8 +68,10 @@ Le backend publie `org.mpris.MediaPlayer2.musicotekor` sur le bus de session (pa
 | Pochette | `mpris:artUrl` = `http://127.0.0.1:8765/api/library/albums/<id>/cover` | ✅ implémenté (URL locale) |
 | État de lecture | `PlaybackStatus` + `PropertiesChanged` | ✅ testé |
 | Volume | `Volume` (lecture/écriture) | ✅ implémenté |
-| Répétition / aléatoire | `LoopStatus`, `Shuffle` | Lecture seule (se règlent dans l'interface) |
-| Liste de lecture, ouverture d'URI, `Raise`, `Quit` | `TrackList`, `OpenUri`… | ❌ non pris en charge (`CanRaise`, `CanQuit`, `HasTrackList` = false) |
+| Répétition / aléatoire | `LoopStatus`, `Shuffle` (lecture/écriture) | ✅ testé |
+| Ramener la fenêtre | `Raise`, `CanRaise` (vrai quand la fenêtre de bureau est ouverte) | ✅ testé |
+| Morceaux autour de celui en cours | `TrackList` (lecture et `GoTo` ; la file se modifie dans l'application) | ✅ testé |
+| Ouverture d'URI, `Quit` | `OpenUri`, `Quit` | ❌ non pris en charge (`CanQuit` = false) |
 
 Désactiver MPRIS : `MUSICOTEKOR_MPRIS=0 musicotekor`. Sans bus de session ou sans `python3-dbus-fast`, l'application démarre normalement sans MPRIS.
 

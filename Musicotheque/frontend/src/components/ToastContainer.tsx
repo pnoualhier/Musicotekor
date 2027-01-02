@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import type { ToastMessage } from '../types/musicotheque';
 
@@ -43,7 +44,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              aria-label="Fermer la notification"
+              aria-label={tr('Fermer la notification')}
               className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
             >
               <X className="w-3.5 h-3.5" />

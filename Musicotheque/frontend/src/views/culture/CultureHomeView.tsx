@@ -1,3 +1,4 @@
+import { tr, locale } from '../../i18n';
 import {
   BookMarked,
   Clock,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { parseServerDate, percent } from '../../utils/format';
 import type { CultureStats, CultureTab } from '../../types/culture';
 
 interface CultureHomeViewProps {
@@ -26,9 +28,9 @@ interface CultureHomeViewProps {
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
+  const d = parseServerDate(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function CultureHomeView({
@@ -42,9 +44,7 @@ export function CultureHomeView({
 }: CultureHomeViewProps) {
   if (loading && !stats) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">
-        Chargement du catalogue culturel…
-      </div>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">{tr('Chargement du catalogue culturel…')}</div>
     );
   }
 
@@ -56,18 +56,9 @@ export function CultureHomeView({
             <BookMarked className="w-6 h-6" />
           </div>
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Catalogue Chansonor non encore importé
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Importez le catalogue éditorial local de Chansonor dans la base Musicothèque pour
-              explorer artistes, albums, chansons, analyses, encyclopédie, glossaire, chronologie
-              et parcours guidés — reliés directement à vos fichiers audio locaux en lecture seule.
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Aucune parole protégée n’est importée, aucune image externe n’est téléchargée
-              automatiquement et vos fichiers audio ne sont jamais modifiés.
-            </p>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{tr('Catalogue Chansonor non encore importé')}</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{tr('Importez le catalogue éditorial local de Chansonor dans la base Musicothèque pour explorer artistes, albums, chansons, analyses, encyclopédie, glossaire, chronologie et parcours guidés — reliés directement à vos fichiers audio locaux en lecture seule.')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Aucune parole protégée n’est importée, aucune image externe n’est téléchargée automatiquement et vos fichiers audio ne sont jamais modifiés.')}</p>
             <button
               type="button"
               onClick={onImport}
@@ -75,7 +66,7 @@ export function CultureHomeView({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
             >
               {importing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              {importing ? 'Importation en cours…' : 'Importer le catalogue Chansonor'}
+              {importing ? tr('Importation en cours…') : tr('Importer le catalogue Chansonor')}
             </button>
           </div>
         </div>
@@ -91,21 +82,21 @@ export function CultureHomeView({
     tab: CultureTab;
     preset?: { analyzedOnly?: boolean; localOnly?: boolean };
   }> = [
-    { label: 'Artistes', value: stats.artists, sub: `${stats.regions.length} régions`, icon: Mic2, tab: 'artists' },
-    { label: 'Albums', value: stats.albums, sub: 'Discographie de référence', icon: Disc3, tab: 'albums' },
-    { label: 'Chansons', value: stats.songs, sub: `${stats.matched_songs} présentes en local`, icon: Music2, tab: 'songs' },
+    { label: tr('Artistes'), value: stats.artists, sub: tr('{regions} régions', { regions: stats.regions.length }), icon: Mic2, tab: 'artists' },
+    { label: tr('Albums'), value: stats.albums, sub: tr('Discographie de référence'), icon: Disc3, tab: 'albums' },
+    { label: tr('Chansons'), value: stats.songs, sub: tr('{matched_songs} présentes en local', { matched_songs: stats.matched_songs }), icon: Music2, tab: 'songs' },
     {
-      label: 'Analyses détaillées',
+      label: tr('Analyses détaillées'),
       value: stats.songs_with_analysis,
-      sub: 'Sans paroles protégées',
+      sub: tr('Sans paroles protégées'),
       icon: Sparkles,
       tab: 'songs',
       preset: { analyzedOnly: true },
     },
-    { label: 'Articles', value: stats.articles, sub: 'Encyclopédie musicale', icon: BookMarked, tab: 'encyclopedia' },
-    { label: 'Termes', value: stats.glossary_terms, sub: 'Glossaire thématique', icon: Layers, tab: 'glossary' },
-    { label: 'Événements', value: stats.timeline_events, sub: 'Chronologie historique', icon: Clock, tab: 'timeline' },
-    { label: 'Parcours guidés', value: stats.guided_paths, sub: `${stats.collections} collections`, icon: Compass, tab: 'paths' },
+    { label: tr('Articles'), value: stats.articles, sub: tr('Encyclopédie musicale'), icon: BookMarked, tab: 'encyclopedia' },
+    { label: tr('Termes'), value: stats.glossary_terms, sub: tr('Glossaire thématique'), icon: Layers, tab: 'glossary' },
+    { label: tr('Événements'), value: stats.timeline_events, sub: tr('Chronologie historique'), icon: Clock, tab: 'timeline' },
+    { label: tr('Parcours guidés'), value: stats.guided_paths, sub: tr('{collections} collections', { collections: stats.collections }), icon: Compass, tab: 'paths' },
   ];
 
   const last = stats.last_import;
@@ -116,14 +107,8 @@ export function CultureHomeView({
       {/* Intro & actions */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1 max-w-2xl">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Espace Culture musicale · Chansonor
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Le catalogue culturel reste consultable hors ligne indépendamment de vos fichiers.
-            Les titres présents sur vos disques peuvent être lancés directement dans le lecteur
-            Musicothèque.
-          </p>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{tr('Espace Culture musicale · Chansonor')}</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{tr('Le catalogue culturel reste consultable hors ligne indépendamment de vos fichiers. Les titres présents sur vos disques peuvent être lancés directement dans le lecteur Musicothèque.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -133,7 +118,7 @@ export function CultureHomeView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors"
           >
             <GitCompare className={`w-3.5 h-3.5 ${matching ? 'animate-spin' : ''}`} />
-            {matching ? 'Analyse des liens…' : 'Actualiser les correspondances'}
+            {matching ? tr('Analyse des liens…') : tr('Actualiser les correspondances')}
           </button>
           <button
             type="button"
@@ -142,7 +127,7 @@ export function CultureHomeView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-medium transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${importing ? 'animate-spin' : ''}`} />
-            {importing ? 'Mise à jour…' : 'Réimporter Chansonor'}
+            {importing ? tr('Mise à jour…') : tr('Réimporter Chansonor')}
           </button>
         </div>
       </div>
@@ -163,7 +148,7 @@ export function CultureHomeView({
                 <Icon className="w-4 h-4 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {card.value.toLocaleString('fr-FR')}
+                {card.value.toLocaleString(locale())}
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">{card.sub}</p>
             </button>
@@ -175,22 +160,18 @@ export function CultureHomeView({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Rapprochement avec la bibliothèque locale
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Rapprochement avec la bibliothèque locale')}</h3>
             <button
               type="button"
               onClick={() => onNavigateTab('matches')}
               className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
-            >
-              Gérer les liens
-            </button>
+            >{tr('Gérer les liens')}</button>
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-              <span>Chansons reliées à un fichier local</span>
+              <span>{tr('Chansons reliées à un fichier local')}</span>
               <span className="font-mono-tabular font-semibold">
-                {stats.matched_songs} / {stats.songs} ({localRatio} %)
+                {stats.matched_songs} / {stats.songs} ({percent(localRatio)})
               </span>
             </div>
             <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -205,19 +186,19 @@ export function CultureHomeView({
               <p className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                 {stats.certain_links}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Certains</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Certains')}</p>
             </div>
             <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-2.5">
               <p className="text-lg font-bold tabular-nums text-sky-700 dark:text-sky-400">
                 {stats.probable_links}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Probables</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Probables')}</p>
             </div>
             <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-2.5">
               <p className="text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
                 {stats.ambiguous_links}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Ambigus</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Ambigus')}</p>
             </div>
           </div>
           {stats.ambiguous_links > 0 && (
@@ -225,56 +206,50 @@ export function CultureHomeView({
               type="button"
               onClick={() => onNavigateTab('matches')}
               className="w-full rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 font-medium text-left hover:bg-amber-100 dark:hover:bg-amber-500/20"
-            >
-              {stats.ambiguous_links} correspondance(s) ambiguë(s) en attente de validation manuelle →
-            </button>
+            >{tr('{ambiguous_links} correspondance(s) ambiguë(s) en attente de validation manuelle →', { ambiguous_links: stats.ambiguous_links })}</button>
           )}
         </div>
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Traçabilité & dernier import
-            </h3>
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {stats.reusable_media_records} / {stats.media_records} médias réutilisables
-            </span>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Traçabilité & dernier import')}</h3>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tr('{reusable_media_records} / {media_records} médias réutilisables', { reusable_media_records: stats.reusable_media_records, media_records: stats.media_records })}</span>
           </div>
           {last ? (
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                <span>Source : {last.source_project}</span>
+                <span>{tr('Source : {source_project}', { source_project: last.source_project })}</span>
                 <span className="tabular-nums">{formatDate(last.finished_at || last.started_at)}</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Ajoutés</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Ajoutés')}</p>
                   <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{last.inserted}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Mis à jour</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Mis à jour')}</p>
                   <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{last.updated}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Inchangés</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Inchangés')}</p>
                   <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{last.unchanged}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Incomplets</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Incomplets')}</p>
                   <p className="text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-400">{last.incomplete}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Rejetés</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Rejetés')}</p>
                   <p className="text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">{last.rejected}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-3 py-2">
-                  <p className="text-slate-500 dark:text-slate-400">Ambigus</p>
+                  <p className="text-slate-500 dark:text-slate-400">{tr('Ambigus')}</p>
                   <p className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">{last.ambiguous}</p>
                 </div>
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">Aucun rapport d’import disponible.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Aucun rapport d’import disponible.')}</p>
           )}
         </div>
       </div>
@@ -288,12 +263,8 @@ export function CultureHomeView({
         >
           <Music2 className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
           <span>
-            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Chansons écoutables en local
-            </span>
-            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Filtrer le catalogue sur les titres déjà présents sur vos disques.
-            </span>
+            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Chansons écoutables en local')}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tr('Filtrer le catalogue sur les titres déjà présents sur vos disques.')}</span>
           </span>
         </button>
         <button
@@ -303,12 +274,8 @@ export function CultureHomeView({
         >
           <Clock className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
           <span>
-            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Frise chronologique
-            </span>
-            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Explorer les {stats.timeline_events} repères historiques de la chanson francophone.
-            </span>
+            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Frise chronologique')}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tr('Explorer les {timeline_events} repères historiques de la chanson francophone.', { timeline_events: stats.timeline_events })}</span>
           </span>
         </button>
         <button
@@ -318,12 +285,8 @@ export function CultureHomeView({
         >
           <FolderHeart className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
           <span>
-            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Collections éditoriales
-            </span>
-            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Consulter les {stats.collections} sélections thématiques du catalogue.
-            </span>
+            <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Collections éditoriales')}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tr('Consulter les {collections} sélections thématiques du catalogue.', { collections: stats.collections })}</span>
           </span>
         </button>
       </div>
