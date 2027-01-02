@@ -2,6 +2,8 @@ import { tr, trn, trServer } from '../i18n';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Heart,
   ListMusic,
   MicVocal,
@@ -25,8 +27,8 @@ import { AlbumArtwork } from './AlbumArtwork';
 
 interface PlayerBarProps {
   status: PlayerStatus | null;
-  /** The sound comes out of another page; this one is a remote control. */
-  soundElsewhere?: boolean;
+  /** Where the sound comes out when it is not here; this page is then a remote control. */
+  soundElsewhere?: string | null;
   onListenHere?: () => void;
   queueOpen: boolean;
   onToggleQueue: () => void;
@@ -47,7 +49,7 @@ interface PlayerBarProps {
 
 export function PlayerBar({
   status,
-  soundElsewhere = false,
+  soundElsewhere = null,
   onListenHere,
   queueOpen,
   onToggleQueue,
@@ -86,14 +88,68 @@ export function PlayerBar({
   const volume = status?.volume ?? 80;
   const repeatMode: RepeatMode = status?.repeat_mode ?? 'off';
 
+  const [more, setMore] = useState(false); // narrow screens: the second row of commands
+
   const nextRepeatMode = (): RepeatMode => {
     if (repeatMode === 'off') return 'all';
     if (repeatMode === 'all') return 'one';
     return 'off';
   };
 
+  const favoriteButton = (current: Track, shown: string) => (
+      <button
+        type="button"
+        onClick={() => onToggleFavorite(current)}
+        aria-label={current.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+        className={`p-1.5 rounded-md transition-colors ${shown} ${
+          current.is_favorite
+            ? 'text-rose-500'
+            : 'text-slate-400 hover:text-rose-500'
+        }`}
+      >
+        <Heart className={`w-4 h-4 ${current.is_favorite ? 'fill-current' : ''}`} />
+      </button>
+  );
+  const shuffleButton = (shown: string) => (
+      <button
+        type="button"
+        onClick={onToggleShuffle}
+        aria-label={tr('Lecture aléatoire')}
+        aria-pressed={Boolean(status?.shuffle)}
+        className={`p-1.5 rounded-md transition-colors ${shown} ${
+          status?.shuffle
+            ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+        }`}
+      >
+        <Shuffle className="w-4 h-4" />
+      </button>
+  );
+  const repeatButton = (shown: string) => (
+      <button
+        type="button"
+        onClick={() => onCycleRepeat(nextRepeatMode())}
+        aria-label={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
+        title={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
+        className={`p-1.5 rounded-md transition-colors ${shown} ${
+          repeatMode !== 'off'
+            ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+        }`}
+      >
+        {repeatMode === 'one' ? <Repeat1 className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
+      </button>
+  );
+  const narrowButtons = (
+    <span className="md:hidden contents">
+      {track && favoriteButton(track, 'inline-flex md:hidden')}
+      {shuffleButton('inline-flex md:hidden')}
+      {repeatButton('inline-flex md:hidden')}
+    </span>
+  );
+
   return (
-    <footer className="shrink-0 border-t border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0F1218] px-4 py-2.5 z-30">
+    <footer className="shrink-0 border-t border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0F1218] px-3 md:px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] z-30">
       {status?.last_error && (
         <div className="mb-2 flex items-center gap-2 rounded-md border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -104,7 +160,7 @@ export function PlayerBar({
       {soundElsewhere && (
         <div className="mb-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
           <MonitorSpeaker className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{tr('Le son sort dans une autre page de Musicotekor.')}</span>
+          <span className="truncate">{soundElsewhere}</span>
           <button
             type="button"
             onClick={onListenHere}
@@ -115,7 +171,7 @@ export function PlayerBar({
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(200px,1fr)_minmax(300px,1.5fr)_minmax(180px,1fr)] items-center gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(200px,1fr)_minmax(300px,1.5fr)_minmax(180px,1fr)] items-center gap-x-3 gap-y-2 md:gap-4">
         {/* Track summary */}
         <div className="flex items-center gap-3 min-w-0">
           <AlbumArtwork
@@ -144,44 +200,19 @@ export function PlayerBar({
               </>
             )}
           </div>
-          {track && (
-            <button
-              type="button"
-              onClick={() => onToggleFavorite(track)}
-              aria-label={track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
-              className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
-                track.is_favorite
-                  ? 'text-rose-500'
-                  : 'text-slate-400 hover:text-rose-500'
-              }`}
-            >
-              <Heart className={`w-4 h-4 ${track.is_favorite ? 'fill-current' : ''}`} />
-            </button>
-          )}
+          {track && favoriteButton(track, 'hidden md:inline-flex')}
         </div>
 
         {/* Transport & Progress */}
-        <div className="flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleShuffle}
-              aria-label={tr('Lecture aléatoire')}
-              aria-pressed={Boolean(status?.shuffle)}
-              className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
-                status?.shuffle
-                  ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              <Shuffle className="w-4 h-4" />
-            </button>
+        <div className="contents md:flex md:flex-col md:items-center md:gap-1.5">
+          <div className="flex items-center gap-0.5 md:gap-1.5">
+            {shuffleButton('hidden md:inline-flex')}
             <button
               type="button"
               onClick={onPrevious}
               disabled={!track && (status?.queue_length ?? 0) === 0}
               aria-label={tr('Précédent')}
-              className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
+              className="p-1.5 max-md:p-3 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
             >
               <SkipBack className="w-4 h-4 fill-current" />
             </button>
@@ -190,7 +221,7 @@ export function PlayerBar({
               onClick={onPlayPause}
               disabled={!track && (status?.queue_length ?? 0) === 0}
               aria-label={isPlaying ? tr('Pause') : tr('Lecture')}
-              className="w-9 h-9 rounded-full bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 flex items-center justify-center transition-colors disabled:opacity-35"
+              className="w-9 h-9 max-md:w-11 max-md:h-11 shrink-0 rounded-full bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 flex items-center justify-center transition-colors disabled:opacity-35"
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -203,7 +234,7 @@ export function PlayerBar({
               onClick={onStop}
               disabled={!track && status?.state === 'stopped'}
               aria-label={tr('Arrêt')}
-              className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-35 transition-colors hidden sm:inline-flex"
+              className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-35 transition-colors hidden md:inline-flex"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
             </button>
@@ -212,26 +243,23 @@ export function PlayerBar({
               onClick={onNext}
               disabled={!track && (status?.queue_length ?? 0) === 0}
               aria-label={tr('Suivant')}
-              className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
+              className="p-1.5 max-md:p-3 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
             >
               <SkipForward className="w-4 h-4 fill-current" />
             </button>
+            {repeatButton('hidden md:inline-flex')}
             <button
               type="button"
-              onClick={() => onCycleRepeat(nextRepeatMode())}
-              aria-label={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
-              title={tr('Répétition : {v}', { v: repeatMode === 'off' ? tr('désactivée') : repeatMode === 'one' ? tr('morceau') : tr('liste') })}
-              className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex ${
-                repeatMode !== 'off'
-                  ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
+              onClick={() => setMore((shown) => !shown)}
+              aria-label={tr('Autres commandes')}
+              aria-expanded={more}
+              className="md:hidden p-2.5 rounded-md text-slate-600 dark:text-slate-300"
             >
-              {repeatMode === 'one' ? <Repeat1 className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
+              {more ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
             </button>
           </div>
 
-          <div className="hidden md:flex items-center gap-2.5 w-full max-w-lg">
+          <div className="order-1 col-span-2 md:order-none flex items-center gap-2.5 w-full md:max-w-lg">
             <span className="text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400 w-10 text-right">
               {formatDuration(effectivePos)}
             </span>
@@ -270,7 +298,8 @@ export function PlayerBar({
         </div>
 
         {/* Volume & Queue */}
-        <div className="hidden md:flex items-center justify-end gap-3">
+        <div className={`${more ? 'flex' : 'hidden'} order-2 col-span-2 md:order-none md:col-span-1 md:flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-1 md:gap-3 max-md:[&_button]:p-2.5`}>
+          {more && narrowButtons}
           <button
             type="button"
             onClick={onToggleLyrics}
@@ -291,7 +320,7 @@ export function PlayerBar({
             aria-label={status?.equalizer_active ? tr('Égaliseur (actif)') : tr('Égaliseur')}
             aria-haspopup="dialog"
             title={tr('Égaliseur')}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`computer-only p-1.5 rounded-md transition-colors ${
               status?.equalizer_active
                 ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
                 : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
@@ -314,7 +343,7 @@ export function PlayerBar({
             <span aria-hidden="true" className="tabular-nums">{status?.queue_length ?? 0}</span>
           </button>
 
-          <div className="flex items-center gap-2 w-28">
+          <div className="flex items-center gap-2 w-28 max-md:w-full">
             <button
               type="button"
               onClick={onToggleMute}

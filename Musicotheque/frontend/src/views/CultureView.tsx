@@ -1,3 +1,4 @@
+import { isPhone } from '../utils/phone';
 import { tr } from '../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -191,7 +192,7 @@ export function CultureView({
       {/* Header + Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <nav className="flex flex-wrap items-center gap-1" aria-label={tr('Sections Culture')}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => !isPhone || t.id !== 'matches').map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (

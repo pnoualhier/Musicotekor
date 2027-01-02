@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tr } from '../i18n';
 import { api, getAlbumCoverUrl } from '../services/api';
 import type { PlayerStatus } from '../types/musicotheque';
 import { BrowserOutput } from './browserOutput';
+import { isPhone } from './phone';
 
 interface Commands {
   onPlayPause: () => void;
@@ -16,7 +18,7 @@ export function useBrowserOutput(
   status: PlayerStatus | null,
   setStatus: (status: PlayerStatus) => void,
   commands: Commands
-): { elsewhere: boolean; listenHere: () => void } {
+): { elsewhere: string | null; here: boolean; listenHere: () => void } {
   const ref = useRef<BrowserOutput | null>(null);
   const [client, setClient] = useState<string | null>(null);
   const latest = useRef({ status, commands, setStatus });
@@ -24,10 +26,10 @@ export function useBrowserOutput(
 
   useEffect(() => {
     const output = new BrowserOutput(new Audio(), {
-      claim: async (id, unplayable) => latest.current.setStatus(await api.claimBrowserOutput(id, unplayable)),
+      claim: async (id, unplayable) => latest.current.setStatus(await (isPhone ? api.listenOnThisPhone : api.claimBrowserOutput)(id, unplayable)),
       report: api.reportBrowserOutput,
       release: api.releaseBrowserOutput,
-    });
+    }, isPhone);
     ref.current = output;
     setClient(output.client);
     output.sync(latest.current.status);
@@ -92,6 +94,22 @@ export function useBrowserOutput(
       : null;
   }, [here, state, track?.id, track?.title, track?.artist, track?.album, track?.album_id]);
 
-  const listenHere = useCallback(() => void ref.current?.takeOver().catch(() => undefined), []);
-  return { elsewhere: Boolean(isBrowser && client && status?.output?.client && !here), listenHere };
+  const device = status?.output?.device ?? null;
+  const onAPhone = device !== null;
+  const listenHere = useCallback(() => {
+    if (onAPhone && !isPhone) {
+      void api.listenOnTheComputer().then((next) => latest.current.setStatus(next)).catch(() => undefined);
+      return;
+    }
+    ref.current?.unlock();
+    void ref.current?.takeOver().catch(() => undefined);
+  }, [onAPhone]);
+
+  let elsewhere: string | null = null;
+  if (status && client && !here) {
+    if (device) elsewhere = tr('Le son sort sur « {name} ».', { name: device.name });
+    else if (isPhone) elsewhere = tr('Le son sort de l’ordinateur.');
+    else if (isBrowser && status.output?.client) elsewhere = tr('Le son sort dans une autre page de Musicotekor.');
+  }
+  return { elsewhere, here, listenHere };
 }

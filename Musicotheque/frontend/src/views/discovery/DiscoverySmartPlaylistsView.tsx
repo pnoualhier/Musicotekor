@@ -161,7 +161,7 @@ export function DiscoverySmartPlaylistsView({
           <button
             type="button"
             onClick={() => setEditor({ source: null, copy: false })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+            className="computer-only inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
           >
             <Plus className="w-3.5 h-3.5" />{tr('Nouvelle playlist')}</button>
         </div>
@@ -280,7 +280,7 @@ export function DiscoverySmartPlaylistsView({
                   <button
                     type="button"
                     onClick={() => setEditor({ source: detail, copy: true })}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="computer-only p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                     title={tr('Copier pour modifier')}
                     aria-label={tr('Copier pour modifier')}
                   >
@@ -292,7 +292,7 @@ export function DiscoverySmartPlaylistsView({
                         type="button"
                         onClick={() => setEditor({ source: detail, copy: false })}
                         aria-label={tr('Modifier')}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="computer-only p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                         title={tr('Modifier')}
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -301,7 +301,7 @@ export function DiscoverySmartPlaylistsView({
                         type="button"
                         onClick={() => setToDelete(detail)}
                         aria-label={tr('Supprimer')}
-                        className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                        className="computer-only p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                         title={tr('Supprimer')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />

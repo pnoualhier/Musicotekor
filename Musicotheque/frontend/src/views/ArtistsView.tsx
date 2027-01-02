@@ -8,6 +8,7 @@ import { api } from '../services/api';
 import type { Artist, Track } from '../types/musicotheque';
 import { useTrackActions } from '../utils/trackActions';
 import { useTrackList } from '../utils/trackList';
+import { useRevealDetail } from '../utils/useRevealDetail';
 
 interface ArtistsViewProps {
   initialArtistId?: number | null;
@@ -35,6 +36,7 @@ export function ArtistsView({
   const [search, setSearch] = useState('');
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(initialArtistId);
+  const detailRef = useRevealDetail(selectedId);
   const actions = useTrackActions();
   const [loadingList, setLoadingList] = useState(true);
   const [imageVersion, setImageVersion] = useState(0);
@@ -147,7 +149,7 @@ export function ArtistsView({
           </div>
         </div>
 
-        <div className="space-y-4 min-w-0">
+        <div ref={detailRef} className="space-y-4 min-w-0 scroll-mt-4">
           {selectedArtist ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -179,14 +181,14 @@ export function ArtistsView({
                       <button
                         type="button"
                         onClick={() => fileRef.current?.click()}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
+                        className="computer-only inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
                       >
                         <ImagePlus className="w-3 h-3" />{tr('Choisir une image…')}</button>
                       {imageSource === 'custom' && (
                         <button
                           type="button"
                           onClick={() => void handleRemoveImage()}
-                          className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
+                          className="computer-only inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
                         >
                           <Trash2 className="w-3 h-3" />{tr('Retirer mon image')}</button>
                       )}

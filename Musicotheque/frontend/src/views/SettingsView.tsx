@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AppearanceSettings } from '../components/AppearanceSettings';
+import { PhoneAccess } from '../components/PhoneAccess';
 import { AudioSettings } from '../components/AudioSettings';
 import { api } from '../services/api';
 import type {
@@ -601,6 +602,11 @@ export function SettingsView({
       <section aria-labelledby="appearance-title" className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] p-5 space-y-4">
         <h2 id="appearance-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Apparence')}</h2>
         <AppearanceSettings onError={(detail) => onNotify('error', tr('Préférence non enregistrée'), detail)} />
+      </section>
+
+      <section aria-labelledby="phone-title" className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] p-5 space-y-4">
+        <h2 id="phone-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Accès depuis le téléphone')}</h2>
+        <PhoneAccess onError={(detail) => onNotify('error', tr('Accès depuis le téléphone'), detail)} />
       </section>
 
       {/* Audio engine selection */}

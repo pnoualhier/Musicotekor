@@ -1,6 +1,6 @@
 import { tr, isPlural, trServer } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { Menu, RefreshCw, WifiOff } from 'lucide-react';
 import { EqualizerDialog } from './components/EqualizerDialog';
 import { PersonalDialog } from './components/PersonalDialog';
 import { GlobalSearchBar } from './components/GlobalSearchBar';
@@ -13,6 +13,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { LyricsPanel } from './components/LyricsPanel';
 import { discoveryApi } from './services/discoveryApi';
 import { effectiveTheme, updateAppearance, useAppearance } from './utils/appearance';
+import { isPhone } from './utils/phone';
 import { useBrowserOutput } from './utils/useBrowserOutput';
 import { api, newerStatus, stampStatus } from './services/api';
 import { wsClient } from './services/websocket';
@@ -64,6 +65,7 @@ export default function App() {
     setLatestStatus((shown) => newerStatus(shown, typeof next === 'function' ? next(shown) : next)), []);
   const [queue, setQueue] = useState<QueueSnapshot | null>(null);
   const queueVersionRef = useRef<number | undefined>(undefined);
+  const [menuOpen, setMenuOpen] = useState(false); // narrow screens only
   const [sidePanel, setSidePanel] = useState<'queue' | 'lyrics' | null>(null);
   const [equalizerOpen, setEqualizerOpen] = useState(false);
   const [personal, setPersonal] = useState<{ ids: number[]; title: string } | null>(null);
@@ -182,9 +184,9 @@ export default function App() {
 
     const unsubStatus = wsClient.onStatusChange((connected) => {
       setWsConnected(connected);
-      if (connected) {
-        setBackendReachable(true);
-      }
+      if (connected) setBackendReachable(true);
+      // Was the access taken back? The answer 401 brings the pairing page (see services/api.ts).
+      else if (isPhone) void api.health().catch(() => undefined);
     });
 
     const unsubEvents = wsClient.subscribe((envelope: WsEnvelope) => {
@@ -570,12 +572,16 @@ export default function App() {
   const isPlaying = playerStatus?.state === 'playing';
 
   return (
-    <div className="h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 overflow-hidden">
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="h-dvh flex flex-col bg-[#F7F8FA] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 overflow-hidden">
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
         <Sidebar
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
           activeSection={section}
           onSelect={(next) => {
             setSection(next);
+            setMenuOpen(false);
+            setSidePanel((shown) => (window.innerWidth < 768 ? null : shown)); // it covers the page there
             if (next === 'music') setMusicSearchSeed('');
           }}
           theme={theme}
@@ -591,7 +597,16 @@ export default function App() {
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Clean global search header */}
-          <header className="h-16 shrink-0 px-6 flex items-center justify-between gap-6 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/80 dark:bg-[#0F1218]/90 backdrop-blur">
+          <header className="h-14 md:h-16 shrink-0 px-3 md:px-6 flex items-center justify-between gap-2 md:gap-6 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/80 dark:bg-[#0F1218]/90 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label={tr('Ouvrir le menu')}
+              aria-expanded={menuOpen}
+              className="md:hidden shrink-0 p-2.5 rounded-md text-slate-700 dark:text-slate-200"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
             <GlobalSearchBar
               onPlayTrack={handlePlayTrack}
               onSelectArtist={(artistId) => {
@@ -655,7 +670,7 @@ export default function App() {
 
           {/* Main scrollable view area */}
           <TrackActionsContext.Provider value={trackActions}>
-          <main className="flex-1 overflow-y-auto px-6 py-6">
+          <main className="flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
             {section === 'home' && (
               <HomeView
                 stats={stats}

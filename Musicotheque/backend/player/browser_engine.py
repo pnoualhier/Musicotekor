@@ -21,6 +21,7 @@ LOST_AFTER_SECONDS = 6.0
 MAX_GUESS_SECONDS = 2.0
 
 NO_PAGE = "Aucune page ne joue le son : ouvrez Musicotekor dans votre navigateur, puis relancez la lecture."
+PHONE_LEFT = "Le téléphone ne répond plus : le son est revenu sur l'ordinateur, en pause."
 BLOCKED = "Le navigateur attend un clic avant de jouer du son : relancez la lecture."
 
 
@@ -40,7 +41,9 @@ def browser_engine_details() -> dict[str, Any]:
 
 
 class BrowserAudioEngine(AudioEngine):
-    def __init__(self) -> None:
+    def __init__(self, device: dict[str, str] | None = None) -> None:
+        # Phone (id, name) the sound is lent to. None: any page of the interface on this computer.
+        self.device = device
         self._info = EngineInfo(is_hardware_output=True, **browser_engine_details())
         self._lock = threading.RLock()
         self._client: str | None = None
@@ -154,13 +157,16 @@ class BrowserAudioEngine(AudioEngine):
             failure, self._failure = self._failure, None
             return failure
 
+    def has_left(self) -> bool:
+        return self.device is not None and self._client is None
+
     def take_interruption(self) -> tuple[str, float] | None:
         with self._lock:
             if self._state != PlaybackState.PLAYING:
                 return None
             silent = time.monotonic() - self._alive_at
             if self._interruption is None and silent > LOST_AFTER_SECONDS:
-                self._interruption = NO_PAGE
+                self._interruption = PHONE_LEFT if self.device else NO_PAGE
                 self._client = None  # the next page that shows up takes over
             reason, self._interruption = self._interruption, None
             return (reason, silent) if reason is not None else None
@@ -170,6 +176,7 @@ class BrowserAudioEngine(AudioEngine):
         with self._lock:
             return {
                 "client": self._client,
+                "device": self.device,
                 "load": self._load_no,
                 "seek": self._seek_no,
                 "position": round(self._position, 3),
@@ -194,7 +201,7 @@ class BrowserAudioEngine(AudioEngine):
             self._heard_at = None
             self._client = None
             self._alive_at = time.monotonic()
-            self._interruption = NO_PAGE
+            self._interruption = PHONE_LEFT if self.device else NO_PAGE
             return True
 
     def report(self, client: str, load: int, seek: int, event: str, position: float, duration: float | None) -> str:

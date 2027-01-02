@@ -244,7 +244,7 @@ export function DiscoveryHistoryView({
                         <button
                           type="button"
                           onClick={() => handleToggleExclude(entry)}
-                          className="p-1.5 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                          className="computer-only p-1.5 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10"
                           title={entry.excluded_from_stats ? tr('Inclure dans les statistiques') : tr('Exclure des statistiques')}
                         >
                           {entry.excluded_from_stats ? (
@@ -256,7 +256,7 @@ export function DiscoveryHistoryView({
                         <button
                           type="button"
                           onClick={() => handleDelete(entry)}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                          className="computer-only p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                           title={tr('Supprimer cette entrée')}
                             aria-label={tr('Supprimer cette entrée : {title}', { title: entry.track?.title ?? entry.track_id })}
                         >

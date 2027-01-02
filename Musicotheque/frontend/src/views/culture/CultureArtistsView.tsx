@@ -376,7 +376,7 @@ export function CultureArtistsView({
                       type="button"
                       onClick={() => onOpenPlaylistPicker(track)}
                       aria-label={tr('Ajouter à une playlist')}
-                      className="p-1.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/60"
+                      className="computer-only p-1.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/60"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>

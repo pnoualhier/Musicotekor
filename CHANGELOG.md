@@ -6,6 +6,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ---
 
+## [Non publié] — 📱 Accès depuis le téléphone
+
+#### ✨ Ajouté
+- **Écouter depuis un téléphone** du même réseau Wi-Fi, ou s'en servir de télécommande. Désactivé par défaut ; association par QR code ; actions limitées. Voir [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md).
+- **Affichage adapté aux écrans étroits** : menu repliable, barre de lecture compacte, listes sans débordement.
+
+#### 🐛 Corrigé
+- Le navigateur pouvait garder une ancienne page d'entrée après une mise à jour.
+- Une page qui ne répondait plus pouvait retarder les autres.
+
+---
+
 ## [Non publié] — 🎛️ Phase 3
 
 #### ✨ Ajouté

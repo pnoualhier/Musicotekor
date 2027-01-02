@@ -13,7 +13,7 @@
 | # | Contrainte | Conséquence concrète |
 |---|---|---|
 | 1 | 🔐 **Respect des fichiers audio — écriture de tags uniquement volontaire** | Jamais de déplacement, copie, renommage, suppression, ni modification des données sonores. Scan, indexation, lecture, streaming, analyse, Culture, Discovery, doublons et sauvegardes ouvrent les fichiers en `rb` uniquement et **n'écrivent jamais** dedans. Toute donnée nouvelle (favoris, notes, pochettes en cache, corrections en base…) va **dans SQLite ou en XDG**. **Seule exception** : l'éditeur de tags (`TagEditorModal.tsx` → `PATCH /api/library/tracks/{id}/metadata` → `write_track_tags()`), sur action explicite de l'utilisateur : affichage des changements (ancienne → nouvelle valeur), case de confirmation, `confirm_write: true` obligatoire côté API (sinon 400), chemin limité aux emplacements autorisés (sinon 403), **seuls les champs modifiés sont envoyés**, 11 champs texte au maximum, puis réindexation depuis le disque. Voir le [§3.13](#313--stabilisation--30122026-en-pause). |
-| 2 | 🏠 **Local uniquement** | Backend sur `127.0.0.1:8765`, dev Vite sur `127.0.0.1:5173`. Pas d'exposition réseau. |
+| 2 | 🏠 **Local uniquement** | Backend sur `127.0.0.1:8765`, dev Vite sur `127.0.0.1:5173`. Pas d'exposition réseau. **Seule exception** (demande de l'utilisateur du 02/01/2027) : l'accès depuis le téléphone, désactivé par défaut, par une seconde entrée à liste fermée d'actions ([détail](docs/PHONE_ACCESS.md)). |
 | 3 | 🌐 **100 % hors ligne** | Aucune police, image, pochette ou script téléchargé. Pas de télémétrie, pas de cloud. **Seule exception** (décision utilisateur du 01/01/2027) : « Vérifier les mises à jour » (menu Système), **uniquement sur clic**, lit `api.github.com/repos/pnoualhier/Musicotekor/releases/latest`, n'envoie aucune donnée personnelle, n'installe rien. |
 | 4 | 🐧 **Debian Linux** comme cible | Conventions XDG, inotify, paquets `apt`, moteurs audio Debian, fichier `.desktop`. |
 | 5 | 💽 **Disques amovibles** | Une piste sur un disque absent est marquée `missing` (avec `missing_since`), **jamais supprimée** ; elle redevient `present` à la reconnexion. |
@@ -301,6 +301,17 @@ Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md). À sav
 - **Fenêtre de bureau détectée par son verrou** (`/proc/locks`) : ne jamais essayer de prendre ce verrou depuis le serveur.
 - **FastAPI de Debian 13 (0.115)** : plus ancien que celui du `.venv`. Une classe utilisée comme dépendance (`Depends()`) y empêchait tout démarrage : écrire des fonctions, et toujours passer la suite sur les bibliothèques Debian (construction du paquet) avant de conclure.
 - **Tests dans le navigateur** : l'enregistrement de trace de Playwright compte comme un clic dans la page.
+
+---
+
+### 3.18 📱 Accès depuis le téléphone — 02/01/2027
+
+Document : [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md). À savoir avant de modifier :
+
+- **Une route ajoutée est fermée au téléphone** tant qu'elle n'est pas dans `ALLOWED` (`backend/remote/gate.py`). Ne jamais ouvrir l'écriture des tags, les réglages, les dossiers ni les sauvegardes.
+- Côté interface, `isPhone` (`utils/phone.ts`) et la classe `computer-only` masquent ce qui est réservé à l'ordinateur. La mise en page, elle, dépend de la largeur (`md:`), pas de l'appareil.
+- Le son est **prêté** (`lend_output`, `take_back_output`) : le moteur de l'ordinateur est gardé, et `preferred_engine` ne change jamais.
+- L'adresse proposée vient des vraies cartes réseau : la route par défaut peut être celle d'un VPN.
 
 ---
 

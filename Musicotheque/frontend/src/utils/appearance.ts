@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { api } from '../services/api';
 import type { Appearance } from '../types/musicotheque';
+import { isPhone } from './phone';
 
 const CACHE_KEY = 'musicotekor-appearance';
 /** Before version 1.1 the theme was only kept here. */
@@ -66,7 +67,8 @@ function legacyTheme(): Appearance['theme'] {
 
 /** Preferences of the server. A theme never chosen there gives way to the one kept by the browser. */
 export function applyServerAppearance(saved: Partial<Appearance> | undefined): void {
-  const next = { ...DEFAULT_APPEARANCE, ...saved };
+  // A phone keeps its own look; the one of the computer is only its starting point.
+  const next = { ...DEFAULT_APPEARANCE, ...saved, ...(isPhone ? cached() : null) };
   show({ ...next, theme: next.theme ?? legacyTheme() });
 }
 
@@ -83,6 +85,7 @@ export async function updateAppearance(patch: Partial<Appearance>): Promise<void
   const before = current;
   const change = ++changes;
   show({ ...current, ...patch });
+  if (isPhone) return;
   try {
     await api.updateSettings({ appearance: patch });
   } catch (err) {

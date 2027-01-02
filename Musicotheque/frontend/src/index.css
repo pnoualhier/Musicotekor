@@ -144,3 +144,26 @@ input[type="range"].mq-slider:hover::-webkit-slider-thumb {
   width: 1.25rem;
   height: 9rem;
 }
+
+/* Access from a phone (see utils/phone.ts): what the server keeps for the computer is not offered. */
+.phone .computer-only {
+  display: none !important;
+}
+
+/* Below 16 px, iPhones zoom into a field as soon as it is touched. */
+.phone input:not([type="range"]),
+.phone select,
+.phone textarea {
+  font-size: 16px;
+}
+
+@media (pointer: coarse) {
+  input[type="range"].mq-slider {
+    height: 6px;
+  }
+
+  input[type="range"].mq-slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}

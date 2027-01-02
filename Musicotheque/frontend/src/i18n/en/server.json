@@ -322,5 +322,15 @@
   "Le navigateur attend un clic avant de jouer du son : relancez la lecture.": "The browser is waiting for a click before it plays sound: start playback again.",
   "Le son sort dans une page de Musicotekor ouverte dans votre navigateur. Un court blanc sépare les morceaux.": "The sound comes from a Musicotekor page open in your browser. There is a short gap between tracks.",
   "Votre navigateur ne sait pas lire ce format ({extension}).": "Your browser cannot play this format ({extension}).",
-  "Votre navigateur n'a pas pu lire ce fichier : {name}": "Your browser could not play this file: {name}"
+  "Votre navigateur n'a pas pu lire ce fichier : {name}": "Your browser could not play this file: {name}",
+  "Ce téléphone n'est pas autorisé.": "This phone is not allowed.",
+  "Code faux ou expiré. Affichez un nouveau code sur l'ordinateur.": "Wrong or expired code. Show a new code on the computer.",
+  "Cette action se fait sur l'ordinateur.": "This is done on the computer.",
+  "Trop d'appareils autorisés : retirez-en un sur l'ordinateur.": "Too many allowed devices: remove one on the computer.",
+  "Cette action se fait sur le téléphone.": "This is done on the phone.",
+  "L'accès depuis le téléphone n'est pas activé.": "Access from a phone is not turned on.",
+  "Appareil introuvable.": "Device not found.",
+  "Le son sort sur un téléphone.": "The sound is playing on a phone.",
+  "Le téléphone ne répond plus : le son est revenu sur l'ordinateur, en pause.": "The phone no longer answers: the sound is back on the computer, paused.",
+  "Le port {port} est déjà utilisé par un autre programme.": "Port {port} is already used by another program."
 }

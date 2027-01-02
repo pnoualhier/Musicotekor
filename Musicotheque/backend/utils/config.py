@@ -85,6 +85,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "http://localhost:8765",
         ],
     },
+    # Access from a phone of the same network: changed by its own route only, from this computer.
+    "remote": {"enabled": False, "port": 8766},
     "general": {
         "language": "fr",
         "log_level": "INFO",

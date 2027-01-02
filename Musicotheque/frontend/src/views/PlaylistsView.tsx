@@ -6,6 +6,7 @@ import { PlaylistImportDialog } from '../components/PlaylistImportDialog';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { PlaylistDetail, PlaylistSummary, Track } from '../types/musicotheque';
+import { useRevealDetail } from '../utils/useRevealDetail';
 
 interface PlaylistsViewProps {
   playlists: PlaylistSummary[];
@@ -37,6 +38,7 @@ export function PlaylistsView({
   onNotify,
 }: PlaylistsViewProps) {
   const [selectedId, setSelectedId] = useState<number | null>(initialPlaylistId);
+  const detailRef = useRevealDetail(selectedId);
   const listedIdsRef = useRef<Set<number>>(new Set());
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
   const [newName, setNewName] = useState('');
@@ -172,7 +174,7 @@ export function PlaylistsView({
         <button
           type="button"
           onClick={() => setImporting(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+          className="computer-only inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
         >
           <FileUp className="w-3.5 h-3.5" />{tr('Importer…')}</button>
       </div>
@@ -207,7 +209,7 @@ export function PlaylistsView({
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-6 items-start">
         <div className="rounded-lg border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] overflow-hidden">
-          <form onSubmit={handleCreate} className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex gap-1.5">
+          <form onSubmit={handleCreate} className="computer-only p-2.5 border-b border-slate-200 dark:border-slate-800 flex gap-1.5">
             <input
               type="text"
               value={newName}
@@ -257,7 +259,7 @@ export function PlaylistsView({
           </div>
         </div>
 
-        <div className="space-y-4 min-w-0">
+        <div ref={detailRef} className="space-y-4 min-w-0 scroll-mt-4">
           {detail ? (
             <>
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -323,7 +325,7 @@ export function PlaylistsView({
                     type="button"
                     disabled={tracks.length === 0}
                     onClick={() => setExporting(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                    className="computer-only inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
                     <FileDown className="w-3.5 h-3.5" />{tr('Exporter…')}</button>
                   {!editing && (
@@ -331,7 +333,7 @@ export function PlaylistsView({
                       type="button"
                       onClick={() => setEditing(true)}
                       aria-label={tr('Renommer')}
-                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="computer-only p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -354,7 +356,7 @@ export function PlaylistsView({
                       type="button"
                       onClick={() => setConfirmDeleteId(detail.id)}
                       aria-label={tr('Supprimer la playlist')}
-                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800"
+                      className="computer-only p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

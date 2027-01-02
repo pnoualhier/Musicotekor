@@ -166,7 +166,7 @@ export function DiscoveryRecommendationsView({
                         <button
                           type="button"
                           onClick={() => onOpenPlaylistPicker(rec.track)}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          className="computer-only p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                           title={tr('Ajouter à une playlist')}
                         >
                           <Plus className="w-4 h-4" />

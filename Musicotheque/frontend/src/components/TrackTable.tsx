@@ -23,6 +23,7 @@ import { StarRating } from './StarRating';
 import { TrackDetailsDialog } from './TrackDetailsDialog';
 import type { Track } from '../types/musicotheque';
 import { availabilityLabel, formatDuration } from '../utils/format';
+import { isPhone } from '../utils/phone';
 import { useTrackActions } from '../utils/trackActions';
 import { useVirtualRows } from '../utils/virtualRows';
 
@@ -75,7 +76,7 @@ const COLUMNS: Column[] = [
   { key: 'year', label: tr('Année'), className: 'text-right w-16 hidden @5xl:table-cell', rem: 4 },
   { key: 'rating', label: tr('Note'), className: 'text-left w-28 hidden @xl:table-cell', rem: 7 },
   { key: 'play_count', label: tr('Lectures'), className: 'text-right w-20 hidden @5xl:table-cell', rem: 5 },
-  { key: 'duration_seconds', label: tr('Durée'), className: 'text-right w-20', rem: 5 },
+  { key: 'duration_seconds', label: tr('Durée'), className: 'text-right w-20 hidden @md:table-cell', rem: 5 },
   { key: 'file_format', label: tr('Format'), className: 'text-right w-20 hidden @md:table-cell', rem: 5 },
 ];
 /** First column (number) and last one (buttons). */
@@ -215,6 +216,7 @@ export function TrackTable({
   const onRowClick = (event: MouseEvent, index: number) => {
     if ((event.target as Element).closest('button, [role="slider"]')) return;
     setActive(index);
+    if (isPhone) return play(index); // one touch plays, as in every music application of a phone
     if (event.shiftKey) selectRange(index);
     else if (event.ctrlKey || event.metaKey) toggle(index);
     else {
@@ -287,7 +289,7 @@ export function TrackTable({
       </td>
     ),
     play_count: (track) => <td key="play_count" className={`${plain} text-right text-xs font-mono-tabular hidden @5xl:table-cell`}>{track.play_count}</td>,
-    duration_seconds: (track) => <td key="duration" className={`${plain} text-right text-xs font-mono-tabular`}>{formatDuration(track.duration_seconds)}</td>,
+    duration_seconds: (track) => <td key="duration" className={`${plain} text-right text-xs font-mono-tabular hidden @md:table-cell`}>{formatDuration(track.duration_seconds)}</td>,
     file_format: (track) => <td key="format" className={`${plain} text-right text-xs font-mono-tabular hidden @md:table-cell uppercase`}>{track.file_format}</td>,
   };
 
@@ -465,7 +467,7 @@ export function TrackTable({
                   {columns.slice(1).map((col) => cells[col.key](track, buttonTab))}
                   <td className={`${pad} pr-3 pl-1 text-right whitespace-nowrap`}>
                     <div className="inline-flex items-center justify-end gap-0.5">
-                      {onMoveInPlaylist && (
+                      {onMoveInPlaylist && !isPhone && (
                         <>
                           <button
                             type="button"
@@ -582,7 +584,7 @@ export function TrackTable({
               : [
                   { label: tr('Lire maintenant'), icon: Play, run: () => play(menu.index) },
                   { label: tr('Ajouter à la file'), icon: ListPlus, run: () => onAddToQueue(menu.track) },
-                  { label: tr('Ajouter à une playlist…'), icon: ListPlus, run: () => onOpenPlaylistPicker(menu.track) },
+                  ...(isPhone ? [] : [{ label: tr('Ajouter à une playlist…'), icon: ListPlus, run: () => onOpenPlaylistPicker(menu.track) }]),
                   {
                     label: menu.track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris'),
                     icon: Heart,
@@ -596,10 +598,10 @@ export function TrackTable({
                       }]
                     : []),
                   { label: tr('Détails du morceau…'), icon: Info, run: () => setDetails(menu.track) },
-                  ...(onEditMetadata
+                  ...(onEditMetadata && !isPhone
                     ? [{ label: tr('Modifier les tags…'), icon: Edit3, run: () => onEditMetadata(menu.track) }]
                     : []),
-                  ...(onRemoveFromPlaylist
+                  ...(onRemoveFromPlaylist && !isPhone
                     ? [
                         {
                           label: tr('Retirer de la playlist'),

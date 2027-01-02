@@ -19,6 +19,7 @@ import type {
   LibraryStats,
   MissingTracksResponse,
   PaginatedResponse,
+  PhoneAccessState,
   PlayerStatus,
   PlaylistDetail,
   PlaylistExportResult,
@@ -83,6 +84,11 @@ export function getPlaylistDownloadUrl(playlistId: number, format: 'm3u8' | 'm3u
   return `${getApiBaseUrl()}/api/playlists/${playlistId}/export?format=${format}`;
 }
 
+let interfaceOpen = false;
+export const markInterfaceOpen = () => {
+  interfaceOpen = true;
+};
+
 async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 15000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -112,6 +118,8 @@ async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 1
       } catch {
         // Keep generic HTTP error text.
       }
+      // The access was taken back on the computer: the start page asks for a code again.
+      if (response.status === 401 && interfaceOpen) window.location.reload();
       throw new ApiError(response.status, detail);
     }
 
@@ -333,6 +341,17 @@ export const api = {
     }),
   claimBrowserOutput: (client: string, unplayable: string[]) =>
     playerRequest('/api/player/browser/claim', { method: 'POST', body: JSON.stringify({ client, unplayable }) }),
+  /** From a phone: the sound comes here. */
+  listenOnThisPhone: (client: string, unplayable: string[]) =>
+    playerRequest('/api/remote/listen', { method: 'POST', body: JSON.stringify({ client, unplayable }) }),
+  listenOnTheComputer: () => playerRequest('/api/player/output/computer', { method: 'POST' }),
+  pairPhone: (code: string, name: string) =>
+    request<{ name: string }>('/api/remote/pair', { method: 'POST', body: JSON.stringify({ code, name }) }),
+  getPhoneAccess: () => request<PhoneAccessState>('/api/remote'),
+  setPhoneAccess: (enabled: boolean) => request<PhoneAccessState>('/api/remote', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  newPhoneCode: () => request<PhoneAccessState>('/api/remote/code', { method: 'POST' }),
+  cancelPhoneCode: () => request<PhoneAccessState>('/api/remote/code', { method: 'DELETE' }),
+  forgetPhone: (id: string) => request<PhoneAccessState>(`/api/remote/devices/${id}`, { method: 'DELETE' }),
   reportBrowserOutput: (body: object) =>
     request<{ accepted: boolean }>('/api/player/browser/report', { method: 'POST', body: JSON.stringify(body) }),
   /** Sent while the page closes: an ordinary request would be cancelled. */

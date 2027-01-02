@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from ...remote.gate import DEVICE_KEY
 from ..dependencies import AppServices, get_services
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -40,7 +41,10 @@ class SettingsUpdateRequest(BaseModel):
 
 
 @router.get("")
-def get_settings(services: AppServices = Depends(get_services)):
+def get_settings(request: Request, services: AppServices = Depends(get_services)):
+    if request.scope.get(DEVICE_KEY) is not None:  # a phone: only what its display needs, no folder of the computer
+        shown = services.config.get_all()
+        return {"config_path": "", "settings": {"general": {"language": shown["general"]["language"]}, "appearance": shown["appearance"]}}
     return {
         "config_path": str(services.config.path),
         "settings": services.config.get_all(),

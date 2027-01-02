@@ -54,6 +54,7 @@ stop_backend() {
 }
 check "le backend démarre" start_backend
 check "écoute uniquement sur 127.0.0.1:8765" bash -c 'ss -ltnH | awk "{print \$4}" | grep ":8765$" | grep -qx "127.0.0.1:8765" && ! ss -ltnH | awk "{print \$4}" | grep ":8765$" | grep -vqx "127.0.0.1:8765"'
+check "accès depuis le téléphone fermé tant qu'il n'est pas demandé" bash -c '! ss -ltnH | awk "{print \$4}" | grep -q ":8766$"'
 check "une seconde instance du backend est refusée" bash -c 'su alice -c "cd /usr/lib/musicotekor && PYTHONPATH=/usr/lib/musicotekor MUSICOTHEQUE_PORT=8799 timeout 20 python3 -m backend.main; echo exit=\$?" > /tmp/second.log 2>&1; grep -q "utilise déjà" /tmp/second.log && grep -q "exit=3" /tmp/second.log' 
 curl -sf -X POST $API/locations -H 'Content-Type: application/json' -d '{"path":"/home/alice/Musique-test","label":"Test"}' >/dev/null
 curl -sf -X POST $API/scanner/start -H 'Content-Type: application/json' -d '{}' >/dev/null

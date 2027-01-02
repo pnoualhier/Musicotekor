@@ -55,7 +55,8 @@ Description: local, offline music library and player
  .
  The interface runs in a native PySide6 / Qt WebEngine window (or in a web
  browser). The backend listens on 127.0.0.1 only and needs no Internet
- connection. Desktop integration: menu entry, single instance, tray icon,
+ connection. Access from a phone of the local network can be turned on in the
+ settings (off by default, pairing code, limited actions). Desktop integration: menu entry, single instance, tray icon,
  track notifications and MPRIS media keys.
  .
  Personal data (SQLite database, settings, playlists, history) is kept in the

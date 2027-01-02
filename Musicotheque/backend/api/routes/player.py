@@ -349,7 +349,10 @@ def _browser_engine(services: AppServices) -> BrowserAudioEngine:
 
 @router.post("/browser/claim")
 def claim_browser_output(payload: BrowserClaimRequest, services: AppServices = Depends(get_services)):
-    _browser_engine(services).claim(payload.client, payload.unplayable)
+    engine = _browser_engine(services)
+    if engine.device is not None:  # lent to a phone: a page of the computer does not take it by itself
+        raise HTTPException(status_code=409, detail="Le son sort sur un téléphone.")
+    engine.claim(payload.client, payload.unplayable)
     services.player.notify()
     return services.player.get_status()
 
@@ -365,4 +368,15 @@ def report_browser_output(payload: BrowserReportRequest, services: AppServices =
 
 @router.post("/browser/release")
 def release_browser_output(payload: BrowserReleaseRequest, services: AppServices = Depends(get_services)):
-    return {"accepted": _browser_engine(services).release(payload.client)}
+    engine = _browser_engine(services)
+    accepted = engine.release(payload.client)
+    if engine.has_left():
+        services.player.take_back_output(pause=True)
+    return {"accepted": accepted}
+
+
+@router.post("/output/computer")
+def play_on_the_computer(services: AppServices = Depends(get_services)):
+    """Takes the sound back from the phone, without interrupting the track."""
+    services.player.take_back_output()
+    return services.player.get_status()

@@ -340,7 +340,7 @@ export function CultureSongsView({
                         type="button"
                         onClick={() => onOpenPlaylistPicker(track)}
                         aria-label={tr('Ajouter à une playlist')}
-                        className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="computer-only p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -375,13 +375,13 @@ export function CultureSongsView({
                     <button
                       type="button"
                       onClick={() => handleResolveAmbiguous(m.link_id, 'manual_confirmed')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
+                      className="computer-only inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                     >
                       <Check className="w-3 h-3" />{tr('Confirmer')}</button>
                     <button
                       type="button"
                       onClick={() => handleResolveAmbiguous(m.link_id, 'manual_rejected')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium"
+                      className="computer-only inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium"
                     >
                       <X className="w-3 h-3" />{tr('Rejeter')}</button>
                   </div>

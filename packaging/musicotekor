@@ -6,7 +6,8 @@
 #   musicotekor --paths      emplacement des données personnelles
 #   musicotekor --help       toutes les options
 #
-# Le backend écoute uniquement sur 127.0.0.1. Les données personnelles sont dans
+# Le backend écoute uniquement sur 127.0.0.1, sauf accès depuis le téléphone activé dans
+# les Paramètres (docs/PHONE_ACCESS.md). Les données personnelles sont dans
 # ~/.config, ~/.local/share, ~/.cache et ~/.local/state (dossier musicotekor) :
 # le paquet n'y écrit jamais lui-même.
 set -e

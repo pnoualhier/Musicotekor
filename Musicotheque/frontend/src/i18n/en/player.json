@@ -93,5 +93,8 @@
   "Le son sort dans une autre page de Musicotekor.": "The sound is coming from another Musicotekor page.",
   "Écouter ici": "Listen here",
   "File d'attente, {n} morceau": "Queue, {n} track",
-  "File d'attente, {n} morceaux": "Queue, {n} tracks"
+  "File d'attente, {n} morceaux": "Queue, {n} tracks",
+  "Le son sort sur « {name} ».": "The sound is playing on “{name}”.",
+  "Le son sort de l’ordinateur.": "The sound is playing on the computer.",
+  "Autres commandes": "More controls"
 }

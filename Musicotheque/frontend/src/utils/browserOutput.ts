@@ -26,6 +26,11 @@ export function unplayableFormats(audio: Pick<HTMLAudioElement, 'canPlayType'>):
   return Object.keys(FORMATS).filter((ext) => FORMATS[ext].every((type) => audio.canPlayType(type) === ''));
 }
 
+/** Nothing to hear: playing it during a touch lets this element play later without one (phones require it). */
+const SILENCE = `data:audio/wav;base64,${btoa(
+  `RIFF\x84\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x40\x1f\x00\x00\x01\x00\x08\x00data\x60\x00\x00\x00${'\x80'.repeat(96)}`
+)}`;
+
 const REPORT_EVERY_MS = 900;
 // A page in the background leaves the sound to one that is being looked at.
 const BACKGROUND_CLAIM_MS = 700;
@@ -52,7 +57,12 @@ export class BrowserOutput {
   private claiming = false;
   private readonly timer: number;
 
-  constructor(private readonly audio: HTMLAudioElement, private readonly link: OutputLink) {
+  constructor(
+    private readonly audio: HTMLAudioElement,
+    private readonly link: OutputLink,
+    /** On a phone the sound only comes when it is asked for. */
+    private readonly onRequestOnly = false
+  ) {
     audio.preload = 'auto';
     audio.addEventListener('playing', () => this.report('progress'));
     audio.addEventListener('timeupdate', () => this.beat()); // not slowed down in the background, unlike timers
@@ -76,6 +86,7 @@ export class BrowserOutput {
     if (!status || !output) return this.silence();
     if (output.client === null) {
       this.silence();
+      if (this.onRequestOnly || output.device) return;
       if (this.claimTimer === undefined && !this.claiming) {
         this.claimTimer = window.setTimeout(() => {
           this.claimTimer = undefined;
@@ -111,6 +122,13 @@ export class BrowserOutput {
         if (err instanceof DOMException && err.name === 'NotAllowedError' && load === this.load) this.report('blocked');
       });
     }
+  }
+
+  /** To call during a click or a touch, before `takeOver`. */
+  unlock(): void {
+    if (this.load !== null) return;
+    this.audio.src = SILENCE;
+    this.audio.play().catch(() => undefined);
   }
 
   /** The sound comes out of this page from now on. */

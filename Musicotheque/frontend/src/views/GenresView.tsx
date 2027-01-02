@@ -6,6 +6,7 @@ import { api } from '../services/api';
 import type { Genre, Track } from '../types/musicotheque';
 import { useTrackActions } from '../utils/trackActions';
 import { useTrackList } from '../utils/trackList';
+import { useRevealDetail } from '../utils/useRevealDetail';
 
 interface GenresViewProps {
   refreshToken: number;
@@ -30,6 +31,7 @@ export function GenresView({
 }: GenresViewProps) {
   const [genres, setGenres] = useState<Genre[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const detailRef = useRevealDetail(selectedId);
   const actions = useTrackActions();
   const [loading, setLoading] = useState(true);
 
@@ -101,7 +103,7 @@ export function GenresView({
           </div>
 
           {selectedGenre && (
-            <div className="space-y-4">
+            <div ref={detailRef} className="space-y-4 scroll-mt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                   {selectedGenre.name}

@@ -46,14 +46,14 @@ export function HomeView({
             <button
               type="button"
               onClick={onStartQuickScan}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              className="computer-only inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
             >
               <RefreshCw className="w-3.5 h-3.5" />{tr('Actualiser l\'index')}</button>
           )}
           <button
             type="button"
             onClick={() => onNavigate('settings')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
+            className="computer-only inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
           >
             <FolderPlus className="w-3.5 h-3.5" />{tr('Gérer les dossiers')}</button>
         </div>
@@ -72,7 +72,7 @@ export function HomeView({
             key={metric.label}
             type="button"
             onClick={() => onNavigate(metric.target)}
-            className="text-left rounded-lg border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] px-4 py-3.5 hover:border-teal-500/50 transition-colors"
+            className={`${metric.target === 'settings' ? 'computer-only ' : ''}text-left rounded-lg border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] px-4 py-3.5 hover:border-teal-500/50 transition-colors`}
           >
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{metric.label}</p>
             <p className="text-2xl font-bold font-mono-tabular text-slate-900 dark:text-slate-100 mt-1">
@@ -89,7 +89,7 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate('settings')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors"
+            className="computer-only inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors"
           >
             <FolderPlus className="w-4 h-4" />{tr('Ajouter un dossier musical')}</button>
         </div>

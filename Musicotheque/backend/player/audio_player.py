@@ -146,6 +146,10 @@ class AudioEngine(ABC):
         """Why the sound stopped although the track is fine, and for how many seconds already; None otherwise."""
         return None
 
+    def has_left(self) -> bool:
+        """The phone that was playing the sound is gone."""
+        return False
+
     def output(self) -> dict[str, Any] | None:
         """What the page that plays the sound has to know (see browser_engine.py)."""
         return None
@@ -174,6 +178,7 @@ class AudioPlayer:
         repeat_mode: str = "off",
     ) -> None:
         self._engine = engine
+        self._own_engine: AudioEngine | None = None  # of the computer, while the sound is lent to a phone
         self._track_resolver = track_resolver
         self._path_authorizer = path_authorizer
         self._on_state_change = on_state_change
@@ -220,15 +225,47 @@ class AudioPlayer:
     def engine(self) -> AudioEngine:
         return self._engine
 
+    def lend_output(self, engine: AudioEngine) -> None:
+        """The sound goes to a phone. The engine of the computer is kept, ready to take it back."""
+        with self._lock:
+            own = self._own_engine or self._engine
+            self._swap(engine, keep_old=self._own_engine is None)
+            self._own_engine = own
+        self._emit_state()
+
+    def take_back_output(self, *, pause: bool = False, reason: str | None = None) -> None:
+        """The sound comes back to the computer, where it was. Nothing happens when it is already there."""
+        with self._lock:
+            own = self._own_engine
+            if own is None:
+                return
+            if pause and self._state == PlaybackState.PLAYING:
+                self.pause()
+            self._own_engine = None
+            self._swap(own)
+            self._last_error = reason or self._last_error
+        self._emit_state()
+
     def swap_engine(self, new_engine: AudioEngine) -> None:
         """Replace the active audio engine safely at runtime."""
+        with self._lock:
+            self._swap(new_engine)
+            kept, self._own_engine = self._own_engine, None
+            if kept is not None:
+                kept.close()
+        self._emit_state()
+
+    def _swap(self, new_engine: AudioEngine, *, keep_old: bool = False) -> None:
         with self._lock:
             old_engine = self._engine
             was_state = self._state
             old_pos = old_engine.get_position()
             current_track = self._current_track
             volume = self._volume
-            old_engine.close()
+            if keep_old:
+                old_engine.stop()
+            else:
+                old_engine.close()
 
             self._engine = new_engine
             self._prepared = None
@@ -248,7 +285,6 @@ class AudioPlayer:
                 except AudioEngineError as exc:
                     self._state = PlaybackState.ERROR
                     self._last_error = str(exc)
-        self._emit_state()
 
     def _emit_state(self) -> None:
         if self._on_state_change is not None:
@@ -822,7 +858,11 @@ class AudioPlayer:
             self.pause()
             self._session_accum_sec = max(0.0, self._session_accum_sec - silent_seconds)
             self._last_error = reason or None
-        self._emit_state()
+            left = self._engine.has_left()
+        if left:
+            self.take_back_output(reason=reason)
+        else:
+            self._emit_state()
 
     def _skip_unplayable(self, reason: str) -> None:
         """The engine found out after the start that it cannot play the track."""
@@ -883,4 +923,6 @@ class AudioPlayer:
         with self._lock:
             finished = self._flush_active_session(status_hint="interrupted")
             self._engine.close()
+            if self._own_engine is not None:
+                self._own_engine.close()
         self._emit_session(finished)

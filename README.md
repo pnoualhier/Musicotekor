@@ -94,6 +94,7 @@
 | 📦 **Phase 1 — Paquet Debian** | Paquet `.deb`, lanceur `musicotekor`, menu & icônes, instance unique, zone de notification, notifications, MPRIS, service utilisateur facultatif, CI | ✅ **Terminée** — rapport : [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) (reste : validation sur un vrai bureau, licence) |
 | 🎚️ **Phase 2** | Playlists M3U, purge manuelle, raccourcis, images d'artistes, paroles, ReplayGain, enchaînement et fondu, MPRIS complet, recherche FTS5, listes de plus de 50 000 morceaux, tests et accessibilité | ✅ Implémentée — rapport : [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) |
 | 🎛️ **Phase 3** | Égaliseur, playlists intelligentes avancées, notes et tags personnels, statistiques et exports, apparence, anglais, son dans le navigateur, MPRIS complété | ✅ Implémentée, non publiée — rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md) |
+| 📱 **Accès depuis le téléphone** | Parcourir et écouter depuis un téléphone du même Wi-Fi, affichage adapté au petit écran | ✅ Implémenté, non publié, à essayer sur un vrai téléphone — [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md) |
 | ✨ **Suite** *(proposée)* | Fonctionnalités avancées | 📝 À planifier |
 
 > 📌 Le détail exhaustif de ce qui a été fait et de **tout** ce qu'il reste à faire est dans [`CONTEXT.md`](CONTEXT.md). L'historique des versions est dans [`CHANGELOG.md`](CHANGELOG.md).
@@ -439,6 +440,7 @@ tar -czf musicotekor-backup-$(date +%F).tar.gz -C ~ .config/musicotekor .local/s
 ## 🔒 Sécurité
 
 - 🏠 Écoute sur `127.0.0.1` uniquement (backend **et** serveur de dev Vite)
+- 📱 **Seule exception, à votre demande** : l'accès depuis le téléphone, désactivé par défaut, avec code d'association et actions limitées ([détail](docs/PHONE_ACCESS.md#sécurité))
 - 🛡️ Validation stricte de `Host` et `Origin` (HTTP + WebSocket), pas de CORS `*`
 - 🧭 Navigation Qt WebEngine limitée au serveur local
 - 🚫 Refus d'indexer `/` et les répertoires système (`/etc`, `/usr`, `/proc`, `/sys`, `/dev`…)
@@ -534,6 +536,7 @@ Détail : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md#e-qualit
 | 📦 [`docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md`](docs/PHASE_1_DEBIAN_PACKAGING_REPORT.md) | Rapport de la Phase 1 (paquet Debian) |
 | 🎚️ [`docs/PHASE_2_FINAL_REPORT.md`](docs/PHASE_2_FINAL_REPORT.md) | Rapport de la Phase 2, avec les liens vers chaque sous-phase |
 | 🎛️ [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md) | Rapport de la Phase 3, avec les liens vers chaque sous-phase |
+| 📱 [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md) | Écouter depuis un téléphone du même réseau : mise en route, limites, sécurité |
 | 💿 [`docs/INSTALLATION_DEBIAN.md`](docs/INSTALLATION_DEBIAN.md) | Installer, lancer, mettre à jour, dépanner |
 | 🛠️ [`docs/PACKAGING_DEBIAN.md`](docs/PACKAGING_DEBIAN.md) | Construire le paquet, dépendances, compatibilité |
 | 🖥️ [`docs/DESKTOP_INTEGRATION.md`](docs/DESKTOP_INTEGRATION.md) | Menu, instance unique, zone de notification, notifications, MPRIS, systemd, inotify |

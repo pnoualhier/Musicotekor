@@ -22,13 +22,14 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from backend import __version__
 from backend.api.dependencies import AppServices
-from backend.api.routes import culture, discovery, library, player, playlists, scanner, settings, system
+from backend.api.routes import culture, discovery, library, player, playlists, remote, scanner, settings, system
 from backend.api.websocket import WebSocketManager
 from backend.core.library_manager import LibraryManager
 from backend.discovery.service import DiscoveryService
 from backend.database.database import DatabaseManager
 from backend.player.audio_player import AudioEngineError, AudioPlayer
 from backend.player.engine_factory import create_audio_engine
+from backend.remote.access import RemoteAccess
 from backend.utils.config import ConfigManager
 from backend.utils.logger import configure_logging, get_logger
 from backend.utils.security import is_loopback_host, validate_host_header, validate_origin
@@ -122,9 +123,12 @@ def create_app(
                 state_listeners.append(mpris.notify_status)
                 page_listeners.append(mpris.page_changed)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
+        if app.state.remote.enabled:
+            await app.state.remote.start()
         try:
             yield
         finally:
+            await app.state.remote.stop()
             if mpris is not None:
                 await mpris.stop()
             try:
@@ -147,6 +151,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.services = services
+    app.state.remote = RemoteAccess(config, app)
 
     allowed_origins = [
         o for o in cfg.get("server", {}).get("allowed_origins", []) if isinstance(o, str) and o.strip() and o.strip() != "*"
@@ -244,6 +249,7 @@ def create_app(
     app.include_router(scanner.locations_router)
     app.include_router(player.router)
     app.include_router(playlists.router)
+    app.include_router(remote.router)
     app.include_router(settings.router)
     app.include_router(system.router)
 
@@ -251,10 +257,12 @@ def create_app(
     frontend_dist = _PROJECT_ROOT / "frontend" / "dist"
     if frontend_dist.is_dir() and (frontend_dist / "index.html").is_file():
         dist_root_real = os.path.realpath(str(frontend_dist))
+        # It names the other files: an old copy kept by a browser would ask for files of an earlier version.
+        always_checked = {"Cache-Control": "no-cache"}
 
         @app.get("/", include_in_schema=False)
         def serve_spa_root():
-            return FileResponse(frontend_dist / "index.html")
+            return FileResponse(frontend_dist / "index.html", headers=always_checked)
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa_fallback(full_path: str):
@@ -263,7 +271,7 @@ def create_app(
             candidate = os.path.realpath(os.path.join(dist_root_real, full_path))
             if candidate.startswith(dist_root_real + os.sep) and os.path.isfile(candidate):
                 return FileResponse(candidate)
-            return FileResponse(frontend_dist / "index.html")
+            return FileResponse(frontend_dist / "index.html", headers=always_checked)
 
     return app
 

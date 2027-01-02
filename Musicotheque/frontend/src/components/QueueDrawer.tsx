@@ -30,7 +30,7 @@ export function QueueDrawer({
 
   return (
     <aside
-      className="w-80 max-w-[90vw] shrink-0 border-l border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#11141C] flex flex-col"
+      className="w-80 max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full shrink-0 border-l border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#11141C] flex flex-col"
       aria-label={tr('File d\'attente')}
     >
       <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">

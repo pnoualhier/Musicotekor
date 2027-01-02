@@ -330,7 +330,7 @@ export interface PlayerStatus {
   normalization?: { mode: string; gain_db: number; applied: boolean; limited: boolean; reason: string };
   equalizer_active?: boolean;
   /** Only when a page of the interface plays the sound: which one, and what it must play. */
-  output?: { client: string | null; load: number; seek: number; position: number; gain: number } | null;
+  output?: { client: string | null; device: { id: string; name: string } | null; load: number; seek: number; position: number; gain: number } | null;
   /** Local clock (performance.now) when this state was received; set by the client. */
   received_at?: number;
 }
@@ -517,4 +517,15 @@ export interface EqualizerState {
   limit_db: number;
   supported: boolean;
   engine: string;
+}
+
+/** Access from a phone (settings of the computer). */
+export interface PhoneAccessState {
+  enabled: boolean;
+  running: boolean;
+  error: string | null;
+  port: number;
+  urls: string[];
+  code: { value: string; expires_in: number } | null;
+  devices: Array<{ id: string; name: string; paired_at: number; last_seen: number; connected: boolean }>;
 }
