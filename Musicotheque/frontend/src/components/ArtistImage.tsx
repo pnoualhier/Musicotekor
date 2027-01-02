@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Mic2 } from 'lucide-react';
 import { api } from '../services/api';
@@ -35,7 +36,7 @@ export function ArtistImage({ artistId, name, version = 0, onSource }: ArtistIma
   }, [artistId, version, onSource]);
 
   return url ? (
-    <img src={url} alt={`Image de ${name}`} className="w-16 h-16 rounded-full object-cover shrink-0 bg-slate-200 dark:bg-slate-800" />
+    <img src={url} alt={tr('Image de {name}', { name })} className="w-16 h-16 rounded-full object-cover shrink-0 bg-slate-200 dark:bg-slate-800" />
   ) : (
     <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0" aria-hidden="true">
       <Mic2 className="w-6 h-6 text-teal-600 dark:text-teal-400" />

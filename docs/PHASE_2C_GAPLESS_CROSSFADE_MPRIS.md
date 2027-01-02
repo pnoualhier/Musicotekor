@@ -17,7 +17,7 @@ Son réellement produit sur une sortie PulseAudio virtuelle, enregistré puis an
 | Moteur | Blanc entre deux morceaux | Fondu |
 |---|---|---|
 | mpv | **0 ms**, durée exacte (WAV, FLAC, MP3, Opus) | non pris en charge |
-| VLC (par défaut) | 0 à 40 ms (WAV, MP3, Opus), environ 80 ms (FLAC) | oui |
+| VLC (par défaut) | 0 à 20 ms (WAV, MP3), 40 à 140 ms (Opus), 75 à 180 ms (FLAC) | oui |
 | FFplay | 180 à 250 ms, pas d'enchaînement | non pris en charge |
 
 Avant cette phase, l'enchaînement avec VLC laissait environ 300 ms de blanc.
@@ -27,7 +27,7 @@ Avant cette phase, l'enchaînement avec VLC laissait environ 300 ms de blanc.
 - elle ignore les changements de volume à la fin d'un morceau. Le fondu se termine donc avant, et cette fin n'est pas jouée : **1,4 s** en général, **2,2 s** en Ogg Vorbis. Marges mesurées pour WAV, FLAC, MP3, Opus, M4A, AAC, WMA et Ogg Vorbis ; plus courtes, l'ancien morceau reste audible sous le nouveau.
 - si le fondu et cette marge dépassent 60 % d'un morceau très court, celui-ci est simplement enchaîné.
 
-Avec VLC, le blanc dépend aussi de la charge : 120 ms relevés une fois en Opus sur une machine très occupée, contre 40 ms au calme.
+Avec VLC, le blanc varie d'un essai à l'autre. Chiffres corrigés le 2 janvier 2027 : les premiers (40 ms en Opus, 80 ms en FLAC) étaient les meilleurs cas. Dix essais alternés, sur une machine occupée par d'autres programmes, donnent la même variation avant et après la Phase 3.
 
 Pour un enchaînement exact : choisir **mpv** dans Paramètres.
 

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useCallback, useState } from 'react';
 import {
   BarChart3,
@@ -20,6 +21,7 @@ import { DiscoveryStatsView } from './discovery/DiscoveryStatsView';
 
 interface DiscoveryViewProps {
   refreshToken: number;
+  listenToken: number;
   currentTrackId: number | null;
   onPlayTrack: (track: Track, context: Track[], source?: string) => void;
   onPlayAll: (tracks: Track[], shuffle: boolean, source?: string) => void;
@@ -35,17 +37,18 @@ interface DiscoveryViewProps {
 }
 
 const TABS: Array<{ id: DiscoveryTab; label: string; icon: typeof Compass }> = [
-  { id: 'home', label: 'Accueil', icon: Compass },
-  { id: 'radios', label: 'Radios', icon: Radio },
-  { id: 'smart_playlists', label: 'Playlists intelligentes', icon: ListFilter },
-  { id: 'recommendations', label: 'Recommandations', icon: Sparkles },
-  { id: 'stats', label: 'Statistiques', icon: BarChart3 },
-  { id: 'history', label: 'Historique', icon: History },
-  { id: 'games', label: 'Jeux musicaux', icon: Gamepad2 },
+  { id: 'home', label: tr('Accueil'), icon: Compass },
+  { id: 'radios', label: tr('Radios'), icon: Radio },
+  { id: 'smart_playlists', label: tr('Playlists intelligentes'), icon: ListFilter },
+  { id: 'recommendations', label: tr('Recommandations'), icon: Sparkles },
+  { id: 'stats', label: tr('Statistiques'), icon: BarChart3 },
+  { id: 'history', label: tr('Historique'), icon: History },
+  { id: 'games', label: tr('Jeux musicaux'), icon: Gamepad2 },
 ];
 
 export function DiscoveryView({
   refreshToken,
+  listenToken,
   currentTrackId,
   onPlayTrack,
   onPlayAll,
@@ -74,7 +77,7 @@ export function DiscoveryView({
   return (
     <div className="space-y-5">
       <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-        <nav className="flex flex-wrap items-center gap-1" aria-label="Sections Discovery">
+        <nav className="flex flex-wrap items-center gap-1" aria-label={tr('Sections Discovery')}>
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -130,6 +133,7 @@ export function DiscoveryView({
       {tab === 'smart_playlists' && (
         <DiscoverySmartPlaylistsView
           refreshToken={refreshToken}
+          listenToken={listenToken}
           currentTrackId={currentTrackId}
           onPlayTrack={onPlayTrack}
           onPlayAll={onPlayAll}
@@ -152,11 +156,20 @@ export function DiscoveryView({
         />
       )}
 
-      {tab === 'stats' && <DiscoveryStatsView refreshToken={refreshToken} onError={onError} />}
+      {tab === 'stats' && (
+        <DiscoveryStatsView
+          refreshToken={refreshToken}
+          listenToken={listenToken}
+          onOpenLocalArtist={onOpenLocalArtist}
+          onOpenLocalAlbum={onOpenLocalAlbum}
+          onError={onError}
+        />
+      )}
 
       {tab === 'history' && (
         <DiscoveryHistoryView
           refreshToken={refreshToken}
+          listenToken={listenToken}
           onPlayTrack={onPlayTrack}
           onNotify={onNotify}
           onError={onError}

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { tr } from '../i18n';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -11,13 +12,18 @@ import {
   ListPlus,
   MoreHorizontal,
   Play,
+  Star,
   Trash2,
   Volume2,
   X,
 } from 'lucide-react';
+import { useAppearance } from '../utils/appearance';
+import { AlbumArtwork } from './AlbumArtwork';
+import { StarRating } from './StarRating';
 import { TrackDetailsDialog } from './TrackDetailsDialog';
 import type { Track } from '../types/musicotheque';
 import { availabilityLabel, formatDuration } from '../utils/format';
+import { isPhone } from '../utils/phone';
 import { useTrackActions } from '../utils/trackActions';
 import { useVirtualRows } from '../utils/virtualRows';
 
@@ -52,17 +58,31 @@ interface ContextMenuState {
   y: number;
 }
 
-/** Columns appear according to the width of the table itself (a side panel may be open).
- * `width` applies to long lists only, whose columns must not move while scrolling. */
-const COLUMNS: Array<{ key: string; label: string; className: string; width: string }> = [
-  { key: 'title', label: 'Titre', className: 'text-left', width: '' },
-  { key: 'artist', label: 'Artiste', className: 'text-left hidden @lg:table-cell', width: 'w-[20%]' },
-  { key: 'album', label: 'Album', className: 'text-left hidden @2xl:table-cell', width: 'w-[22%]' },
-  { key: 'genre', label: 'Genre', className: 'text-left hidden @3xl:table-cell', width: 'w-[12%]' },
-  { key: 'duration_seconds', label: 'Durée', className: 'text-right w-20', width: '' },
-  { key: 'file_format', label: 'Format', className: 'text-right w-20 hidden @md:table-cell', width: '' },
+interface Column {
+  key: string;
+  label: string;
+  className: string;
+  /** Long lists only: a fixed width in rem, or a share of what the fixed ones leave. The title takes the rest. */
+  rem?: number;
+  share?: number;
+}
+
+/** Columns appear according to the width of the table itself (a side panel may be open) and to the preferences. */
+const TITLE: Column = { key: 'title', label: tr('Titre'), className: 'text-left' };
+const COLUMNS: Column[] = [
+  { key: 'artist', label: tr('Artiste'), className: 'text-left hidden @lg:table-cell', share: 0.24 },
+  { key: 'album', label: tr('Album'), className: 'text-left hidden @2xl:table-cell', share: 0.26 },
+  { key: 'genre', label: tr('Genre'), className: 'text-left hidden @4xl:table-cell', share: 0.14 },
+  { key: 'year', label: tr('Année'), className: 'text-right w-16 hidden @5xl:table-cell', rem: 4 },
+  { key: 'rating', label: tr('Note'), className: 'text-left w-28 hidden @xl:table-cell', rem: 7 },
+  { key: 'play_count', label: tr('Lectures'), className: 'text-right w-20 hidden @5xl:table-cell', rem: 5 },
+  { key: 'duration_seconds', label: tr('Durée'), className: 'text-right w-20 hidden @md:table-cell', rem: 5 },
+  { key: 'file_format', label: tr('Format'), className: 'text-right w-20 hidden @md:table-cell', rem: 5 },
 ];
-const SORTABLE = ['title', 'duration_seconds', 'file_format'];
+/** First column (number) and last one (buttons). */
+const EDGES_REM = 10;
+
+const SORTABLE = ['title', 'year', 'rating', 'play_count', 'duration_seconds', 'file_format'];
 
 /** Follow selected tracks by id when the list changes (sort, refresh, reordering). */
 export function remapSelection(previous: number[], next: number[], selected: Set<number>): Set<number> {
@@ -78,7 +98,7 @@ export function remapSelection(previous: number[], next: number[], selected: Set
   return result;
 }
 
-const plural = (n: number) => `${n} morceaux`;
+const plural = (n: number) => tr('{n} morceaux', { n });
 
 export function TrackTable({
   tracks,
@@ -97,10 +117,11 @@ export function TrackTable({
   onRemoveFromPlaylist,
   onMoveInPlaylist,
   showIndex = false,
-  label = 'Morceaux',
-  emptyTitle = 'Aucun morceau trouvé',
-  emptyDescription = 'Ajoutez un dossier musical dans Paramètres ou modifiez votre recherche.',
+  label = tr('Morceaux'),
+  emptyTitle = tr('Aucun morceau trouvé'),
+  emptyDescription = tr('Ajoutez un dossier musical dans Paramètres ou modifiez votre recherche.'),
 }: TrackTableProps) {
+  const { columns: wanted, density, covers_in_lists: covers } = useAppearance();
   const actions = useTrackActions();
   const ids = useMemo(() => givenIds ?? tracks.map((t) => t?.id ?? 0), [givenIds, tracks]);
   const count = ids.length;
@@ -158,7 +179,7 @@ export function TrackTable({
     if (selected.size > 0 && !selected.has(index)) setSelected(new Set());
     setActive(index);
     const safeX = Math.min(x, window.innerWidth - 220);
-    const safeY = Math.min(y, window.innerHeight - 300);
+    const safeY = Math.min(y, window.innerHeight - 330);
     setMenu({ track, index, x: Math.max(8, safeX), y: Math.max(8, safeY) });
   };
 
@@ -193,8 +214,9 @@ export function TrackTable({
   };
 
   const onRowClick = (event: MouseEvent, index: number) => {
-    if ((event.target as Element).closest('button')) return;
+    if ((event.target as Element).closest('button, [role="slider"]')) return;
     setActive(index);
+    if (isPhone) return play(index); // one touch plays, as in every music application of a phone
     if (event.shiftKey) selectRange(index);
     else if (event.ctrlKey || event.metaKey) toggle(index);
     else {
@@ -243,7 +265,33 @@ export function TrackTable({
 
   const many = selected.size > 1 && actions !== null;
   const bulkMenu = many && menu !== null && selected.has(menu.index);
-  const cell = 'py-2 px-3';
+  const columns = [TITLE, ...COLUMNS.filter((c) => wanted.includes(c.key))];
+  const compact = density === 'compact';
+  const pad = compact ? 'py-0.5' : 'py-2';
+  const cell = `${pad} px-3`;
+  const fixedRem = columns.reduce((sum, c) => sum + (c.rem ?? 0), EDGES_REM);
+  const widthOf = (col: Column) => (virtual && col.share ? { width: `calc((100cqw - ${fixedRem}rem) * ${col.share})` } : undefined);
+  const plain = `${cell} text-slate-600 dark:text-slate-400`;
+  /** Content of a column other than the title. */
+  const cells: Record<string, (track: Track, tab: number) => ReactNode> = {
+    artist: (track) => <td key="artist" className={`${cell} text-slate-600 dark:text-slate-300 hidden @lg:table-cell max-w-[200px] truncate`}>{track.artist || '—'}</td>,
+    album: (track) => <td key="album" className={`${plain} hidden @2xl:table-cell max-w-[220px] truncate`}>{track.album || '—'}</td>,
+    genre: (track) => <td key="genre" className={`${plain} hidden @4xl:table-cell max-w-[140px] truncate`}>{track.genre || '—'}</td>,
+    year: (track) => <td key="year" className={`${plain} text-right text-xs font-mono-tabular hidden @5xl:table-cell`}>{track.year ?? '—'}</td>,
+    rating: (track, tab) => (
+      <td key="rating" className={`${cell} hidden @xl:table-cell whitespace-nowrap`}>
+        {actions && (
+          <StarRating
+            label={tr('Note : {title}', { title: track.title })} value={track.rating ?? null} tabIndex={tab}
+            onChange={(rating) => actions.rate(track.id, rating)}
+          />
+        )}
+      </td>
+    ),
+    play_count: (track) => <td key="play_count" className={`${plain} text-right text-xs font-mono-tabular hidden @5xl:table-cell`}>{track.play_count}</td>,
+    duration_seconds: (track) => <td key="duration" className={`${plain} text-right text-xs font-mono-tabular hidden @md:table-cell`}>{formatDuration(track.duration_seconds)}</td>,
+    file_format: (track) => <td key="format" className={`${plain} text-right text-xs font-mono-tabular hidden @md:table-cell uppercase`}>{track.file_format}</td>,
+  };
 
   return (
     <>
@@ -263,16 +311,17 @@ export function TrackTable({
           <thead>
             <tr aria-rowindex={1} className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
               <th className={`${virtual ? 'w-16' : 'w-10'} py-2.5 pl-3 pr-1 text-center`}>
-                {showIndex ? '#' : <span className="sr-only">Lecture</span>}
+                {showIndex ? '#' : <span className="sr-only">{tr('Lecture')}</span>}
               </th>
-              {COLUMNS.map((col) => {
+              {columns.map((col) => {
                 const canSort = Boolean(onSort && SORTABLE.includes(col.key));
                 const sorted = canSort && sortBy === col.key;
                 return (
                   <th
                     key={col.key}
                     aria-sort={sorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={`py-2.5 px-3 font-medium ${col.className} ${virtual ? col.width : ''}`}
+                    style={widthOf(col)}
+                    className={`py-2.5 px-3 font-medium ${col.className}`}
                   >
                     {canSort ? (
                       <button
@@ -295,14 +344,15 @@ export function TrackTable({
                 );
               })}
               <th className="w-24 py-2.5 pr-3 pl-2 text-right">
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{tr('Actions')}</span>
               </th>
             </tr>
           </thead>
           <tbody ref={bodyRef} className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            {/* No colSpan in these rows: counting the hidden columns would add a phantom one, taken from the title. */}
             {start > 0 && (
               <tr aria-hidden="true">
-                <td colSpan={8} style={{ height: start * rowHeight, padding: 0 }} />
+                <td style={{ height: start * rowHeight, padding: 0 }} />
               </tr>
             )}
             {Array.from({ length: end - start }, (_, offset) => {
@@ -321,15 +371,16 @@ export function TrackTable({
                 return (
                   <tr key={`${ids[idx]}-${idx}`} {...rowProps} aria-busy="true" style={{ height: rowHeight }}>
                     <td />
-                    <td className={cell} colSpan={7}>
+                    <td className={cell}>
                       <span className="block h-3 w-40 rounded bg-slate-200 dark:bg-slate-800" />
-                      <span className="sr-only">Chargement…</span>
+                      <span className="sr-only">{tr('Chargement…')}</span>
                     </td>
                   </tr>
                 );
               }
               const isCurrent = track.id === currentTrackId;
               const unavailable = track.availability !== 'present';
+              const number = showIndex ? idx + 1 : track.track_number ?? idx + 1;
               const buttonTab = isActive ? 0 : -1;
               return (
                 <tr
@@ -352,21 +403,20 @@ export function TrackTable({
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/45'
                   }`}
                 >
-                  <td className="py-2 pl-3 pr-1 text-center tabular-nums">
+                  <td className={`${pad} pl-3 pr-1 text-center tabular-nums`}>
                     <button
                       type="button"
                       tabIndex={buttonTab}
                       onClick={() => play(idx)}
-                      aria-label={`Lire ${track.title}`}
+                      // The visible number belongs to the name: « click 3 » works with voice control.
+                      aria-label={`${isCurrent && isPlaying ? '' : `${number} `}${tr('Lire {title}', { title: track.title })}`}
                       className="min-w-7 h-7 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
                     >
                       {isCurrent && isPlaying ? (
                         <Volume2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                       ) : (
                         <>
-                          <span className="text-xs group-hover:hidden">
-                            {showIndex ? idx + 1 : track.track_number ?? idx + 1}
-                          </span>
+                          <span className="text-xs group-hover:hidden">{number}</span>
                           <Play className="w-3.5 h-3.5 hidden group-hover:block fill-current" />
                         </>
                       )}
@@ -374,6 +424,11 @@ export function TrackTable({
                   </td>
                   <td className={`${cell} ${virtual ? '' : 'min-w-[180px] max-w-[340px]'}`}>
                     <div className="flex items-center gap-2 min-w-0">
+                      {covers && (
+                        <span aria-hidden="true" className="shrink-0">
+                          <AlbumArtwork albumId={track.album_id} title={track.album} subtitle={track.artist} size="xs" className={compact ? '!w-7 !h-7' : ''} />
+                        </span>
+                      )}
                       <span
                         className={`truncate font-medium ${
                           isCurrent
@@ -386,10 +441,18 @@ export function TrackTable({
                       >
                         {track.title}
                       </span>
+                      {track.personal_tags?.slice(0, 2).map((tag) => (
+                        <span
+                          key={tag}
+                          className="hidden @3xl:inline shrink-0 rounded-full border border-slate-300 dark:border-slate-700 px-1.5 text-[11px] leading-4 text-slate-600 dark:text-slate-300"
+                        >
+                          {tag}
+                        </span>
+                      ))}
                       {unavailable && (
                         <span
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0"
-                          title={`Statut : ${availabilityLabel(track.availability)}`}
+                          title={tr('Statut : {availability}', { availability: availabilityLabel(track.availability) })}
                         >
                           <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                           <span className="sr-only sm:not-sr-only">{availabilityLabel(track.availability)}</span>
@@ -397,35 +460,21 @@ export function TrackTable({
                       )}
                     </div>
                     <div className="@lg:hidden text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {track.artist || 'Artiste inconnu'}
+                      {track.artist || tr('Artiste inconnu')}
                       {track.album ? ` · ${track.album}` : ''}
                     </div>
                   </td>
-                  <td className={`${cell} text-slate-600 dark:text-slate-300 hidden @lg:table-cell max-w-[200px] truncate`}>
-                    {track.artist || '—'}
-                  </td>
-                  <td className={`${cell} text-slate-600 dark:text-slate-400 hidden @2xl:table-cell max-w-[220px] truncate`}>
-                    {track.album || '—'}
-                  </td>
-                  <td className={`${cell} text-slate-500 dark:text-slate-400 hidden @3xl:table-cell max-w-[140px] truncate`}>
-                    {track.genre || '—'}
-                  </td>
-                  <td className={`${cell} text-right font-mono-tabular text-xs text-slate-600 dark:text-slate-400`}>
-                    {formatDuration(track.duration_seconds)}
-                  </td>
-                  <td className={`${cell} text-right text-xs text-slate-500 dark:text-slate-400 hidden @md:table-cell uppercase font-mono-tabular`}>
-                    {track.file_format}
-                  </td>
-                  <td className="py-2 pr-3 pl-1 text-right whitespace-nowrap">
+                  {columns.slice(1).map((col) => cells[col.key](track, buttonTab))}
+                  <td className={`${pad} pr-3 pl-1 text-right whitespace-nowrap`}>
                     <div className="inline-flex items-center justify-end gap-0.5">
-                      {onMoveInPlaylist && (
+                      {onMoveInPlaylist && !isPhone && (
                         <>
                           <button
                             type="button"
                             tabIndex={buttonTab}
                             disabled={idx === 0}
                             onClick={() => onMoveInPlaylist(idx, 'up')}
-                            aria-label={`Monter ${track.title}`}
+                            aria-label={tr('Monter {title}', { title: track.title })}
                             className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-25"
                           >
                             <ChevronUp className="w-3.5 h-3.5" />
@@ -435,7 +484,7 @@ export function TrackTable({
                             tabIndex={buttonTab}
                             disabled={idx === count - 1}
                             onClick={() => onMoveInPlaylist(idx, 'down')}
-                            aria-label={`Descendre ${track.title}`}
+                            aria-label={tr('Descendre {title}', { title: track.title })}
                             className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-25"
                           >
                             <ChevronDown className="w-3.5 h-3.5" />
@@ -446,7 +495,7 @@ export function TrackTable({
                         type="button"
                         tabIndex={buttonTab}
                         onClick={() => onToggleFavorite(track)}
-                        aria-label={`${track.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'} : ${track.title}`}
+                        aria-label={`${track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris')} : ${track.title}`}
                         className={`p-1.5 rounded transition-colors ${
                           track.is_favorite ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400 hover:text-rose-500'
                         }`}
@@ -461,7 +510,7 @@ export function TrackTable({
                           const rect = e.currentTarget.getBoundingClientRect();
                           openMenu(track, idx, rect.left - 170, rect.bottom + 4);
                         }}
-                        aria-label={`Actions : ${track.title}`}
+                        aria-label={tr('Actions : {title}', { title: track.title })}
                         aria-haspopup="menu"
                         aria-expanded={menu?.index === idx}
                         className="p-1.5 rounded text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors"
@@ -475,7 +524,7 @@ export function TrackTable({
             })}
             {end < count && (
               <tr aria-hidden="true">
-                <td colSpan={8} style={{ height: (count - end) * rowHeight, padding: 0 }} />
+                <td style={{ height: (count - end) * rowHeight, padding: 0 }} />
               </tr>
             )}
           </tbody>
@@ -485,17 +534,16 @@ export function TrackTable({
       {many && actions && (
         <div
           role="toolbar"
-          aria-label="Actions sur la sélection"
+          aria-label={tr('Actions sur la sélection')}
           className="sticky bottom-2 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#181C25] px-3 py-2 shadow-lg text-xs"
         >
-          <span role="status" className="font-medium text-slate-800 dark:text-slate-200 tabular-nums mr-auto">
-            {plural(selected.size)} sélectionnés
-          </span>
+          <span role="status" className="font-medium text-slate-800 dark:text-slate-200 tabular-nums mr-auto">{tr('{size} sélectionnés', { size: plural(selected.size) })}</span>
           {[
-            { label: 'Lire', icon: Play, run: () => actions.playIds(selectedIds(), 'inOrder') },
-            { label: 'Ajouter à la file', icon: ListPlus, run: () => actions.addIdsToQueue(selectedIds()) },
-            { label: 'Ajouter à une playlist…', icon: ListPlus, run: () => actions.pickPlaylistForIds(selectedIds()) },
-            { label: 'Désélectionner', icon: X, run: () => setSelected(new Set()) },
+            { label: tr('Lire'), icon: Play, run: () => actions.playIds(selectedIds(), 'inOrder') },
+            { label: tr('Ajouter à la file'), icon: ListPlus, run: () => actions.addIdsToQueue(selectedIds()) },
+            { label: tr('Ajouter à une playlist…'), icon: ListPlus, run: () => actions.pickPlaylistForIds(selectedIds()) },
+            { label: tr('Note et tags…'), icon: Star, run: () => actions.editPersonal(selectedIds(), tr('{size} sélectionnés', { size: plural(selected.size) })) },
+            { label: tr('Désélectionner'), icon: X, run: () => setSelected(new Set()) },
           ].map(({ label: text, icon: Icon, run }) => (
             <button
               key={text}
@@ -513,38 +561,50 @@ export function TrackTable({
       {details && <TrackDetailsDialog track={details} onClose={() => setDetails(null)} />}
       {menu && (
         <TrackMenu
-          label={bulkMenu ? `Actions sur ${plural(selected.size)}` : `Actions : ${menu.track.title}`}
+          label={bulkMenu ? tr('Actions sur {size}', { size: plural(selected.size) }) : tr('Actions : {title}', { title: menu.track.title })}
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
           items={
             bulkMenu && actions
               ? [
-                  { label: `Lire ${plural(selected.size)}`, icon: Play, run: () => actions.playIds(selectedIds(), 'inOrder') },
-                  { label: 'Ajouter à la file', icon: ListPlus, run: () => actions.addIdsToQueue(selectedIds()) },
+                  { label: tr('Lire {title}', { title: plural(selected.size) }), icon: Play, run: () => actions.playIds(selectedIds(), 'inOrder') },
+                  { label: tr('Ajouter à la file'), icon: ListPlus, run: () => actions.addIdsToQueue(selectedIds()) },
                   {
-                    label: 'Ajouter à une playlist…',
+                    label: tr('Ajouter à une playlist…'),
                     icon: ListPlus,
                     run: () => actions.pickPlaylistForIds(selectedIds()),
                   },
+                  {
+                    label: tr('Note et tags…'),
+                    icon: Star,
+                    run: () => actions.editPersonal(selectedIds(), tr('{size} sélectionnés', { size: plural(selected.size) })),
+                  },
                 ]
               : [
-                  { label: 'Lire maintenant', icon: Play, run: () => play(menu.index) },
-                  { label: 'Ajouter à la file', icon: ListPlus, run: () => onAddToQueue(menu.track) },
-                  { label: 'Ajouter à une playlist…', icon: ListPlus, run: () => onOpenPlaylistPicker(menu.track) },
+                  { label: tr('Lire maintenant'), icon: Play, run: () => play(menu.index) },
+                  { label: tr('Ajouter à la file'), icon: ListPlus, run: () => onAddToQueue(menu.track) },
+                  ...(isPhone ? [] : [{ label: tr('Ajouter à une playlist…'), icon: ListPlus, run: () => onOpenPlaylistPicker(menu.track) }]),
                   {
-                    label: menu.track.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+                    label: menu.track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris'),
                     icon: Heart,
                     run: () => onToggleFavorite(menu.track),
                   },
-                  { label: 'Détails du morceau…', icon: Info, run: () => setDetails(menu.track) },
-                  ...(onEditMetadata
-                    ? [{ label: 'Modifier les tags…', icon: Edit3, run: () => onEditMetadata(menu.track) }]
+                  ...(actions
+                    ? [{
+                        label: tr('Note, tags et annotation…'),
+                        icon: Star,
+                        run: () => actions.editPersonal([menu.track.id], menu.track.title),
+                      }]
                     : []),
-                  ...(onRemoveFromPlaylist
+                  { label: tr('Détails du morceau…'), icon: Info, run: () => setDetails(menu.track) },
+                  ...(onEditMetadata && !isPhone
+                    ? [{ label: tr('Modifier les tags…'), icon: Edit3, run: () => onEditMetadata(menu.track) }]
+                    : []),
+                  ...(onRemoveFromPlaylist && !isPhone
                     ? [
                         {
-                          label: 'Retirer de la playlist',
+                          label: tr('Retirer de la playlist'),
                           icon: Trash2,
                           danger: true,
                           run: () => onRemoveFromPlaylist(menu.track, menu.index),

@@ -47,12 +47,9 @@ class WebSocketManager:
         if not targets:
             return
 
-        stale: list[WebSocket] = []
-        for ws in targets:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                stale.append(ws)
+        # All at once: a phone whose screen is off must not delay the window of the computer.
+        results = await asyncio.gather(*(ws.send_json(message) for ws in targets), return_exceptions=True)
+        stale = [ws for ws, result in zip(targets, results) if isinstance(result, Exception)]
         if stale:
             with self._lock:
                 for ws in stale:

@@ -180,7 +180,7 @@ def test_upgrade_from_1_0_2_keeps_every_row_of_every_table(old_db: Path, tmp_pat
     before = dump(old_db)
     assert all(rows for _, rows in before.values()), "the reference database must fill every table"
     db = DatabaseManager(old_db)
-    assert [m["version"] for m in db.initialize()] == [6, 7]
+    assert [m["version"] for m in db.initialize()] == [6, 7, 8]
     after = dump(old_db)
     for name, content in before.items():
         if name != "schema_migrations":
@@ -227,7 +227,7 @@ def test_failed_migration_leaves_the_old_database_intact(old_db: Path, monkeypat
     assert 7 not in {row[0] for row in after["schema_migrations"][1]}
     monkeypatch.undo()
     monkeypatch.setenv("MUSICOTHEQUE_BACKUPS_DIR", str(old_db.parent / "backups"))
-    assert [m["version"] for m in DatabaseManager(old_db).initialize()] == [7]
+    assert [m["version"] for m in DatabaseManager(old_db).initialize()] == [7, 8]
 
 
 def test_new_and_upgraded_databases_have_the_same_schema(old_db: Path, tmp_path: Path) -> None:

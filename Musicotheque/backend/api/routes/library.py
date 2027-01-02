@@ -86,6 +86,9 @@ def track_query(
     has_cover: bool | None = Query(default=None),
     favorite_only: bool = Query(default=False),
     played_only: bool = Query(default=False),
+    rating_min: int | None = Query(default=None, ge=1, le=5),
+    unrated: bool = Query(default=False),
+    personal_tag: str | None = Query(default=None, max_length=40),
     sort_by: str = Query(default="title", max_length=32),
     sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
 ) -> dict[str, Any]:
@@ -105,6 +108,9 @@ def track_query(
         "has_cover": has_cover,
         "favorite_only": favorite_only,
         "played_only": played_only,
+        "rating_min": rating_min,
+        "unrated": unrated,
+        "personal_tag": personal_tag,
         "sort_by": sort_by,
         "sort_dir": sort_dir,
     }
@@ -241,7 +247,9 @@ def update_track_metadata(
         )
     patch = payload.model_dump(exclude_unset=True, exclude={"confirm_write"})
     try:
-        return services.library.update_track_metadata(track_id, patch, confirm_write=True)
+        updated = services.library.update_track_metadata(track_id, patch, confirm_write=True)
+        services.player.refresh_current_track()
+        return updated
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
@@ -281,8 +289,11 @@ def stream_track(
         if not match:
             raise HTTPException(status_code=416, detail="En-tête Range invalide.")
         start_s, end_s = match.groups()
-        start = int(start_s) if start_s else 0
-        end = int(end_s) if end_s else file_size - 1
+        if not start_s and not end_s:
+            raise HTTPException(status_code=416, detail="En-tête Range invalide.")
+        # « bytes=-500 » asks for the last 500 bytes.
+        start = int(start_s) if start_s else max(0, file_size - int(end_s))
+        end = int(end_s) if start_s and end_s else file_size - 1
         if start >= file_size or end < start:
             raise HTTPException(status_code=416, detail="Plage d'octets hors limites.")
         end = min(end, file_size - 1)

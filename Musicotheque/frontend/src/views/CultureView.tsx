@@ -1,3 +1,5 @@
+import { isPhone } from '../utils/phone';
+import { tr } from '../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
   BookMarked,
@@ -53,16 +55,16 @@ interface CultureViewProps {
 const EXTERNAL_IMG_KEY = 'musicotheque-culture-allow-images';
 
 const TABS: Array<{ id: CultureTab; label: string; icon: typeof Home }> = [
-  { id: 'overview', label: 'Accueil', icon: Home },
-  { id: 'artists', label: 'Artistes', icon: Mic2 },
-  { id: 'albums', label: 'Albums', icon: Disc3 },
-  { id: 'songs', label: 'Chansons', icon: Music2 },
-  { id: 'timeline', label: 'Chronologie', icon: Clock },
-  { id: 'encyclopedia', label: 'Encyclopédie', icon: BookMarked },
-  { id: 'glossary', label: 'Glossaire', icon: Layers },
-  { id: 'paths', label: 'Parcours', icon: Compass },
-  { id: 'collections', label: 'Collections', icon: FolderHeart },
-  { id: 'matches', label: 'Correspondances', icon: GitCompare },
+  { id: 'overview', label: tr('Accueil'), icon: Home },
+  { id: 'artists', label: tr('Artistes'), icon: Mic2 },
+  { id: 'albums', label: tr('Albums'), icon: Disc3 },
+  { id: 'songs', label: tr('Chansons'), icon: Music2 },
+  { id: 'timeline', label: tr('Chronologie'), icon: Clock },
+  { id: 'encyclopedia', label: tr('Encyclopédie'), icon: BookMarked },
+  { id: 'glossary', label: tr('Glossaire'), icon: Layers },
+  { id: 'paths', label: tr('Parcours'), icon: Compass },
+  { id: 'collections', label: tr('Collections'), icon: FolderHeart },
+  { id: 'matches', label: tr('Correspondances'), icon: GitCompare },
 ];
 
 export function CultureView({
@@ -116,7 +118,7 @@ export function CultureView({
       const res = await cultureApi.getStats();
       setStats(res);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur chargement statistiques Culture');
+      onError(err instanceof Error ? err.message : tr('Erreur chargement statistiques Culture'));
     } finally {
       setLoadingStats(false);
     }
@@ -135,12 +137,12 @@ export function CultureView({
       const t = res.import.totals;
       onNotify(
         'success',
-        'Catalogue Chansonor importé',
-        `${t.inserted} ajouté(s) · ${t.updated} mis à jour · ${t.unchanged} inchangé(s)`
+        tr('Catalogue Chansonor importé'),
+        tr('{inserted} ajouté(s) · {updated} mis à jour · {unchanged} inchangé(s)', { inserted: t.inserted, updated: t.updated, unchanged: t.unchanged })
       );
       bump();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Import Chansonor impossible');
+      onError(err instanceof Error ? err.message : tr('Import Chansonor impossible'));
     } finally {
       setImporting(false);
     }
@@ -152,12 +154,12 @@ export function CultureView({
       const res = await cultureApi.runMatching();
       onNotify(
         'success',
-        'Correspondances actualisées',
-        `${res.track_certain ?? res.certain ?? 0} certaine(s) · ${res.track_probable ?? res.probable ?? 0} probable(s) · ${res.track_ambiguous ?? res.ambiguous ?? 0} ambiguë(s)`
+        tr('Correspondances actualisées'),
+        tr('{v} certaine(s) · {v2} probable(s) · {v3} ambiguë(s)', { v: res.track_certain ?? res.certain ?? 0, v2: res.track_probable ?? res.probable ?? 0, v3: res.track_ambiguous ?? res.ambiguous ?? 0 })
       );
       bump();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur rapprochement bibliothèque');
+      onError(err instanceof Error ? err.message : tr('Erreur rapprochement bibliothèque'));
     } finally {
       setMatching(false);
     }
@@ -189,8 +191,8 @@ export function CultureView({
     <div className="space-y-5">
       {/* Header + Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-        <nav className="flex flex-wrap items-center gap-1" aria-label="Sections Culture">
-          {TABS.map((t) => {
+        <nav className="flex flex-wrap items-center gap-1" aria-label={tr('Sections Culture')}>
+          {TABS.filter((t) => !isPhone || t.id !== 'matches').map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
@@ -219,7 +221,7 @@ export function CultureView({
 
         <label
           className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none whitespace-nowrap"
-          title="Mode hors ligne par défaut : activez uniquement si vous souhaitez charger les portraits Wikimedia sous licence libre."
+          title={tr('Mode hors ligne par défaut : activez uniquement si vous souhaitez charger les portraits Wikimedia sous licence libre.')}
         >
           <input
             type="checkbox"
@@ -227,9 +229,7 @@ export function CultureView({
             onChange={(e) => setAllowExternalImages(e.target.checked)}
             className="rounded border-slate-300 dark:border-slate-600 text-teal-600 focus:ring-teal-500"
           />
-          <ImageIcon className="w-3.5 h-3.5" />
-          Portraits Wikimedia (en ligne)
-        </label>
+          <ImageIcon className="w-3.5 h-3.5" />{tr('Portraits Wikimedia (en ligne)')}</label>
       </div>
 
       {tab === 'overview' && (

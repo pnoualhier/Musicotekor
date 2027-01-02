@@ -203,6 +203,9 @@ def get_playlist(playlist_id: int, services: AppServices = Depends(get_services)
                 joinedload(Playlist.entries)
                 .joinedload(PlaylistTrack.track)
                 .joinedload(Track.genre),
+                joinedload(Playlist.entries)
+                .joinedload(PlaylistTrack.track)
+                .joinedload(Track.pref),
             )
             .where(Playlist.id == playlist_id)
         ).scalars().unique().first()

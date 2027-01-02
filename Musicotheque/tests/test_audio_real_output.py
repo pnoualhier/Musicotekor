@@ -151,8 +151,10 @@ def test_gapless_between_two_halves_of_one_sound(rig: Any, tmp_path: Path, ext: 
     if rig.engine == "ffplay":
         assert silence < 1.5  # no chaining: one process per track
     else:
-        # mpv is exact. libVLC 3 itself drops up to 90 ms at the edges of some formats.
-        silence_max, drift_max = {"mpv": (0.001, 0.01), "vlc": (0.12, 0.15)}[rig.engine]
+        # mpv is exact. libVLC 3 itself drops up to 90 ms at the edges of some formats, and its gap
+        # varies between runs: 40-140 ms (Opus), 75-180 ms (FLAC), the same before and after Phase 3.
+        # Without chaining it is about 300 ms.
+        silence_max, drift_max = {"mpv": (0.001, 0.01), "vlc": (0.2, 0.2)}[rig.engine]
         assert silence <= silence_max and abs(total - 6.0) <= drift_max
 
 
@@ -281,3 +283,102 @@ def test_next_track_starts_at_full_level_when_the_duration_is_not_trusted(rig: A
     assert np.count_nonzero(first > LEVEL * 0.8) * 0.05 > 5.7
     assert second[start + 2 : start + 20].min() > LEVEL * 0.8
     assert player.log["played"] == [1, 2]
+
+
+# ---- equalizer (phase 3A) ----------------------------------------------------
+BANDS = [31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+BASS = [6.0, 5.5, 4.5, 2.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+ONE_KHZ = [0.0] * 5 + [12.0] + [0.0] * 4
+
+
+def ten_tones(path: Path, seconds: float) -> Path:
+    """One quiet tone per band, all together."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    pcm = (sum(0.02 * np.sin(2 * np.pi * f * t + i) for i, f in enumerate(BANDS)) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(np.repeat(pcm[:, None], 2, 1).tobytes())
+    return path
+
+
+def band_levels(rec: Recorder, start: float, length: float = 1.2) -> Any:
+    """Level of each band in dB compared with the file, `start` seconds after the first sound."""
+    first = np.nonzero(np.abs(rec.samples) > 0.002)[0][0] + int(RATE * start)
+    x = rec.samples[first : first + int(RATE * length)]
+    n, w = np.arange(len(x)), np.hanning(len(x))
+    return np.array([20 * np.log10(2 * abs(np.sum(x * w * np.exp(-2j * np.pi * f * n / RATE))) / w.sum() / 0.02) for f in BANDS])
+
+
+def play_bands(rig: Any, path: Path, settings: dict[str, Any], gain: float = 0.0) -> Any:
+    player = rig([(path, 3.0)], settings, {1: gain})
+    with Recorder() as rec:
+        player.play_track_id(queue_ids=player.ids, start_index=0)
+        time.sleep(2.2)
+        player.stop()
+    return band_levels(rec, 0.5)
+
+
+def test_equalizer_changes_the_right_frequencies(rig: Any, tmp_path: Path) -> None:
+    from backend.player.equalizer import compensation_db
+
+    path = ten_tones(tmp_path / "a.wav", 3.0)
+    off = play_bands(rig, path, {"eq_enabled": False, "eq_bands": BASS})
+    flat = play_bands(rig, path, {"eq_enabled": True, "eq_bands": [0.0] * 10})
+    assert np.abs(off).max() < 0.3 and np.abs(flat).max() < 0.3  # untouched, VLC's 12 dB loss included
+
+    bass = play_bands(rig, path, {"eq_enabled": True, "eq_bands": BASS}) - compensation_db(tuple(BASS))
+    one = play_bands(rig, path, {"eq_enabled": True, "eq_bands": ONE_KHZ}) - compensation_db(tuple(ONE_KHZ))
+    with_gain = play_bands(rig, path, {"eq_enabled": True, "eq_bands": BASS}, -6.0) - compensation_db(tuple(BASS))
+    print(f"\nMESURE égaliseur {rig.engine}: basses {bass.round(1).tolist()} ; 1 kHz {one.round(1).tolist()}")
+    # Neighbouring bands of VLC add up a little: it is an analogue-style equalizer.
+    assert np.all(bass[:3] > 4.0) and np.all(bass[:3] < 9.0) and np.abs(bass[6:]).max() < 0.6
+    assert one[5] == pytest.approx(12.0, abs=0.6) and np.abs(one[[0, 1, 9]]).max() < 0.6
+    assert np.abs(with_gain + 6.0 - bass).max() < 0.5  # ReplayGain and equalizer add up
+
+
+def test_equalizer_can_be_changed_while_playing(rig: Any, tmp_path: Path) -> None:
+    settings: dict[str, Any] = {"eq_enabled": False, "eq_bands": ONE_KHZ}
+    player = rig([(ten_tones(tmp_path / "a.wav", 9.0), 9.0)], settings)
+    with Recorder() as rec:
+        player.play_track_id(queue_ids=player.ids, start_index=0)
+        time.sleep(2.5)
+        settings["eq_enabled"] = True
+        player.refresh_equalizer()
+        time.sleep(3.0)
+        position = player.get_status()["position_seconds"]
+        player.stop()
+    before, after = band_levels(rec, 0.5), band_levels(rec, 4.0, 1.0)
+    assert np.abs(before).max() < 0.3
+    assert after[5] - after[0] == pytest.approx(12.0, abs=0.8)
+    assert 4.5 < position < 6.2  # still at the same place in the track
+    assert player.log["played"] == [1]
+
+
+def test_equalizer_keeps_transitions(rig: Any, tmp_path: Path) -> None:
+    """Applied to both tracks, without a longer silence or a level jump between them."""
+    if rig.engine == "ffplay":
+        pytest.skip("ffplay n'enchaîne pas les morceaux")
+    boost = [0.0] * 4 + [6.0] + [0.0] * 5  # 500 Hz: close to the 441 Hz tone
+    fade = rig.engine == "vlc"
+    a = tone_file(tmp_path / "a.flac", 8.0 if fade else 3.0)
+    b = tone_file(tmp_path / "b.flac", 8.0 if fade else 3.0, 1323.0 if fade else 441.0)
+    length = 8.0 if fade else 3.0
+    player = rig([(a, length), (b, length)], {"eq_enabled": True, "eq_bands": boost, "gapless": True,
+                                              "crossfade_enabled": fade, "crossfade_seconds": 2.0})
+    with Recorder() as rec:
+        player.play_track_id(queue_ids=player.ids, start_index=0)
+        wait_stopped(player, 20)
+    first = rec.tone(441.0)
+    print(f"\nMESURE transition avec égaliseur {rig.engine}: max {first.max():.3f}, passages {len(rec.segments())}")
+    assert player.log["played"] == [1, 2]
+    if fade:
+        second = rec.tone(1323.0)
+        assert 1.4 < np.count_nonzero((first > 0.01) & (second > 0.01)) * 0.05 < 2.3
+        assert second[-40:-10].mean() < first[10:60].mean()  # 1323 Hz is boosted less than 441 Hz
+    else:
+        silences = [b0 - a1 for (_, a1), (b0, _) in zip(rec.segments(), rec.segments()[1:])]
+        assert max(silences, default=0.0) < 0.03
+        playing = first[5 : int(rec.segments()[-1][1] / 0.05) - 5]
+        assert len(playing) > 90 and playing.min() > first.max() * 0.8

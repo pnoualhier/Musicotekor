@@ -14,6 +14,16 @@ export class MusicothequeWebSocket {
   private statusHandlers = new Set<StatusHandler>();
   private connected = false;
 
+  constructor() {
+    // A phone taken out of the pocket: no need to wait for the next attempt.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || this.reconnectTimer === null) return;
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+      this.connect();
+    });
+  }
+
   subscribe(handler: EventHandler): () => void {
     this.eventHandlers.add(handler);
     return () => {

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useState } from 'react';
 import { AlertTriangle, Download, FolderOutput } from 'lucide-react';
 import { ApiError, api, getPlaylistDownloadUrl } from '../services/api';
@@ -35,7 +36,7 @@ export function PlaylistExportDialog({ playlist, onClose, onExported }: Playlist
       onClose();
     } catch (err) {
       setNeedsOverwrite(err instanceof ApiError && err.status === 409);
-      setError(err instanceof Error ? err.message : 'Export impossible.');
+      setError(err instanceof Error ? err.message : tr('Export impossible.'));
     } finally {
       setBusy(false);
     }
@@ -48,7 +49,7 @@ export function PlaylistExportDialog({ playlist, onClose, onExported }: Playlist
   };
 
   return (
-    <Dialog title="Exporter la playlist" subtitle={playlist.name} onClose={onClose} widthClass="max-w-lg">
+    <Dialog title={tr('Exporter la playlist')} subtitle={playlist.name} onClose={onClose} widthClass="max-w-lg">
       <form
         className="p-5 space-y-4 text-xs text-slate-700 dark:text-slate-300"
         onSubmit={(e) => {
@@ -57,27 +58,27 @@ export function PlaylistExportDialog({ playlist, onClose, onExported }: Playlist
         }}
       >
         <label className="block space-y-1">
-          <span className="font-medium">Format</span>
+          <span className="font-medium">{tr('Format')}</span>
           <select value={format} onChange={(e) => change(setFormat)(e.target.value as 'm3u8' | 'm3u')} className={fieldClass}>
-            <option value="m3u8">M3U8 (recommandé)</option>
+            <option value="m3u8">{tr('M3U8 (recommandé)')}</option>
             <option value="m3u">M3U</option>
           </select>
         </label>
 
         <label className="block space-y-1">
-          <span className="font-medium">Dossier de destination</span>
+          <span className="font-medium">{tr('Dossier de destination')}</span>
           <input
             data-autofocus
             value={directory}
             onChange={(e) => change(setDirectory)(e.target.value)}
-            placeholder="/home/vous/Documents"
+            placeholder={tr('/home/vous/Documents')}
             className={fieldClass}
           />
         </label>
 
         <label className="flex items-start gap-2">
           <input type="checkbox" checked={relative} onChange={(e) => change(setRelative)(e.target.checked)} className="accent-teal-600 mt-0.5" />
-          <span>Chemins relatifs à ce dossier, pour déplacer la playlist avec la musique</span>
+          <span>{tr('Chemins relatifs à ce dossier, pour déplacer la playlist avec la musique')}</span>
         </label>
 
         {error && (
@@ -89,18 +90,12 @@ export function PlaylistExportDialog({ playlist, onClose, onExported }: Playlist
 
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <a href={getPlaylistDownloadUrl(playlist.id, format)} download className={secondaryButtonClass}>
-            <Download className="w-3.5 h-3.5" />
-            Télécharger…
-          </a>
+            <Download className="w-3.5 h-3.5" />{tr('Télécharger…')}</a>
           {needsOverwrite ? (
-            <button type="button" disabled={busy} onClick={() => save(true)} className={primaryButtonClass}>
-              Remplacer le fichier existant
-            </button>
+            <button type="button" disabled={busy} onClick={() => save(true)} className={primaryButtonClass}>{tr('Remplacer le fichier existant')}</button>
           ) : (
             <button type="submit" disabled={busy || !directory.trim()} className={primaryButtonClass}>
-              <FolderOutput className="w-3.5 h-3.5" />
-              Enregistrer dans ce dossier
-            </button>
+              <FolderOutput className="w-3.5 h-3.5" />{tr('Enregistrer dans ce dossier')}</button>
           )}
         </div>
       </form>

@@ -16,18 +16,20 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from backend import __version__
 from backend.api.dependencies import AppServices
-from backend.api.routes import culture, discovery, library, player, playlists, scanner, settings, system
+from backend.api.routes import culture, discovery, library, player, playlists, remote, scanner, settings, system
 from backend.api.websocket import WebSocketManager
 from backend.core.library_manager import LibraryManager
 from backend.discovery.service import DiscoveryService
 from backend.database.database import DatabaseManager
 from backend.player.audio_player import AudioEngineError, AudioPlayer
 from backend.player.engine_factory import create_audio_engine
+from backend.remote.access import RemoteAccess
 from backend.utils.config import ConfigManager
 from backend.utils.logger import configure_logging, get_logger
 from backend.utils.security import is_loopback_host, validate_host_header, validate_origin
@@ -65,9 +67,11 @@ def create_app(
     except AudioEngineError as exc:  # removed since it was chosen: the application must still start
         logger.warning("Moteur audio « %s » indisponible (%s) ; choix automatique.", engine_choice, exc)
         audio_engine = create_audio_engine("auto")
-    discovery_service = DiscoveryService(db)
+    discovery_service = DiscoveryService(db, library_manager.file_facts)
     # Every observer of the Core player state (WebSocket clients, MPRIS) is fed from this one hook.
     state_listeners: list = [lambda st: ws_manager.broadcast_threadsafe("player_state", st)]
+
+    page_listeners: list = []
 
     def _on_player_state(st: dict) -> None:
         for listener in list(state_listeners):
@@ -110,14 +114,21 @@ def create_app(
             from backend.player.mpris import MprisBridge
 
             mpris = MprisBridge(
-                audio_player, public_base_url, persist=lambda patch: config.update({"player": patch})
+                audio_player,
+                public_base_url,
+                persist=lambda patch: config.update({"player": patch}),
+                tracks=library_manager.get_tracks_by_ids,
             )
             if await mpris.start():
                 state_listeners.append(mpris.notify_status)
+                page_listeners.append(mpris.page_changed)
         logger.info("Musicotheque backend v%s prêt (moteur audio=%s).", __version__, audio_engine.info.name)
+        if app.state.remote.enabled:
+            await app.state.remote.start()
         try:
             yield
         finally:
+            await app.state.remote.stop()
             if mpris is not None:
                 await mpris.stop()
             try:
@@ -140,6 +151,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.services = services
+    app.state.remote = RemoteAccess(config, app)
 
     allowed_origins = [
         o for o in cfg.get("server", {}).get("allowed_origins", []) if isinstance(o, str) and o.strip() and o.strip() != "*"
@@ -152,6 +164,12 @@ def create_app(
         allow_headers=["Content-Type", "Accept", "Range"],
         expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "X-Image-Source"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # The received value is not repeated: NaN, for example, cannot be written back in JSON (error 500).
+        errors = [{"type": e.get("type"), "loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.middleware("http")
     async def local_security_middleware(request: Request, call_next):
@@ -196,6 +214,8 @@ def create_app(
             return
 
         await ws_manager.connect(websocket)
+        for listener in page_listeners:
+            listener()
         try:
             await websocket.send_json(
                 {
@@ -214,9 +234,13 @@ def create_app(
                 if msg.strip().lower() == "ping":
                     await websocket.send_json({"event": "pong", "data": {}})
         except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            logger.debug("WebSocket fermé : %s", exc)
+        finally:
             ws_manager.disconnect(websocket)
-        except Exception:
-            ws_manager.disconnect(websocket)
+            for listener in page_listeners:
+                listener()
 
     app.include_router(library.router)
     app.include_router(culture.router)
@@ -225,6 +249,7 @@ def create_app(
     app.include_router(scanner.locations_router)
     app.include_router(player.router)
     app.include_router(playlists.router)
+    app.include_router(remote.router)
     app.include_router(settings.router)
     app.include_router(system.router)
 
@@ -232,10 +257,12 @@ def create_app(
     frontend_dist = _PROJECT_ROOT / "frontend" / "dist"
     if frontend_dist.is_dir() and (frontend_dist / "index.html").is_file():
         dist_root_real = os.path.realpath(str(frontend_dist))
+        # It names the other files: an old copy kept by a browser would ask for files of an earlier version.
+        always_checked = {"Cache-Control": "no-cache"}
 
         @app.get("/", include_in_schema=False)
         def serve_spa_root():
-            return FileResponse(frontend_dist / "index.html")
+            return FileResponse(frontend_dist / "index.html", headers=always_checked)
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa_fallback(full_path: str):
@@ -244,7 +271,7 @@ def create_app(
             candidate = os.path.realpath(os.path.join(dist_root_real, full_path))
             if candidate.startswith(dist_root_real + os.sep) and os.path.isfile(candidate):
                 return FileResponse(candidate)
-            return FileResponse(frontend_dist / "index.html")
+            return FileResponse(frontend_dist / "index.html", headers=always_checked)
 
     return app
 

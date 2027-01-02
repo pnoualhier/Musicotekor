@@ -56,17 +56,10 @@ def save_prefs(prefs: dict[str, Any], path: Path | None = None) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _runtime_dir() -> Path:
-    raw = os.environ.get("XDG_RUNTIME_DIR", "").strip()
-    if raw and Path(raw).is_dir():
-        return Path(raw)
-    from backend.utils.paths import get_cache_dir
-
-    return get_cache_dir()
-
-
 def instance_socket_path() -> str:
-    return str(_runtime_dir() / "musicotekor-desktop.sock")
+    from backend.utils.paths import desktop_socket_path
+
+    return desktop_socket_path()
 
 
 class DesktopInstanceGuard:

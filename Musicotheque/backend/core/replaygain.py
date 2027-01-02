@@ -151,7 +151,7 @@ class ReplayGainService:
         self._db = db
         self._is_authorized = is_authorized
 
-    def _values_for(self, rows: list[tuple[int, str]]) -> dict[int, ReplayGain]:
+    def values_for(self, rows: list[tuple[int, str]]) -> dict[int, ReplayGain]:
         """Return values for (track id, path) pairs, reading only files never read or changed since."""
         results: dict[int, ReplayGain] = {}
         fresh: list[dict[str, Any]] = []
@@ -188,7 +188,7 @@ class ReplayGainService:
     def for_track(self, track_id: int) -> ReplayGain | None:
         with self._db.session() as session:
             path = session.execute(select(Track.file_path).where(Track.id == track_id)).scalar_one_or_none()
-        return None if path is None else self._values_for([(track_id, path)])[track_id]
+        return None if path is None else self.values_for([(track_id, path)])[track_id]
 
     def for_album(self, album_id: int) -> dict[str, Any]:
         """Album summary. Coherent: every present track carries the same album gain."""
@@ -201,7 +201,7 @@ class ReplayGainService:
                     )
                 )
             ]
-        values = list(self._values_for(rows).values())
+        values = list(self.values_for(rows).values())
         gains = [v.album_gain_db for v in values if v.album_gain_db is not None]
         coherent = bool(rows) and len(gains) == len(rows) and max(gains) - min(gains) <= ALBUM_GAIN_TOLERANCE_DB
         peaks = [v.album_peak for v in values if v.album_peak is not None]
@@ -219,7 +219,7 @@ class ReplayGainService:
         mode = str(settings.get("normalization", "off"))
         if mode not in ("track", "album"):
             return GainDecision()
-        values = self._values_for([(int(track["id"]), str(track["file_path"]))])[int(track["id"])]
+        values = self.values_for([(int(track["id"]), str(track["file_path"]))])[int(track["id"])]
         coherent = False
         if mode == "album" and track.get("album_id") and values.album_gain_db is not None:
             album = self.for_album(int(track["album_id"]))

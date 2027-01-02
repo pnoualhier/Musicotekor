@@ -1,3 +1,4 @@
+import { tr, trn, trServer } from '../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
@@ -71,7 +72,7 @@ export function DiscoveryRadiosView({
         setSelectedDecade(String(facetsRes.decades[0].decade));
       }
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur chargement radios locales');
+      onError(err instanceof Error ? err.message : tr('Erreur chargement radios locales'));
     } finally {
       setLoading(false);
     }
@@ -89,15 +90,15 @@ export function DiscoveryRadiosView({
         setActiveRadio(created);
         setRecentRadios((prev) => [created, ...prev.filter((r) => r.id !== created.id)].slice(0, 8));
         if (created.tracks.length === 0) {
-          onNotify('warning', 'Aucun titre correspondant', 'Essayez un autre critère ou vérifiez vos métadonnées locales.');
+          onNotify('warning', tr('Aucun titre correspondant'), tr('Essayez un autre critère ou vérifiez vos métadonnées locales.'));
         } else {
-          onNotify('success', created.name, `${created.tracks.length} pistes programmées localement.`);
+          onNotify('success', created.name, tr('{tracks} pistes programmées localement.', { tracks: created.tracks.length }));
           if (autoPlay) {
             onPlayAll(created.tracks, false, 'radio');
           }
         }
       } catch (err) {
-        onError(err instanceof Error ? err.message : 'Création radio impossible');
+        onError(err instanceof Error ? err.message : tr('Création radio impossible'));
       } finally {
         setCreating(false);
       }
@@ -117,13 +118,13 @@ export function DiscoveryRadiosView({
     let seed: Record<string, unknown> = {};
     if (radioType === 'artist') {
       if (!selectedArtistId) {
-        onError('Sélectionnez un artiste local.');
+        onError(tr('Sélectionnez un artiste local.'));
         return;
       }
       seed = { artist_id: Number(selectedArtistId) };
     } else if (radioType === 'style') {
       if (!selectedStyle) {
-        onError('Sélectionnez un style ou genre.');
+        onError(tr('Sélectionnez un style ou genre.'));
         return;
       }
       seed = { style: selectedStyle };
@@ -142,19 +143,19 @@ export function DiscoveryRadiosView({
     try {
       const updated = await discoveryApi.excludeFromRadio(activeRadio.id, track.id);
       setActiveRadio(updated);
-      onNotify('info', 'Titre exclu des radios', track.title);
+      onNotify('info', tr('Titre exclu des radios'), track.title);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Impossible d’exclure ce titre');
+      onError(err instanceof Error ? err.message : tr('Impossible d’exclure ce titre'));
     }
   };
 
   const TYPE_OPTIONS: Array<{ id: RadioType; label: string }> = [
-    { id: 'smart', label: 'Aléatoire intelligente' },
-    { id: 'artist', label: 'Artiste' },
-    { id: 'style', label: 'Style / Genre' },
-    { id: 'decade', label: 'Décennie' },
-    { id: 'period', label: 'Période libre' },
-    { id: 'mood', label: 'Ambiance' },
+    { id: 'smart', label: tr('Aléatoire intelligente') },
+    { id: 'artist', label: tr('Artiste') },
+    { id: 'style', label: tr('Style / Genre') },
+    { id: 'decade', label: tr('Décennie') },
+    { id: 'period', label: tr('Période libre') },
+    { id: 'mood', label: tr('Ambiance') },
   ];
 
   return (
@@ -166,21 +167,15 @@ export function DiscoveryRadiosView({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Générer une radio locale
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Mélange anti-répétition enrichi par les liens du catalogue Culture. Les titres exclus ne réapparaissent plus.
-            </p>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Générer une radio locale')}</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Mélange anti-répétition enrichi par les liens du catalogue Culture. Les titres exclus ne réapparaissent plus.')}</p>
           </div>
           <button
             type="button"
             onClick={loadAll}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Rafraîchir
-          </button>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />{tr('Rafraîchir')}</button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -202,9 +197,7 @@ export function DiscoveryRadiosView({
 
         <div className="flex flex-wrap items-end gap-3">
           {radioType === 'artist' && (
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">
-              Artiste local
-              <select
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">{tr('Artiste local')}<select
                 value={selectedArtistId}
                 onChange={(e) => setSelectedArtistId(e.target.value)}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -219,9 +212,7 @@ export function DiscoveryRadiosView({
           )}
 
           {radioType === 'style' && (
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">
-              Style ou genre
-              <select
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">{tr('Style ou genre')}<select
                 value={selectedStyle}
                 onChange={(e) => setSelectedStyle(e.target.value)}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -236,16 +227,14 @@ export function DiscoveryRadiosView({
           )}
 
           {radioType === 'decade' && (
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[180px]">
-              Décennie
-              <select
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[180px]">{tr('Décennie')}<select
                 value={selectedDecade}
                 onChange={(e) => setSelectedDecade(e.target.value)}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
               >
                 {facets?.decades.map((d) => (
                   <option key={d.decade} value={d.decade}>
-                    {d.label} ({d.track_count})
+                    {trServer(d.label)} ({d.track_count})
                   </option>
                 ))}
               </select>
@@ -254,9 +243,7 @@ export function DiscoveryRadiosView({
 
           {radioType === 'period' && (
             <>
-              <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-28">
-                Année début
-                <input
+              <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-28">{tr('Année début')}<input
                   type="number"
                   min={1900}
                   max={2035}
@@ -265,9 +252,7 @@ export function DiscoveryRadiosView({
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm tabular-nums text-slate-900 dark:text-slate-100"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-28">
-                Année fin
-                <input
+              <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-28">{tr('Année fin')}<input
                   type="number"
                   min={1900}
                   max={2035}
@@ -280,25 +265,21 @@ export function DiscoveryRadiosView({
           )}
 
           {radioType === 'mood' && (
-            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">
-              Ambiance (métadonnées réelles uniquement)
-              <select
+            <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 min-w-[220px]">{tr('Ambiance (métadonnées réelles uniquement)')}<select
                 value={selectedMood}
                 onChange={(e) => setSelectedMood(e.target.value)}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm capitalize text-slate-900 dark:text-slate-100"
               >
                 {facets?.moods.map((m) => (
                   <option key={m.name} value={m.name}>
-                    {m.name} ({m.track_count})
+                    {trServer(m.name)} ({m.track_count})
                   </option>
                 ))}
               </select>
             </label>
           )}
 
-          <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">
-            Titres max
-            <input
+          <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 w-24">{tr('Titres max')}<input
               type="number"
               min={1}
               max={120}
@@ -313,9 +294,7 @@ export function DiscoveryRadiosView({
             disabled={creating}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
           >
-            {creating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
-            Générer la radio
-          </button>
+            {creating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}{tr('Générer la radio')}</button>
         </div>
       </form>
 
@@ -327,12 +306,10 @@ export function DiscoveryRadiosView({
               <div className="flex items-center gap-2">
                 <Radio className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
                 <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
-                  {activeRadio.name}
+                  {trServer(activeRadio.name)}
                 </h3>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                {activeRadio.tracks.length} piste{activeRadio.tracks.length > 1 ? 's' : ''} · mise à jour {formatDateTime(activeRadio.updated_at)}
-              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{trn(activeRadio.tracks.length, '{tracks} piste · mise à jour {updated_at}', '{tracks} pistes · mise à jour {updated_at}', { tracks: activeRadio.tracks.length, updated_at: formatDateTime(activeRadio.updated_at) })}</p>
               {activeRadio.explanation && activeRadio.explanation.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {activeRadio.explanation.map((line, i) => (
@@ -341,7 +318,7 @@ export function DiscoveryRadiosView({
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-[11px] font-medium text-teal-700 dark:text-teal-300"
                     >
                       <Sparkles className="w-3 h-3" />
-                      {line}
+                      {trServer(line)}
                     </span>
                   ))}
                 </div>
@@ -354,25 +331,19 @@ export function DiscoveryRadiosView({
                 onClick={() => onPlayAll(activeRadio.tracks, false, 'radio')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-xs font-semibold"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                Écouter
-              </button>
+                <Play className="w-3.5 h-3.5 fill-current" />{tr('Écouter')}</button>
               <button
                 type="button"
                 disabled={activeRadio.tracks.length === 0}
                 onClick={() => onPlayAll(activeRadio.tracks, true, 'radio')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
               >
-                <Shuffle className="w-3.5 h-3.5" />
-                Aléatoire
-              </button>
+                <Shuffle className="w-3.5 h-3.5" />{tr('Aléatoire')}</button>
             </div>
           </div>
 
           {activeRadio.tracks.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              Cette radio ne contient aucun titre éligible pour le moment.
-            </div>
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">{tr('Cette radio ne contient aucun titre éligible pour le moment.')}</div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {activeRadio.tracks.map((track, idx) => {
@@ -405,7 +376,7 @@ export function DiscoveryRadiosView({
                         {track.title}
                       </button>
                       <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {track.artist || 'Artiste inconnu'}
+                        {track.artist || tr('Artiste inconnu')}
                         {track.album ? ` · ${track.album}` : ''}
                       </p>
                     </div>
@@ -421,7 +392,7 @@ export function DiscoveryRadiosView({
                       className={`p-1.5 rounded-md ${
                         track.is_favorite ? 'text-rose-500' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                       }`}
-                      title="Favori"
+                      title={tr('Favori')}
                     >
                       <Heart className={`w-4 h-4 ${track.is_favorite ? 'fill-current' : ''}`} />
                     </button>
@@ -429,7 +400,7 @@ export function DiscoveryRadiosView({
                       type="button"
                       onClick={() => handleExclude(track)}
                       className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                      title="Exclure définitivement des radios"
+                      title={tr('Exclure définitivement des radios')}
                     >
                       <Ban className="w-4 h-4" />
                     </button>
@@ -440,17 +411,13 @@ export function DiscoveryRadiosView({
           )}
         </section>
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-          Aucune radio active. Choisissez un mode ci-dessus pour démarrer une session locale.
-        </div>
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500 dark:text-slate-400">{tr('Aucune radio active. Choisissez un mode ci-dessus pour démarrer une session locale.')}</div>
       )}
 
       {/* Recent radio sessions */}
       {recentRadios.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            Radios récentes
-          </h3>
+          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{tr('Radios récentes')}</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {recentRadios.map((r) => (
               <button
@@ -464,11 +431,9 @@ export function DiscoveryRadiosView({
                 }`}
               >
                 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {r.name}
+                  {trServer(r.name)}
                 </div>
-                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {r.tracks.length} pistes · {r.radio_type}
-                </div>
+                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">{tr('{tracks} pistes · {radio_type}', { tracks: r.tracks.length, radio_type: r.radio_type })}</div>
               </button>
             ))}
           </div>

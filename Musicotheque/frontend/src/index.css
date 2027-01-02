@@ -34,6 +34,42 @@
   --color-slate-500: #8493aa;
 }
 
+/* Accent colours: the whole interface uses the « teal » scale, which takes another hue here.
+   Every step keeps the contrast of the original one (checked by the accessibility tests). */
+:root {
+  --chart-fill: #0d9488;
+}
+
+:root[data-accent="blue"] {
+  --chart-fill: #3b78e0;
+  --color-teal-50: #eff6ff;
+  --color-teal-100: #dbeafe;
+  --color-teal-200: #bfdbfe;
+  --color-teal-300: #93c5fd;
+  --color-teal-400: #60a5fa;
+  --color-teal-500: #3b82f6;
+  --color-teal-600: #1d5fd1;
+  --color-teal-700: #1d4ed8;
+  --color-teal-800: #1e40af;
+  --color-teal-900: #1e3a8a;
+  --color-teal-950: #172554;
+}
+
+:root[data-accent="violet"] {
+  --chart-fill: #8b5cf6;
+  --color-teal-50: #f5f3ff;
+  --color-teal-100: #ede9fe;
+  --color-teal-200: #ddd6fe;
+  --color-teal-300: #c4b5fd;
+  --color-teal-400: #a78bfa;
+  --color-teal-500: #8b5cf6;
+  --color-teal-600: #6d3fd4;
+  --color-teal-700: #6025c0;
+  --color-teal-800: #5b21b6;
+  --color-teal-900: #4c1d95;
+  --color-teal-950: #2e1065;
+}
+
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -77,7 +113,7 @@ input[type="range"].mq-slider::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  background: #0d9488;
+  background: var(--chart-fill);
   border: 2px solid #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -98,5 +134,36 @@ input[type="range"].mq-slider:hover::-webkit-slider-thumb {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* Equalizer: native vertical range input (Chromium and Firefox), moved with the arrow keys too. */
+.mq-eq-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 1.25rem;
+  height: 9rem;
+}
+
+/* Access from a phone (see utils/phone.ts): what the server keeps for the computer is not offered. */
+.phone .computer-only {
+  display: none !important;
+}
+
+/* Below 16 px, iPhones zoom into a field as soon as it is touched. */
+.phone input:not([type="range"]),
+.phone select,
+.phone textarea {
+  font-size: 16px;
+}
+
+@media (pointer: coarse) {
+  input[type="range"].mq-slider {
+    height: 6px;
+  }
+
+  input[type="range"].mq-slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
   }
 }

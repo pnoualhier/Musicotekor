@@ -37,6 +37,12 @@ STANDARD_MOODS = [
     "découverte",
 ]
 
+# The interface also exists in English: « calm » in the personal tags means the same as « calme ».
+_ENGLISH_MOODS = {
+    "calm": "calme", "energetic": "énergique", "melancholic": "mélancolique", "festive": "festif",
+    "acoustic": "acoustique", "romantic": "romantique",
+}
+
 STANDARD_DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020]
 
 
@@ -48,6 +54,11 @@ def _parse_json_list(raw: str | None) -> list[Any]:
         return val if isinstance(val, list) else []
     except Exception:
         return []
+
+
+def _mood_words(raw: str | None) -> set[str]:
+    words = {str(x).lower() for x in _parse_json_list(raw)}
+    return words | {_ENGLISH_MOODS[w] for w in words if w in _ENGLISH_MOODS}
 
 
 def smart_shuffle_tracks(tracks: list[Track], *, seed_value: int | None = None, limit: int = 40) -> list[Track]:
@@ -204,7 +215,7 @@ def get_radio_facets(db: DatabaseManager) -> dict[str, Any]:
                 decades_count[(tr.year // 10) * 10] += 1
 
             pref = prefs.get(tr.id)
-            tags = {str(x).lower() for x in _parse_json_list(pref.mood_tags_json)} if pref else set()
+            tags = _mood_words(pref.mood_tags_json) if pref else set()
             genre_l = (tr.genre.name if tr.genre else "").lower()
             title_l = tr.title.lower()
             cmoods = track_c_moods.get(tr.id, set())
@@ -372,7 +383,7 @@ def create_radio_session(
             else:
                 for t in eligible:
                     pref = prefs.get(t.id)
-                    tags = {str(x).lower() for x in _parse_json_list(pref.mood_tags_json)} if pref else set()
+                    tags = _mood_words(pref.mood_tags_json) if pref else set()
                     genre_l = (t.genre.name if t.genre else "").lower()
                     title_l = t.title.lower()
                     if (

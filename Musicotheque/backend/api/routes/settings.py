@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from ...remote.gate import DEVICE_KEY
 from ..dependencies import AppServices, get_services
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -19,6 +20,7 @@ ALLOWED_TOP_LEVEL_KEYS = {
     "watcher",
     "player",
     "general",
+    "appearance",
 }
 
 
@@ -35,10 +37,14 @@ class SettingsUpdateRequest(BaseModel):
     watcher: dict[str, Any] | None = None
     player: dict[str, Any] | None = None
     general: dict[str, Any] | None = None
+    appearance: dict[str, Any] | None = None
 
 
 @router.get("")
-def get_settings(services: AppServices = Depends(get_services)):
+def get_settings(request: Request, services: AppServices = Depends(get_services)):
+    if request.scope.get(DEVICE_KEY) is not None:  # a phone: only what its display needs, no folder of the computer
+        shown = services.config.get_all()
+        return {"config_path": "", "settings": {"general": {"language": shown["general"]["language"]}, "appearance": shown["appearance"]}}
     return {
         "config_path": str(services.config.path),
         "settings": services.config.get_all(),
@@ -69,6 +75,8 @@ def update_settings(payload: SettingsUpdateRequest, services: AppServices = Depe
             services.player.set_repeat_mode(patch["player"]["repeat_mode"])
         if AUDIO_SETTINGS & patch["player"].keys():
             services.player.refresh_audio_settings()
+        if {"eq_enabled", "eq_bands"} & patch["player"].keys():
+            services.player.refresh_equalizer()
 
     # Restart/stop watcher if watcher.enabled changed.
     if "watcher" in patch and "enabled" in patch["watcher"]:

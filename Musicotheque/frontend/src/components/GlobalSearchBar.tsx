@@ -1,3 +1,4 @@
+import { tr, trn } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Disc3, Mic2, Music2, Play, Search, X } from 'lucide-react';
 import { api } from '../services/api';
@@ -129,8 +130,8 @@ export function GlobalSearchBar({
               onShowAllResults(query.trim());
             }
           }}
-          placeholder="Rechercher dans la bibliothèque et Culture…"
-          aria-label="Recherche globale"
+          placeholder={tr('Rechercher dans la bibliothèque et Culture…')}
+          aria-label={tr('Recherche globale')}
           className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#151922] pl-9 pr-8 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/60"
         />
         {query && (
@@ -143,7 +144,7 @@ export function GlobalSearchBar({
               setAlbums([]);
               setCulture(null);
             }}
-            aria-label="Effacer la recherche"
+            aria-label={tr('Effacer la recherche')}
             className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 absolute right-2"
           >
             <X className="w-3.5 h-3.5" />
@@ -154,24 +155,20 @@ export function GlobalSearchBar({
       {open && query.trim() && (
         <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#151922] shadow-xl overflow-hidden max-h-[70vh] overflow-y-auto">
           {loading ? (
-            <p className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">Recherche en cours…</p>
+            <p className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">{tr('Recherche en cours…')}</p>
           ) : !hasResults ? (
-            <p className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
-              Aucun résultat pour « {query.trim()} ».
-            </p>
+            <p className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">{tr('Aucun résultat pour « {v} ».', { v: query.trim() })}</p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {tracks.length > 0 && (
                 <div className="py-1.5">
-                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Bibliothèque locale · Morceaux
-                  </p>
-                  {tracks.map((tr) => (
+                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('Bibliothèque locale · Morceaux')}</p>
+                  {tracks.map((track) => (
                     <button
-                      key={tr.id}
+                      key={track.id}
                       type="button"
                       onClick={() => {
-                        onPlayTrack(tr, tracks);
+                        onPlayTrack(track, tracks);
                         setOpen(false);
                       }}
                       className="w-full flex items-center justify-between gap-3 px-4 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60"
@@ -180,16 +177,16 @@ export function GlobalSearchBar({
                         <Play className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
                         <span className="min-w-0">
                           <span className="block text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                            {tr.title}
+                            {track.title}
                           </span>
                           <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">
-                            {tr.artist || 'Artiste inconnu'}
-                            {tr.album ? ` · ${tr.album}` : ''}
+                            {track.artist || tr('Artiste inconnu')}
+                            {track.album ? ` · ${track.album}` : ''}
                           </span>
                         </span>
                       </span>
                       <span className="text-xs font-mono-tabular text-slate-400 shrink-0">
-                        {formatDuration(tr.duration_seconds)}
+                        {formatDuration(track.duration_seconds)}
                       </span>
                     </button>
                   ))}
@@ -198,9 +195,7 @@ export function GlobalSearchBar({
 
               {artists.length > 0 && (
                 <div className="py-1.5">
-                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Bibliothèque locale · Artistes
-                  </p>
+                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('Bibliothèque locale · Artistes')}</p>
                   {artists.map((ar) => (
                     <button
                       key={ar.id}
@@ -216,7 +211,7 @@ export function GlobalSearchBar({
                         <span className="text-sm text-slate-900 dark:text-slate-100 truncate">{ar.name}</span>
                       </span>
                       <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        {ar.track_count} {ar.track_count > 1 ? 'titres' : 'titre'}
+                        {trn(ar.track_count, '{n} titre', '{n} titres', { n: ar.track_count })}
                       </span>
                     </button>
                   ))}
@@ -225,9 +220,7 @@ export function GlobalSearchBar({
 
               {albums.length > 0 && (
                 <div className="py-1.5">
-                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Bibliothèque locale · Albums
-                  </p>
+                  <p className="px-4 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr('Bibliothèque locale · Albums')}</p>
                   {albums.map((al) => (
                     <button
                       key={al.id}
@@ -255,9 +248,7 @@ export function GlobalSearchBar({
 
               {hasCultureResults && culture && (
                 <div className="py-1.5 bg-slate-50/60 dark:bg-slate-900/40">
-                  <p className="px-4 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Catalogue culturel · Chansonor
-                  </p>
+                  <p className="px-4 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400">{tr('Catalogue culturel · Chansonor')}</p>
                   {culture.songs.map((sg) => (
                     <button
                       key={`cs-${sg.id}`}
@@ -286,7 +277,7 @@ export function GlobalSearchBar({
                             : 'text-slate-400'
                         }`}
                       >
-                        {sg.has_local ? 'En local' : 'Catalogue'}
+                        {sg.has_local ? tr('En local') : tr('Catalogue')}
                       </span>
                     </button>
                   ))}
@@ -304,7 +295,7 @@ export function GlobalSearchBar({
                         <Mic2 className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
                         <span className="text-sm text-slate-900 dark:text-slate-100 truncate">{ar.name}</span>
                       </span>
-                      <span className="text-[11px] text-slate-400 shrink-0">Fiche artiste</span>
+                      <span className="text-[11px] text-slate-400 shrink-0">{tr('Fiche artiste')}</span>
                     </button>
                   ))}
                   {culture.albums.map((al) => (
@@ -324,7 +315,7 @@ export function GlobalSearchBar({
                           {al.artist_name ? ` · ${al.artist_name}` : ''}
                         </span>
                       </span>
-                      <span className="text-[11px] text-slate-400 shrink-0">Album culturel</span>
+                      <span className="text-[11px] text-slate-400 shrink-0">{tr('Album culturel')}</span>
                     </button>
                   ))}
                   {culture.articles.map((art) => (
@@ -341,7 +332,7 @@ export function GlobalSearchBar({
                         <BookOpen className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
                         <span className="text-sm text-slate-900 dark:text-slate-100 truncate">{art.title}</span>
                       </span>
-                      <span className="text-[11px] text-slate-400 shrink-0">Article</span>
+                      <span className="text-[11px] text-slate-400 shrink-0">{tr('Article')}</span>
                     </button>
                   ))}
                 </div>
@@ -354,9 +345,7 @@ export function GlobalSearchBar({
                   setOpen(false);
                 }}
                 className="w-full px-4 py-2 text-center text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-              >
-                Voir tous les résultats locaux pour « {query.trim()} »
-              </button>
+              >{tr('Voir tous les résultats locaux pour « {v} »', { v: query.trim() })}</button>
             </div>
           )}
         </div>

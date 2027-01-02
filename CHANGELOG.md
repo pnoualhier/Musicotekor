@@ -6,6 +6,58 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ---
 
+> Les trois sections « Non publié » ci-dessous formeront la prochaine version. La dernière publiée est la **1.0.2**.
+
+## [Non publié] — 📱 Accès depuis le téléphone
+
+#### ✨ Ajouté
+- **Écouter depuis un téléphone** du même réseau Wi-Fi, ou s'en servir de télécommande. Désactivé par défaut ; association par QR code ou par code ; actions limitées. Voir [`docs/PHONE_ACCESS.md`](docs/PHONE_ACCESS.md).
+- **« Écouter ici »** : le son passe de l'ordinateur au téléphone, avec la même file et le même historique. Il revient sur l'ordinateur, en pause, si la page se ferme.
+- **Téléphones associés** : liste dans les Paramètres, retrait immédiat.
+- **Affichage adapté aux écrans étroits** : menu repliable, barre de lecture compacte, listes sans débordement.
+
+#### 🐛 Corrigé
+- Le navigateur pouvait garder une ancienne page d'entrée après une mise à jour.
+- Une page qui ne répondait plus pouvait retarder les autres.
+
+#### 🔒 Sécurité
+- Le serveur habituel reste sur `127.0.0.1`. L'accès passe par une seconde entrée, port 8766, ouverte seulement s'il est activé. Échanges non chiffrés : à réserver à un réseau de confiance.
+
+#### ⚠️ Pas encore essayé
+- Un vrai téléphone, un iPhone, l'écoute écran verrouillé.
+
+#### 📝 Documentation
+- Point de reprise et liste complète des étapes suivantes dans [`CONTEXT.md`](CONTEXT.md#6--ce-quil-reste-à-faire) ; README complété.
+- Conseil corrigé : si le port 8765 est occupé, utiliser 8770, car 8766 sert au téléphone.
+
+---
+
+## [Non publié] — 🎛️ Phase 3
+
+#### ✨ Ajouté
+- **Égaliseur** 10 bandes avec profils (VLC, mpv, FFplay). À plat ou désactivé, aucun filtre n'est posé.
+- **Playlists intelligentes** : 22 critères, comparaisons, ET, OU, groupes, tri, limite jusqu'à 5 000, aperçu pendant la saisie.
+- **Étoiles, tags personnels et annotations**, sur un morceau ou une sélection. Jamais écrits dans les fichiers audio.
+- **Statistiques et historique** : période libre, recherche, tri, export CSV et JSON.
+- **Apparence** : thème du système, trois couleurs, taille, densité, colonnes.
+- **Anglais** : interface, messages, exports et menus de la fenêtre.
+- **Son dans le navigateur** : nouveau moteur au choix, avec la même file et le même historique.
+- **MPRIS** : ramener la fenêtre (`Raise`) et liste des morceaux autour de celui en cours (`TrackList`).
+
+#### 🐛 Corrigé
+- Un morceau présent deux fois dans la file la faisait tourner en boucle.
+- Le thème était oublié à chaque fermeture de la fenêtre de bureau.
+- Dates affichées avec 1 h ou 2 h de retard ; écoutes d'après minuit comptées la veille.
+- Le volume affiché pouvait revenir à une ancienne valeur.
+- Des règles de playlist illisibles sélectionnaient toute la bibliothèque.
+- Une valeur `NaN` envoyée à l'API donnait une erreur 500.
+- Les tags modifiés du morceau en cours n'apparaissaient pas dans le lecteur.
+
+#### 🗄️ Base de données
+- Migration **008** (un cache sur la présence de paroles). Sauvegarde automatique avant la mise à jour.
+
+Rapport : [`docs/PHASE_3_FINAL_REPORT.md`](docs/PHASE_3_FINAL_REPORT.md).
+
 ## [Non publié] — 🎚️ Phase 2
 
 #### ✨ Ajouté

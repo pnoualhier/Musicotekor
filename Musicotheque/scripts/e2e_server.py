@@ -80,6 +80,9 @@ def main() -> None:
         app = backend_main.create_app(
             config_path=tmp / "config.json", db_path=database, preferred_engine="null", start_watcher=False
         )
+        # Phones come through another port (e2e/phone.spec.ts); closed until the test opens it.
+        phone_port = int(os.environ.get("E2E_PORT", "18765")) + 1000
+        app.state.services.config.update({"remote": {"port": phone_port}})
         if not count:
             library = app.state.services.library
             library.db.initialize()

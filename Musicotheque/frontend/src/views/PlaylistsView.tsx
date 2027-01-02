@@ -1,3 +1,4 @@
+import { tr, trn, trServer } from '../i18n';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, FileDown, FileUp, Pencil, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
 import { PlaylistExportDialog } from '../components/PlaylistExportDialog';
@@ -5,6 +6,7 @@ import { PlaylistImportDialog } from '../components/PlaylistImportDialog';
 import { TrackTable } from '../components/TrackTable';
 import { api } from '../services/api';
 import type { PlaylistDetail, PlaylistSummary, Track } from '../types/musicotheque';
+import { useRevealDetail } from '../utils/useRevealDetail';
 
 interface PlaylistsViewProps {
   playlists: PlaylistSummary[];
@@ -36,6 +38,7 @@ export function PlaylistsView({
   onNotify,
 }: PlaylistsViewProps) {
   const [selectedId, setSelectedId] = useState<number | null>(initialPlaylistId);
+  const detailRef = useRevealDetail(selectedId);
   const listedIdsRef = useRef<Set<number>>(new Set());
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
   const [newName, setNewName] = useState('');
@@ -81,7 +84,7 @@ export function PlaylistsView({
         }
       })
       .catch((err) => {
-        if (!cancelled) onNotify('error', 'Erreur chargement playlist', err instanceof Error ? err.message : undefined);
+        if (!cancelled) onNotify('error', tr('Erreur chargement playlist'), err instanceof Error ? err.message : undefined);
       });
     return () => {
       cancelled = true;
@@ -97,9 +100,9 @@ export function PlaylistsView({
       setNewName('');
       setSelectedId(created.id);
       onPlaylistsChanged();
-      onNotify('success', 'Playlist créée', created.name);
+      onNotify('success', tr('Playlist créée'), created.name);
     } catch (err) {
-      onNotify('error', 'Création impossible', err instanceof Error ? err.message : undefined);
+      onNotify('error', tr('Création impossible'), err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -112,9 +115,9 @@ export function PlaylistsView({
       onPlaylistsChanged();
       const updated = await api.getPlaylistDetail(detail.id);
       setDetail(updated);
-      onNotify('success', 'Playlist mise à jour', updated.name);
+      onNotify('success', tr('Playlist mise à jour'), updated.name);
     } catch (err) {
-      onNotify('error', 'Modification impossible', err instanceof Error ? err.message : undefined);
+      onNotify('error', tr('Modification impossible'), err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -123,9 +126,9 @@ export function PlaylistsView({
       await api.deletePlaylist(playlistId);
       setConfirmDeleteId(null);
       onPlaylistsChanged();
-      onNotify('info', 'Playlist supprimée', 'Aucun fichier audio n’a été supprimé.');
+      onNotify('info', tr('Playlist supprimée'), tr('Aucun fichier audio n’a été supprimé.'));
     } catch (err) {
-      onNotify('error', 'Suppression impossible', err instanceof Error ? err.message : undefined);
+      onNotify('error', tr('Suppression impossible'), err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -137,7 +140,7 @@ export function PlaylistsView({
       setDetail(updated);
       onPlaylistsChanged();
     } catch (err) {
-      onNotify('error', 'Retrait impossible', err instanceof Error ? err.message : undefined);
+      onNotify('error', tr('Retrait impossible'), err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -155,7 +158,7 @@ export function PlaylistsView({
       const updated = await api.getPlaylistDetail(detail.id);
       setDetail(updated);
     } catch (err) {
-      onNotify('error', 'Réorganisation impossible', err instanceof Error ? err.message : undefined);
+      onNotify('error', tr('Réorganisation impossible'), err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -165,21 +168,15 @@ export function PlaylistsView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Playlists
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Playlists locales enregistrées dans SQLite. La suppression d&apos;une playlist ne modifie jamais vos fichiers audio.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{tr('Playlists')}</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{tr('Playlists locales enregistrées dans SQLite. La suppression d\'une playlist ne modifie jamais vos fichiers audio.')}</p>
         </div>
         <button
           type="button"
           onClick={() => setImporting(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+          className="computer-only inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
         >
-          <FileUp className="w-3.5 h-3.5" />
-          Importer…
-        </button>
+          <FileUp className="w-3.5 h-3.5" />{tr('Importer…')}</button>
       </div>
 
       {importing && (
@@ -190,8 +187,8 @@ export function PlaylistsView({
             onPlaylistsChanged();
             onNotify(
               'success',
-              `Playlist importée : ${report.name}`,
-              `${report.matched} morceau(x) sur ${report.total_entries}`
+              tr('Playlist importée : {name}', { name: report.name }),
+              tr('{matched} morceau(x) sur {total_entries}', { matched: report.matched, total_entries: report.total_entries })
             );
           }}
         />
@@ -203,8 +200,8 @@ export function PlaylistsView({
           onExported={(path, _exported, skipped) =>
             onNotify(
               'success',
-              'Playlist exportée',
-              skipped > 0 ? `${path} (${skipped} morceau(x) au nom incompatible ignoré(s))` : path
+              tr('Playlist exportée'),
+              skipped > 0 ? tr('{path} ({skipped} morceau(x) au nom incompatible ignoré(s))', { path, skipped }) : path
             )
           }
         />
@@ -212,18 +209,18 @@ export function PlaylistsView({
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-6 items-start">
         <div className="rounded-lg border border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#12151C] overflow-hidden">
-          <form onSubmit={handleCreate} className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex gap-1.5">
+          <form onSubmit={handleCreate} className="computer-only p-2.5 border-b border-slate-200 dark:border-slate-800 flex gap-1.5">
             <input
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nouvelle playlist…"
+              placeholder={tr('Nouvelle playlist…')}
               className="flex-1 min-w-0 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#181C25] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
             />
             <button
               type="submit"
               disabled={!newName.trim()}
-              aria-label="Créer une playlist"
+              aria-label={tr('Créer une playlist')}
               className="p-1.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 disabled:opacity-40"
             >
               <Plus className="w-4 h-4" />
@@ -232,9 +229,7 @@ export function PlaylistsView({
 
           <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
             {playlists.length === 0 ? (
-              <p className="px-4 py-8 text-xs text-slate-500 dark:text-slate-400 text-center">
-                Aucune playlist pour le moment.
-              </p>
+              <p className="px-4 py-8 text-xs text-slate-500 dark:text-slate-400 text-center">{tr('Aucune playlist pour le moment.')}</p>
             ) : (
               playlists.map((pl) => {
                 const active = pl.id === selectedId;
@@ -255,7 +250,7 @@ export function PlaylistsView({
                   >
                     <p className="text-sm font-medium truncate">{pl.name}</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                      {pl.track_count} {pl.track_count > 1 ? 'morceaux' : 'morceau'}
+                      {trn(pl.track_count, '{n} morceau', '{n} morceaux', { n: pl.track_count })}
                     </p>
                   </button>
                 );
@@ -264,7 +259,7 @@ export function PlaylistsView({
           </div>
         </div>
 
-        <div className="space-y-4 min-w-0">
+        <div ref={detailRef} className="space-y-4 min-w-0 scroll-mt-4">
           {detail ? (
             <>
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -280,7 +275,7 @@ export function PlaylistsView({
                       type="text"
                       value={editDesc}
                       onChange={(e) => setEditDesc(e.target.value)}
-                      placeholder="Description optionnelle…"
+                      placeholder={tr('Description optionnelle…')}
                       className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181C25] px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300"
                     />
                     <div className="flex items-center gap-2">
@@ -288,17 +283,13 @@ export function PlaylistsView({
                         type="submit"
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-teal-600 text-white text-xs font-semibold"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        Enregistrer
-                      </button>
+                        <Check className="w-3.5 h-3.5" />{tr('Enregistrer')}</button>
                       <button
                         type="button"
                         onClick={() => setEditing(false)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300"
                       >
-                        <X className="w-3.5 h-3.5" />
-                        Annuler
-                      </button>
+                        <X className="w-3.5 h-3.5" />{tr('Annuler')}</button>
                     </div>
                   </form>
                 ) : (
@@ -307,10 +298,10 @@ export function PlaylistsView({
                       {detail.name}
                     </h2>
                     {detail.description && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{detail.description}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{trServer(detail.description)}</p>
                     )}
                     <p className="text-xs text-slate-400 dark:text-slate-500 tabular-nums mt-1">
-                      {tracks.length} {tracks.length > 1 ? 'morceaux' : 'morceau'}
+                      {trn(tracks.length, '{n} morceau', '{n} morceaux', { n: tracks.length })}
                     </p>
                   </div>
                 )}
@@ -322,33 +313,27 @@ export function PlaylistsView({
                     onClick={() => onPlayAll(tracks, false)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
                   >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    Lire
-                  </button>
+                    <Play className="w-3.5 h-3.5 fill-current" />{tr('Lire')}</button>
                   <button
                     type="button"
                     disabled={tracks.length === 0}
                     onClick={() => onPlayAll(tracks, true)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
-                    <Shuffle className="w-3.5 h-3.5" />
-                    Aléatoire
-                  </button>
+                    <Shuffle className="w-3.5 h-3.5" />{tr('Aléatoire')}</button>
                   <button
                     type="button"
                     disabled={tracks.length === 0}
                     onClick={() => setExporting(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                    className="computer-only inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                   >
-                    <FileDown className="w-3.5 h-3.5" />
-                    Exporter…
-                  </button>
+                    <FileDown className="w-3.5 h-3.5" />{tr('Exporter…')}</button>
                   {!editing && (
                     <button
                       type="button"
                       onClick={() => setEditing(true)}
-                      aria-label="Renommer"
-                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      aria-label={tr('Renommer')}
+                      className="computer-only p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -359,23 +344,19 @@ export function PlaylistsView({
                         type="button"
                         onClick={() => handleDelete(detail.id)}
                         className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold whitespace-nowrap"
-                      >
-                        Confirmer
-                      </button>
+                      >{tr('Confirmer')}</button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs whitespace-nowrap"
-                      >
-                        Annuler
-                      </button>
+                      >{tr('Annuler')}</button>
                     </div>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(detail.id)}
-                      aria-label="Supprimer la playlist"
-                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800"
+                      aria-label={tr('Supprimer la playlist')}
+                      className="computer-only p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -394,15 +375,13 @@ export function PlaylistsView({
                 onOpenPlaylistPicker={onOpenPlaylistPicker}
                 onRemoveFromPlaylist={handleRemoveTrack}
                 onMoveInPlaylist={handleMove}
-                emptyTitle="Playlist vide"
-                emptyDescription="Utilisez le menu d'un morceau dans votre bibliothèque pour l'ajouter ici."
+                emptyTitle={tr('Playlist vide')}
+                emptyDescription={tr('Utilisez le menu d\'un morceau dans votre bibliothèque pour l\'ajouter ici.')}
               />
             </>
           ) : (
             <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-800 py-14 text-center">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Créez ou sélectionnez une playlist
-              </p>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{tr('Créez ou sélectionnez une playlist')}</p>
             </div>
           )}
         </div>

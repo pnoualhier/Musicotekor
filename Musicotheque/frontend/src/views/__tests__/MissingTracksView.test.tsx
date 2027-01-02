@@ -12,7 +12,7 @@ const missing = (id: number, entries = 0): MissingTrack => ({
 });
 const preview = (patch: Partial<PurgePreview> = {}): PurgePreview => ({
   requested: 2, purgeable: 1, found_again: 0, kept_in_playlists: 1, refused: 0,
-  consequences: { playlist_entries: 0, playlists: [], history_entries: 3, culture_links: 0, favorites: 0 }, ...patch,
+  consequences: { playlist_entries: 0, playlists: [], history_entries: 3, culture_links: 0, favorites: 0, personal: 2 }, ...patch,
 });
 
 describe('fichiers absents', () => {

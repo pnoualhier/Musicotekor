@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Disc3 } from 'lucide-react';
 import { getAlbumCoverUrl } from '../services/api';
@@ -41,7 +42,7 @@ export function AlbumArtwork({ albumId, title, subtitle, size = 'sm', className 
         className={`relative shrink-0 overflow-hidden flex items-center justify-center font-semibold text-white/90 select-none ${SIZE_CLASSES[size]} ${className}`}
         style={{ background: `linear-gradient(135deg, ${fromColor}, ${toColor})` }}
         role="img"
-        aria-label={title ? `Pochette ${title}` : 'Sans pochette'}
+        aria-label={title ? tr('Pochette {title}', { title }) : tr('Sans pochette')}
       >
         {size === 'xs' || size === 'sm' || size === 'md' ? (
           <Disc3 className="w-1/2 h-1/2 opacity-80" strokeWidth={1.6} />
@@ -58,7 +59,7 @@ export function AlbumArtwork({ albumId, title, subtitle, size = 'sm', className 
   return (
     <img
       src={coverUrl}
-      alt={title ? `Pochette de ${title}` : 'Pochette album'}
+      alt={title ? tr('Pochette de {title}', { title }) : tr('Pochette album')}
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => {

@@ -1,3 +1,5 @@
+import { tr } from '../../i18n';
+import { percent } from '../../utils/format';
 import { useEffect, useState } from 'react';
 import { Check, Download, GitCompare, Link2, RefreshCw, Trash2, X } from 'lucide-react';
 import { api } from '../../services/api';
@@ -19,12 +21,12 @@ interface CultureMatchesViewProps {
 }
 
 const FILTERS: Array<{ id: string; label: string }> = [
-  { id: 'all', label: 'Tous' },
-  { id: 'ambiguous', label: 'Ambigus' },
-  { id: 'probable', label: 'Probables' },
-  { id: 'certain', label: 'Certains' },
-  { id: 'manual_confirmed', label: 'Confirmés' },
-  { id: 'manual_rejected', label: 'Rejetés' },
+  { id: 'all', label: tr('Tous') },
+  { id: 'ambiguous', label: tr('Ambigus') },
+  { id: 'probable', label: tr('Probables') },
+  { id: 'certain', label: tr('Certains') },
+  { id: 'manual_confirmed', label: tr('Confirmés') },
+  { id: 'manual_rejected', label: tr('Rejetés') },
 ];
 
 const BADGE_MAP: Record<CultureMatchRow['confidence_level'], string> = {
@@ -36,11 +38,11 @@ const BADGE_MAP: Record<CultureMatchRow['confidence_level'], string> = {
 };
 
 const LABEL_MAP: Record<CultureMatchRow['confidence_level'], string> = {
-  certain: 'Certain',
-  probable: 'Probable',
-  ambiguous: 'Ambigu',
-  manual_confirmed: 'Validé',
-  manual_rejected: 'Rejeté',
+  certain: tr('Certain'),
+  probable: tr('Probable'),
+  ambiguous: tr('Ambigu'),
+  manual_confirmed: tr('Validé'),
+  manual_rejected: tr('Rejeté'),
 };
 
 export function CultureMatchesView({
@@ -88,7 +90,7 @@ export function CultureMatchesView({
         }
       })
       .catch((err) => {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Erreur chargement correspondances');
+        if (!cancelled) onError(err instanceof Error ? err.message : tr('Erreur chargement correspondances'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -147,20 +149,20 @@ export function CultureMatchesView({
   const handleDecision = async (linkId: number, level: 'manual_confirmed' | 'manual_rejected') => {
     try {
       await cultureApi.updateMatch(linkId, level);
-      onNotify('success', level === 'manual_confirmed' ? 'Lien confirmé' : 'Lien rejeté');
+      onNotify('success', level === 'manual_confirmed' ? tr('Lien confirmé') : tr('Lien rejeté'));
       onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur mise à jour lien');
+      onError(err instanceof Error ? err.message : tr('Erreur mise à jour lien'));
     }
   };
 
   const handleDelete = async (linkId: number) => {
     try {
       await cultureApi.deleteMatch(linkId);
-      onNotify('info', 'Lien supprimé');
+      onNotify('info', tr('Lien supprimé'));
       onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur suppression lien');
+      onError(err instanceof Error ? err.message : tr('Erreur suppression lien'));
     }
   };
 
@@ -175,7 +177,7 @@ export function CultureMatchesView({
         versionLabel.trim() || undefined,
         notes.trim() || undefined
       );
-      onNotify('success', 'Lien manuel créé', `${selectedSong.title} ↔ ${selectedTrack.title}`);
+      onNotify('success', tr('Lien manuel créé'), `${selectedSong.title} ↔ ${selectedTrack.title}`);
       setSelectedSong(null);
       setSelectedTrack(null);
       setSongQuery('');
@@ -184,7 +186,7 @@ export function CultureMatchesView({
       setNotes('');
       onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Création du lien impossible');
+      onError(err instanceof Error ? err.message : tr('Création du lien impossible'));
     } finally {
       setSavingLink(false);
     }
@@ -197,18 +199,10 @@ export function CultureMatchesView({
       {/* Import & matching actions */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Import Chansonor et rapprochement local
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Les liens validés ou rejetés manuellement sont préservés lors des réanalyses automatiques.
-            Les correspondances ambiguës ne sont jamais confirmées automatiquement.
-          </p>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Import Chansonor et rapprochement local')}</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Les liens validés ou rejetés manuellement sont préservés lors des réanalyses automatiques. Les correspondances ambiguës ne sont jamais confirmées automatiquement.')}</p>
           {last && (
-            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums pt-1">
-              Dernier import : {last.inserted} ajouté(s) · {last.updated} mis à jour · {last.unchanged} inchangé(s)
-              · {last.incomplete} incomplet(s) · {last.rejected} rejeté(s)
-            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums pt-1">{tr('Dernier import : {inserted} ajouté(s) · {updated} mis à jour · {unchanged} inchangé(s) · {incomplete} incomplet(s) · {rejected} rejeté(s)', { inserted: last.inserted, updated: last.updated, unchanged: last.unchanged, incomplete: last.incomplete, rejected: last.rejected })}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -219,7 +213,7 @@ export function CultureMatchesView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60"
           >
             <GitCompare className={`w-3.5 h-3.5 ${matching ? 'animate-spin' : ''}`} />
-            {matching ? 'Analyse…' : 'Relancer le matching'}
+            {matching ? tr('Analyse…') : tr('Relancer le matching')}
           </button>
           <button
             type="button"
@@ -228,7 +222,7 @@ export function CultureMatchesView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-medium"
           >
             {importing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            {importing ? 'Import…' : 'Réimporter Chansonor'}
+            {importing ? tr('Import…') : tr('Réimporter Chansonor')}
           </button>
         </div>
       </div>
@@ -240,15 +234,11 @@ export function CultureMatchesView({
       >
         <div className="flex items-center gap-2">
           <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Associer manuellement une chanson culturelle à un fichier local
-          </h3>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Associer manuellement une chanson culturelle à un fichier local')}</h3>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5 relative">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Chanson culturelle (Chansonor)
-            </label>
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">{tr('Chanson culturelle (Chansonor)')}</label>
             <input
               type="search"
               value={songQuery}
@@ -256,7 +246,7 @@ export function CultureMatchesView({
                 setSongQuery(e.target.value);
                 setSelectedSong(null);
               }}
-              placeholder="Rechercher une œuvre…"
+              placeholder={tr('Rechercher une œuvre…')}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F1218] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
             />
             {songCandidates.length > 0 && !selectedSong && (
@@ -281,9 +271,7 @@ export function CultureMatchesView({
           </div>
 
           <div className="space-y-1.5 relative">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Fichier audio local (Musicothèque)
-            </label>
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">{tr('Fichier audio local (Musicothèque)')}</label>
             <input
               type="search"
               value={trackQuery}
@@ -291,7 +279,7 @@ export function CultureMatchesView({
                 setTrackQuery(e.target.value);
                 setSelectedTrack(null);
               }}
-              placeholder="Rechercher un fichier local…"
+              placeholder={tr('Rechercher un fichier local…')}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F1218] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
             />
             {trackCandidates.length > 0 && !selectedTrack && (
@@ -318,26 +306,22 @@ export function CultureMatchesView({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Version (optionnel)
-            </label>
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">{tr('Version (optionnel)')}</label>
             <input
               type="text"
               value={versionLabel}
               onChange={(e) => setVersionLabel(e.target.value)}
-              placeholder="Ex. Live, Remaster, Démo"
+              placeholder={tr('Ex. Live, Remaster, Démo')}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F1218] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Note (optionnel)
-            </label>
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">{tr('Note (optionnel)')}</label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Justification du rapprochement"
+              placeholder={tr('Justification du rapprochement')}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F1218] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
@@ -346,7 +330,7 @@ export function CultureMatchesView({
             disabled={!selectedSong || !selectedTrack || savingLink}
             className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-medium"
           >
-            {savingLink ? 'Enregistrement…' : 'Créer la liaison manuelle'}
+            {savingLink ? tr('Enregistrement…') : tr('Créer la liaison manuelle')}
           </button>
         </div>
       </form>
@@ -369,16 +353,14 @@ export function CultureMatchesView({
             </button>
           ))}
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{total} lien(s)</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{tr('{total} lien(s)', { total })}</span>
       </div>
 
       {/* List */}
       {loading ? (
-        <div className="p-6 text-sm text-slate-500">Chargement…</div>
+        <div className="p-6 text-sm text-slate-500">{tr('Chargement…')}</div>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">
-          Aucune correspondance dans cette catégorie.
-        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] p-8 text-sm text-slate-500 dark:text-slate-400">{tr('Aucune correspondance dans cette catégorie.')}</div>
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12161F] divide-y divide-slate-100 dark:divide-slate-800/80">
           {rows.map((row) => (
@@ -393,14 +375,14 @@ export function CultureMatchesView({
                     onClick={() => row.culture_song && onOpenSong(row.culture_song.id)}
                     className="font-semibold text-slate-900 dark:text-slate-100 hover:text-teal-600 dark:hover:text-teal-400 truncate"
                   >
-                    {row.culture_song?.title || `Chanson #${row.culture_song_id}`}
+                    {row.culture_song?.title || tr('Chanson #{culture_song_id}', { culture_song_id: row.culture_song_id })}
                   </button>
                   <span className="text-slate-400">↔</span>
                   <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {row.track?.title || `Piste #${row.track_id}`}
+                    {row.track?.title || tr('Piste #{track_id}', { track_id: row.track_id })}
                   </span>
                   <span className={`font-semibold ${BADGE_MAP[row.confidence_level]}`}>
-                    {LABEL_MAP[row.confidence_level]} ({Math.round(row.score * 100)} %)
+                    {LABEL_MAP[row.confidence_level]} ({percent(Math.round(row.score * 100))})
                   </span>
                 </div>
                 <p className="text-slate-500 dark:text-slate-400 truncate">
@@ -420,7 +402,7 @@ export function CultureMatchesView({
                   <button
                     type="button"
                     onClick={() => handleDecision(row.id, 'manual_confirmed')}
-                    aria-label="Confirmer"
+                    aria-label={tr('Confirmer')}
                     className="p-1.5 rounded bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/20"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -430,7 +412,7 @@ export function CultureMatchesView({
                   <button
                     type="button"
                     onClick={() => handleDecision(row.id, 'manual_rejected')}
-                    aria-label="Rejeter"
+                    aria-label={tr('Rejeter')}
                     className="p-1.5 rounded bg-amber-600/10 text-amber-700 dark:text-amber-400 hover:bg-amber-600/20"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -439,7 +421,7 @@ export function CultureMatchesView({
                 <button
                   type="button"
                   onClick={() => handleDelete(row.id)}
-                  aria-label="Supprimer le lien"
+                  aria-label={tr('Supprimer le lien')}
                   className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-500/10"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

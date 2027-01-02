@@ -99,7 +99,7 @@ describe('réglages audio', () => {
   });
 
   it('désactive ce que le moteur ne sait pas faire, avec une explication', () => {
-    render(<AudioSettings player={player} status={null} onChange={vi.fn()} engine={engine({ name: 'mpv', display_name: 'MPV', supports_crossfade: false })} />);
+    render(<AudioSettings onOpenEqualizer={vi.fn()} player={player} status={null} onChange={vi.fn()} engine={engine({ name: 'mpv', display_name: 'MPV', supports_crossfade: false })} />);
     expect(screen.getByLabelText('Fondu enchaîné')).toBeDisabled();
     expect(screen.getByLabelText('Enchaîner sans blanc')).toBeEnabled();
     expect(screen.getByText(/ne permet pas le fondu enchaîné/)).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('réglages audio', () => {
 
   it('enregistre la durée du fondu une seule fois, au relâchement', async () => {
     const onChange = vi.fn();
-    render(<AudioSettings player={player} status={null} onChange={onChange} engine={engine({})} />);
+    render(<AudioSettings onOpenEqualizer={vi.fn()} player={player} status={null} onChange={onChange} engine={engine({})} />);
     const slider = screen.getByLabelText('Durée du fondu');
     fireEvent.change(slider, { target: { value: '7' } });
     fireEvent.change(slider, { target: { value: '9' } });
@@ -121,7 +121,7 @@ describe('réglages audio', () => {
 
 describe('barre de lecture', () => {
   const handlers = () => ({
-    onToggleQueue: vi.fn(), onToggleLyrics: vi.fn(), onPlayPause: vi.fn(), onStop: vi.fn(), onNext: vi.fn(), onPrevious: vi.fn(),
+    onToggleQueue: vi.fn(), onToggleLyrics: vi.fn(), onOpenEqualizer: vi.fn(), onPlayPause: vi.fn(), onStop: vi.fn(), onNext: vi.fn(), onPrevious: vi.fn(),
     onSeek: vi.fn(), onVolumeChange: vi.fn(), onToggleMute: vi.fn(), onToggleShuffle: vi.fn(), onCycleRepeat: vi.fn(), onToggleFavorite: vi.fn(),
   });
 
@@ -130,7 +130,7 @@ describe('barre de lecture', () => {
     render(<PlayerBar status={makeStatus()} queueOpen={false} lyricsOpen {...h} />);
     for (const [name, spy] of [
       ['Pause', h.onPlayPause], ['Suivant', h.onNext], ['Précédent', h.onPrevious], ['Arrêt', h.onStop],
-      ['Couper le son', h.onToggleMute], ['Paroles', h.onToggleLyrics], ["File d'attente", h.onToggleQueue],
+      ['Couper le son', h.onToggleMute], ['Paroles', h.onToggleLyrics], ["File d'attente, 3 morceaux", h.onToggleQueue],
     ] as const) {
       await userEvent.click(screen.getByRole('button', { name }));
       expect(spy).toHaveBeenCalledTimes(1);

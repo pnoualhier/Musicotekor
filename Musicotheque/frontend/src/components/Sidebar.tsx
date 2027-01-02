@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import { tr } from '../i18n';
+import { isPhone } from '../utils/phone';
 import {
   BookOpen,
   Compass,
@@ -17,6 +20,9 @@ import {
 import type { NavSection, WatcherStatus } from '../types/musicotheque';
 
 interface SidebarProps {
+  /** Narrow screens: the menu covers the page when it is open. */
+  open?: boolean;
+  onClose?: () => void;
   activeSection: NavSection;
   onSelect: (section: NavSection) => void;
   theme: 'dark' | 'light';
@@ -29,21 +35,25 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
-  { id: 'home', label: 'Accueil', icon: Home },
-  { id: 'music', label: 'Toute la musique', icon: Music2 },
-  { id: 'artists', label: 'Artistes', icon: Mic2 },
-  { id: 'albums', label: 'Albums', icon: Disc3 },
-  { id: 'genres', label: 'Genres', icon: Tag },
-  { id: 'playlists', label: 'Playlists', icon: ListMusic },
-  { id: 'favorites', label: 'Favoris', icon: Heart },
-  { id: 'missing', label: 'Fichiers absents', icon: FileQuestion },
-  { id: 'culture', label: 'Culture', icon: BookOpen },
-  { id: 'discovery', label: 'Discovery', icon: Compass },
-  { id: 'settings', label: 'Paramètres', icon: Settings },
-  { id: 'system', label: 'Système', icon: Info },
+  { id: 'home', label: tr('Accueil'), icon: Home },
+  { id: 'music', label: tr('Toute la musique'), icon: Music2 },
+  { id: 'artists', label: tr('Artistes'), icon: Mic2 },
+  { id: 'albums', label: tr('Albums'), icon: Disc3 },
+  { id: 'genres', label: tr('Genres'), icon: Tag },
+  { id: 'playlists', label: tr('Playlists'), icon: ListMusic },
+  { id: 'favorites', label: tr('Favoris'), icon: Heart },
+  { id: 'missing', label: tr('Fichiers absents'), icon: FileQuestion },
+  { id: 'culture', label: tr('Culture'), icon: BookOpen },
+  { id: 'discovery', label: tr('Discovery'), icon: Compass },
+  { id: 'settings', label: tr('Paramètres'), icon: Settings },
+  { id: 'system', label: tr('Système'), icon: Info },
 ];
 
+const COMPUTER_ONLY = new Set<NavSection>(['missing', 'settings', 'system']);
+
 export function Sidebar({
+  open = false,
+  onClose,
   activeSection,
   onSelect,
   theme,
@@ -56,8 +66,24 @@ export function Sidebar({
 }: SidebarProps) {
   const watcherActiveCount = watcherStatus?.watched_locations.filter((w) => w.active).length ?? 0;
 
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const before = document.activeElement as HTMLElement | null;
+    menu.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose?.();
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      before?.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   return (
-    <aside className="w-60 shrink-0 flex flex-col border-r border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0F1218] select-none">
+    <>
+    {open && <div aria-hidden="true" onClick={onClose} className="md:hidden fixed inset-0 z-40 bg-slate-950/50" />}
+    <aside ref={menu} className={`${open ? 'flex' : 'hidden'} md:flex max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 w-60 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0F1218] select-none`}>
       <div className="px-5 h-16 flex items-center border-b border-slate-200/80 dark:border-slate-800/70">
         <button
           type="button"
@@ -68,8 +94,8 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Navigation principale">
-        {NAV_ITEMS.filter((item) => item.id !== 'missing' || missingCount > 0 || activeSection === 'missing').map((item) => {
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label={tr('Navigation principale')}>
+        {NAV_ITEMS.filter((item) => !(isPhone && COMPUTER_ONLY.has(item.id)) && (item.id !== 'missing' || missingCount > 0 || activeSection === 'missing')).map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           const count =
@@ -86,7 +112,7 @@ export function Sidebar({
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 max-md:py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
@@ -123,10 +149,10 @@ export function Sidebar({
             />
             <span className="truncate">
               {!wsConnected
-                ? 'Backend hors ligne'
+                ? tr('Backend hors ligne')
                 : watcherStatus?.running
-                  ? `Surveillance (${watcherActiveCount})`
-                  : 'Surveillance arrêtée'}
+                  ? tr('Surveillance ({watcherActiveCount})', { watcherActiveCount })
+                  : tr('Surveillance arrêtée')}
             </span>
           </span>
         </div>
@@ -138,17 +164,14 @@ export function Sidebar({
         >
           {theme === 'dark' ? (
             <>
-              <Sun className="w-3.5 h-3.5" />
-              Thème clair
-            </>
+              <Sun className="w-3.5 h-3.5" />{tr('Thème clair')}</>
           ) : (
             <>
-              <Moon className="w-3.5 h-3.5" />
-              Thème sombre
-            </>
+              <Moon className="w-3.5 h-3.5" />{tr('Thème sombre')}</>
           )}
         </button>
       </div>
     </aside>
+    </>
   );
 }

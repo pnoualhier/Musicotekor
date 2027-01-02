@@ -1,15 +1,19 @@
-"""Real-data musical statistics with lightweight SQLite caching."""
+"""Listening statistics, computed by SQLite from the recorded sessions, with a short cache.
+
+A session counts when it is significant (see ``history.compute_session_flags``) and when neither it nor its
+track was excluded by the user. Nothing is estimated: without any listen, every figure is zero.
+"""
 
 from __future__ import annotations
 
 import json
-from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload
+from sqlalchemy import Integer, and_, func, or_, select
+from sqlalchemy.orm import Session
 
+from ..core.personal import list_tags
 from ..database.database import DatabaseManager
 from ..database.models import (
     Album,
@@ -23,21 +27,10 @@ from ..database.models import (
     TrackDiscoveryPref,
     utcnow,
 )
+from . import periods
 
 CACHE_TTL_SECONDS = 30.0
-
-
-def _cutoff_for_period(period: str) -> datetime | None:
-    now = datetime.now(timezone.utc)
-    if period == "day":
-        return now - timedelta(days=1)
-    if period == "week":
-        return now - timedelta(days=7)
-    if period == "month":
-        return now - timedelta(days=30)
-    if period == "year":
-        return now - timedelta(days=365)
-    return None
+TOP = 10
 
 
 def _read_cache(db: DatabaseManager, key: str) -> dict[str, Any] | None:
@@ -67,304 +60,248 @@ def _write_cache(db: DatabaseManager, key: str, payload: dict[str, Any]) -> None
             row.computed_at = utcnow()
 
 
-def compute_discovery_stats(db: DatabaseManager, *, period: str = "all", use_cache: bool = True) -> dict[str, Any]:
-    """Compute general, listening, and discovery statistics strictly from local SQLite records."""
-    clean_period = period if period in {"day", "week", "month", "year", "all"} else "all"
-    cache_key = f"stats:{clean_period}"
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def counted_sessions() -> list[Any]:
+    """Conditions making a session count in the statistics (the query must join nothing for this)."""
+    hidden = select(TrackDiscoveryPref.track_id).where(TrackDiscoveryPref.exclude_from_stats.is_(True))
+    return [
+        ListeningHistory.is_significant.is_(True),
+        ListeningHistory.excluded_from_stats.is_(False),
+        ListeningHistory.track_id.not_in(hidden),
+    ]
+
+
+def _within(period: periods.Period) -> list[Any]:
+    out = []
+    if period.start is not None:
+        out.append(ListeningHistory.started_at >= period.start)
+    if period.end is not None:
+        out.append(ListeningHistory.started_at < period.end)
+    return out
+
+
+def _activity(session: Session, where: list[Any], period: periods.Period) -> dict[str, Any]:
+    first, last = session.execute(
+        select(func.min(ListeningHistory.started_at), func.max(ListeningHistory.started_at)).where(*where)
+    ).one()
+    if first is None:
+        return {"unit": None, "items": []}
+    now = utcnow()
+    begin = period.start or _utc(first)
+    finish = min(period.end - timedelta(seconds=1), now) if period.end else now
+    finish = max(finish, _utc(last))  # a clock set back must not hide a session
+    unit = periods.bucket_unit(begin, finish)
+    key = func.strftime(periods.bucket_format(unit), ListeningHistory.started_at, "localtime")
+    found = {
+        name: (plays, seconds)
+        for name, plays, seconds in session.execute(
+            select(key, func.count(), func.sum(ListeningHistory.listened_seconds)).where(*where).group_by(key)
+        )
+    }
+    return {
+        "unit": unit,
+        "items": [
+            {"bucket": name, "plays": found.get(name, (0, 0.0))[0], "listened_seconds": round(found.get(name, (0, 0.0))[1], 1)}
+            for name in periods.bucket_names(begin, finish, unit)
+        ],
+    }
+
+
+def _library_totals(session: Session) -> dict[str, Any]:
+    total, present, duration, size = session.execute(
+        select(
+            func.count(Track.id),
+            func.count(Track.id).filter(Track.availability == "present"),
+            func.coalesce(func.sum(Track.duration_seconds), 0.0),
+            func.coalesce(func.sum(Track.file_size), 0),
+        )
+    ).one()
+    return {
+        "total_tracks": total,
+        "present_tracks": present,
+        "total_artists": session.scalar(select(func.count(Artist.id))) or 0,
+        "total_albums": session.scalar(select(func.count(Album.id))) or 0,
+        "total_genres": session.scalar(select(func.count(Genre.id))) or 0,
+        "total_duration_seconds": round(float(duration), 1),
+        "total_size_bytes": int(size),
+    }
+
+
+def _progress(session: Session, general: dict[str, Any]) -> dict[str, Any]:
+    """How much of the library was ever listened to. ``play_count`` covers plays older than the history."""
+    hidden = select(TrackDiscoveryPref.track_id).where(TrackDiscoveryPref.exclude_from_stats.is_(True))
+    played = and_(
+        or_(Track.play_count > 0, Track.id.in_(select(ListeningHistory.track_id).where(*counted_sessions()))),
+        Track.id.not_in(hidden),
+    )
+    explored, artists, albums = session.execute(
+        select(func.count(Track.id), func.count(Track.artist_id.distinct()), func.count(Track.album_id.distinct())).where(played)
+    ).one()
+    recent = utcnow() - timedelta(days=30)
+    recent_ids = select(ListeningHistory.track_id).where(*counted_sessions(), ListeningHistory.started_at >= recent)
+    styles = {
+        name
+        for name in session.execute(
+            select(Genre.name).join(Track, Track.genre_id == Genre.id).where(Track.id.in_(recent_ids)).distinct()
+        ).scalars()
+        if name
+    } | {
+        name
+        for name in session.execute(
+            select(CultureSong.style)
+            .join(CultureTrackLink, CultureTrackLink.culture_song_id == CultureSong.id)
+            .where(
+                CultureTrackLink.track_id.in_(recent_ids),
+                CultureTrackLink.confidence_level.in_(("certain", "probable", "manual_confirmed")),
+            )
+            .distinct()
+        ).scalars()
+        if name
+    }
+    decade = (Track.year / 10).cast(Integer) * 10
+    decades = session.execute(
+        select(decade, func.count()).where(Track.year.between(1900, 2100)).group_by(decade).order_by(decade)
+    ).all()
+    total = general["total_tracks"]
+    return {
+        "explored_tracks": explored,
+        "unexplored_tracks": max(0, total - explored),
+        "explored_percentage": round(explored / total * 100.0, 1) if total else 0.0,
+        "unexplored_artists": max(0, general["total_artists"] - artists),
+        "unexplored_albums": max(0, general["total_albums"] - albums),
+        "recently_discovered_tracks": _new_tracks(session, periods.Period("custom", recent, None)),
+        "recent_styles_explored": sorted(styles)[:12],
+        "library_decades": [{"decade": f"{d}s", "track_count": n} for d, n in decades],
+    }
+
+
+def _new_tracks(session: Session, period: periods.Period) -> int:
+    """Tracks listened to in the period and never before it."""
+    query = select(func.count(ListeningHistory.track_id.distinct())).where(*counted_sessions(), *_within(period))
+    if period.start is not None:
+        # A list computed once: a correlated EXISTS took 18 s on 200,000 sessions.
+        known = select(ListeningHistory.track_id).where(*counted_sessions(), ListeningHistory.started_at < period.start)
+        query = query.where(ListeningHistory.track_id.not_in(known))
+    return session.scalar(query) or 0
+
+
+def _personal(db: DatabaseManager, session: Session, total_tracks: int) -> dict[str, Any]:
+    counts = dict(
+        session.execute(
+            select(TrackDiscoveryPref.rating, func.count())
+            .where(TrackDiscoveryPref.rating.is_not(None))
+            .group_by(TrackDiscoveryPref.rating)
+        ).all()
+    )
+    rated = sum(counts.values())
+    return {
+        "ratings": [{"rating": n, "track_count": counts.get(n, 0)} for n in (5, 4, 3, 2, 1)],
+        "rated_tracks": rated,
+        "unrated_tracks": max(0, total_tracks - rated),
+        "average_rating": round(sum(r * n for r, n in counts.items()) / rated, 1) if rated else None,
+        "top_tags": list_tags(db)["items"][:TOP],
+    }
+
+
+def compute_discovery_stats(
+    db: DatabaseManager,
+    *,
+    period: str = "all",
+    start: date | None = None,
+    end: date | None = None,
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    """Everything the statistics screen shows. Raises ``PeriodError`` for impossible dates."""
+    bounds = periods.resolve(period, start, end)
+    cache_key = f"stats:{bounds.name}"
+    use_cache = use_cache and bounds.name != "custom"  # any pair of dates: not worth keeping
     if use_cache:
         cached = _read_cache(db, cache_key)
-        if cached is not None:
+        if cached is not None and "personal" in cached:  # not a cache left by an older version
             return cached
 
-    cutoff = _cutoff_for_period(clean_period)
-    now = datetime.now(timezone.utc)
-    discovery_cutoff = now - timedelta(days=30)
-
+    where = [*counted_sessions(), *_within(bounds)]
     with db.session() as session:
-        # General library totals
-        total_tracks = int(session.execute(select(func.count(Track.id))).scalar_one() or 0)
-        present_tracks = int(
-            session.execute(
-                select(func.count(Track.id)).where(Track.availability == "present")
-            ).scalar_one()
-            or 0
-        )
-        total_artists = int(session.execute(select(func.count(Artist.id))).scalar_one() or 0)
-        total_albums = int(session.execute(select(func.count(Album.id))).scalar_one() or 0)
-        total_genres = int(session.execute(select(func.count(Genre.id))).scalar_one() or 0)
-        total_duration = float(
-            session.execute(select(func.coalesce(func.sum(Track.duration_seconds), 0.0))).scalar_one() or 0.0
-        )
-        total_size_bytes = int(
-            session.execute(select(func.coalesce(func.sum(Track.file_size), 0))).scalar_one() or 0
-        )
-
-        # Excluded tracks
-        excluded_track_ids = {
-            r[0]
-            for r in session.execute(
-                select(TrackDiscoveryPref.track_id).where(TrackDiscoveryPref.exclude_from_stats.is_(True))
-            ).all()
-        }
-
-        # History rows for requested period (significant & not excluded)
-        hist_stmt = (
-            select(ListeningHistory)
-            .join(Track, ListeningHistory.track_id == Track.id)
-            .options(
-                joinedload(ListeningHistory.track).joinedload(Track.artist),
-                joinedload(ListeningHistory.track).joinedload(Track.album),
-                joinedload(ListeningHistory.track).joinedload(Track.genre),
-                joinedload(ListeningHistory.track).joinedload(Track.album_artist),
+        general = _library_totals(session)
+        per_track = (
+            select(
+                ListeningHistory.track_id.label("track_id"),
+                func.count().label("plays"),
+                func.sum(ListeningHistory.listened_seconds).label("seconds"),
             )
-            .where(
-                ListeningHistory.is_significant.is_(True),
-                ListeningHistory.excluded_from_stats.is_(False),
-            )
+            .where(*where)
+            .group_by(ListeningHistory.track_id)
+            .subquery()
         )
-        if cutoff is not None:
-            hist_stmt = hist_stmt.where(ListeningHistory.started_at >= cutoff)
-        history_rows = session.execute(hist_stmt).scalars().unique().all()
+        sessions, seconds, distinct, replayed = session.execute(
+            select(
+                func.coalesce(func.sum(per_track.c.plays), 0),
+                func.coalesce(func.sum(per_track.c.seconds), 0.0),
+                func.count(),
+                func.count().filter(per_track.c.plays > 1),
+            )
+        ).one()
+        plays_sum, seconds_sum = func.sum(per_track.c.plays), func.sum(per_track.c.seconds)
 
-        # Also all-time history summary for discovery progress
-        all_listened_ids = {
-            r[0]
-            for r in session.execute(
-                select(ListeningHistory.track_id)
-                .where(
-                    ListeningHistory.is_significant.is_(True),
-                    ListeningHistory.excluded_from_stats.is_(False),
-                )
-                .distinct()
-            ).all()
-        }
-        # Fallback: also consider tracks with play_count > 0 from before Migration 004
-        playcount_ids = {
-            r[0]
-            for r in session.execute(
-                select(Track.id).where(Track.play_count > 0)
-            ).all()
-        }
-        ever_listened_ids = (all_listened_ids | playcount_ids) - excluded_track_ids
+        def top(*columns: Any, join: Any, group: Any, limit: int | None = TOP) -> list[dict[str, Any]]:
+            query = (
+                select(*columns, plays_sum.label("plays"), seconds_sum.label("listened_seconds"))
+                .select_from(per_track)
+                .join(Track, Track.id == per_track.c.track_id)
+            )
+            for target, condition, outer in join:
+                query = query.join(target, condition, isouter=outer)
+            query = query.group_by(group).order_by(plays_sum.desc(), seconds_sum.desc(), group).limit(limit)
+            return [{**row, "listened_seconds": round(row["listened_seconds"], 1)} for row in session.execute(query).mappings()]
 
-        # Aggregate listening metrics
-        total_listened_seconds = 0.0
-        artist_seconds: dict[int, float] = defaultdict(float)
-        artist_plays: Counter[int] = Counter()
-        artist_names: dict[int, str] = {}
-
-        album_seconds: dict[int, float] = defaultdict(float)
-        album_plays: Counter[int] = Counter()
-        album_meta: dict[int, dict[str, Any]] = {}
-
-        track_seconds: dict[int, float] = defaultdict(float)
-        track_plays: Counter[int] = Counter()
-        track_meta: dict[int, dict[str, Any]] = {}
-
-        genre_seconds: dict[str, float] = defaultdict(float)
-        genre_plays: Counter[str] = Counter()
-
-        decade_seconds: dict[str, float] = defaultdict(float)
-        decade_plays: Counter[str] = Counter()
-
-        timeline_buckets: dict[str, float] = defaultdict(float)
-        timeline_counts: Counter[str] = Counter()
-
-        recent_discovery_track_ids: set[int] = set()
-        recent_styles: set[str] = set()
-
-        for row in history_rows:
-            if row.track_id in excluded_track_ids or row.track is None:
-                continue
-            tr = row.track
-            secs = float(row.listened_seconds or 0.0)
-            total_listened_seconds += secs
-
-            track_seconds[tr.id] += secs
-            track_plays[tr.id] += 1
-            if tr.id not in track_meta:
-                track_meta[tr.id] = {
-                    "id": tr.id,
-                    "title": tr.title,
-                    "artist": tr.artist.name if tr.artist else None,
-                    "album": tr.album.title if tr.album else None,
-                    "year": tr.year,
-                    "is_favorite": tr.is_favorite,
-                }
-
-            if tr.artist_id and tr.artist:
-                artist_seconds[tr.artist_id] += secs
-                artist_plays[tr.artist_id] += 1
-                artist_names[tr.artist_id] = tr.artist.name
-
-            if tr.album_id and tr.album:
-                album_seconds[tr.album_id] += secs
-                album_plays[tr.album_id] += 1
-                if tr.album_id not in album_meta:
-                    album_meta[tr.album_id] = {
-                        "id": tr.album_id,
-                        "title": tr.album.title,
-                        "artist": tr.artist.name if tr.artist else None,
-                        "year": tr.album.year,
-                    }
-
-            if tr.genre and tr.genre.name:
-                genre_seconds[tr.genre.name] += secs
-                genre_plays[tr.genre.name] += 1
-
-            if tr.year and 1900 <= tr.year <= 2100:
-                dec = f"{(tr.year // 10) * 10}s"
-                decade_seconds[dec] += secs
-                decade_plays[dec] += 1
-
-            started = row.started_at
-            if started.tzinfo is None:
-                started = started.replace(tzinfo=timezone.utc)
-            if clean_period == "day":
-                bucket = started.strftime("%Y-%m-%d %Hh")
-            elif clean_period in {"week", "month"}:
-                bucket = started.strftime("%Y-%m-%d")
-            else:
-                bucket = started.strftime("%Y-%m")
-            timeline_buckets[bucket] += secs
-            timeline_counts[bucket] += 1
-
-            if started >= discovery_cutoff:
-                recent_discovery_track_ids.add(tr.id)
-                if tr.genre and tr.genre.name:
-                    recent_styles.add(tr.genre.name)
-
-        # Cultural styles for listened tracks
-        if recent_discovery_track_ids:
-            cs_styles = session.execute(
-                select(CultureSong.style)
-                .join(CultureTrackLink, CultureTrackLink.culture_song_id == CultureSong.id)
-                .where(
-                    CultureTrackLink.track_id.in_(recent_discovery_track_ids),
-                    CultureTrackLink.confidence_level.in_(("certain", "probable", "manual_confirmed")),
-                    CultureSong.style.is_not(None),
-                )
-                .distinct()
-            ).all()
-            for (st,) in cs_styles:
-                if st:
-                    recent_styles.add(st)
-
-        # Discovery coverage
-        listened_artist_ids = {
-            r[0]
-            for r in session.execute(
-                select(Track.artist_id)
-                .where(Track.id.in_(ever_listened_ids), Track.artist_id.is_not(None))
-                .distinct()
-            ).all()
-        } if ever_listened_ids else set()
-        listened_album_ids = {
-            r[0]
-            for r in session.execute(
-                select(Track.album_id)
-                .where(Track.id.in_(ever_listened_ids), Track.album_id.is_not(None))
-                .distinct()
-            ).all()
-        } if ever_listened_ids else set()
-
-        unexplored_artists = max(0, total_artists - len(listened_artist_ids))
-        unexplored_albums = max(0, total_albums - len(listened_album_ids))
-        explored_pct = round((len(ever_listened_ids) / total_tracks) * 100.0, 1) if total_tracks > 0 else 0.0
-
-        # Library decade distribution (even before listening)
-        lib_decades: Counter[str] = Counter()
-        for (yr,) in session.execute(select(Track.year).where(Track.year.is_not(None))).all():
-            if yr and 1900 <= yr <= 2100:
-                lib_decades[f"{(yr // 10) * 10}s"] += 1
-
-        # Top lists
-        top_artists = [
-            {
-                "id": aid,
-                "name": artist_names[aid],
-                "plays": artist_plays[aid],
-                "listened_seconds": round(secs, 1),
-            }
-            for aid, secs in sorted(artist_seconds.items(), key=lambda x: (-artist_plays[x[0]], -x[1]))[:10]
-        ]
-        top_albums = [
-            {
-                **album_meta[alid],
-                "plays": album_plays[alid],
-                "listened_seconds": round(secs, 1),
-            }
-            for alid, secs in sorted(album_seconds.items(), key=lambda x: (-album_plays[x[0]], -x[1]))[:10]
-        ]
-        top_tracks = [
-            {
-                **track_meta[tid],
-                "plays": track_plays[tid],
-                "listened_seconds": round(secs, 1),
-            }
-            for tid, secs in sorted(track_seconds.items(), key=lambda x: (-track_plays[x[0]], -x[1]))[:10]
-        ]
-        top_genres = [
-            {
-                "name": name,
-                "plays": genre_plays[name],
-                "listened_seconds": round(secs, 1),
-            }
-            for name, secs in sorted(genre_seconds.items(), key=lambda x: (-genre_plays[x[0]], -x[1]))[:10]
-        ]
-        top_decades = [
-            {
-                "decade": dec,
-                "plays": decade_plays[dec],
-                "listened_seconds": round(secs, 1),
-                "library_tracks": lib_decades.get(dec, 0),
-            }
-            for dec, secs in sorted(decade_seconds.items(), key=lambda x: x[0])
-        ]
-        activity = [
-            {
-                "bucket": b,
-                "listened_seconds": round(timeline_buckets[b], 1),
-                "plays": timeline_counts[b],
-            }
-            for b in sorted(timeline_buckets.keys())
-        ]
-
+        by_artist = (Artist, Track.artist_id == Artist.id, False)
+        maybe_artist = (Artist, Track.artist_id == Artist.id, True)
+        top_artists = top(Artist.id, Artist.name, join=[by_artist], group=Artist.id)
+        top_albums = top(
+            Album.id, Album.title, func.min(Artist.name).label("artist"), Album.year,
+            join=[(Album, Track.album_id == Album.id, False), maybe_artist], group=Album.id,
+        )
+        top_tracks = top(
+            Track.id, Track.title, Artist.name.label("artist"), Album.title.label("album"), Track.year, Track.is_favorite,
+            join=[maybe_artist, (Album, Track.album_id == Album.id, True)], group=Track.id,
+        )
+        top_genres = top(Genre.name, join=[(Genre, Track.genre_id == Genre.id, False)], group=Genre.name)
+        decade = (Track.year / 10).cast(Integer) * 10
+        heard_decades = top(
+            decade.label("decade"), join=[], group=decade, limit=None
+        )
+        progress = _progress(session, general)
+        owned = {d["decade"]: d["track_count"] for d in progress["library_decades"]}
         payload: dict[str, Any] = {
-            "period": clean_period,
+            "period": bounds.name,
+            "start": start.isoformat() if bounds.name == "custom" and start else None,
+            "end": end.isoformat() if bounds.name == "custom" and end else None,
             "general": {
-                "total_tracks": total_tracks,
-                "present_tracks": present_tracks,
-                "total_artists": total_artists,
-                "total_albums": total_albums,
-                "total_genres": total_genres,
-                "total_duration_seconds": round(total_duration, 1),
-                "total_size_bytes": total_size_bytes,
-                "listened_tracks_count": len(ever_listened_ids),
-                "total_listened_seconds": round(total_listened_seconds, 1),
-                "significant_sessions": len(history_rows),
+                **general,
+                "listened_tracks_count": progress["explored_tracks"],
+                "total_listened_seconds": round(seconds, 1),
+                "significant_sessions": sessions,
             },
             "listening": {
+                "distinct_tracks": distinct,
+                "replayed_tracks": replayed,
+                "new_tracks": _new_tracks(session, bounds),
                 "top_artists": top_artists,
                 "top_albums": top_albums,
                 "top_tracks": top_tracks,
                 "top_genres": top_genres,
-                "top_decades": top_decades,
-                "activity": activity,
-            },
-            "discovery": {
-                "explored_tracks": len(ever_listened_ids),
-                "unexplored_tracks": max(0, total_tracks - len(ever_listened_ids)),
-                "explored_percentage": explored_pct,
-                "unexplored_artists": unexplored_artists,
-                "unexplored_albums": unexplored_albums,
-                "recently_discovered_tracks": len(recent_discovery_track_ids),
-                "recent_styles_explored": sorted(recent_styles)[:12],
-                "library_decades": [
-                    {"decade": dec, "track_count": cnt}
-                    for dec, cnt in sorted(lib_decades.items())
+                "top_decades": [
+                    {**row, "decade": f"{row['decade']}s", "library_tracks": owned.get(f"{row['decade']}s", 0)}
+                    for row in sorted((r for r in heard_decades if r["decade"]), key=lambda r: r["decade"])
+                    if 1900 <= row["decade"] <= 2100
                 ],
+                "activity": _activity(session, where, bounds),
             },
+            "discovery": progress,
+            "personal": _personal(db, session, general["total_tracks"]),
         }
 
     if use_cache:

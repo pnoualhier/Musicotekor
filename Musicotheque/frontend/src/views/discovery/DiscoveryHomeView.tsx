@@ -1,3 +1,4 @@
+import { tr, trn, trServer } from '../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
@@ -82,7 +83,7 @@ function TrackStripSection({
                   type="button"
                   onClick={() => onPlayTrack(track, tracks, source)}
                   className="relative shrink-0"
-                  title={`Lire ${track.title}`}
+                  title={tr('Lire {title}', { title: track.title })}
                 >
                   <AlbumArtwork albumId={track.album_id} title={track.album || track.title} subtitle={track.artist} size="md" />
                   <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -98,12 +99,12 @@ function TrackStripSection({
                     {track.title}
                   </button>
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    {track.artist || 'Artiste inconnu'}
+                    {track.artist || tr('Artiste inconnu')}
                   </p>
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                     <span>{formatDuration(track.duration_seconds)}</span>
                     {track.year && <span>{track.year}</span>}
-                    {track.play_count > 0 && <span>{track.play_count} écoute{track.play_count > 1 ? 's' : ''}</span>}
+                    {track.play_count > 0 && <span>{trn(track.play_count, '{play_count} écoute', '{play_count} écoutes', { play_count: track.play_count })}</span>}
                   </div>
                 </div>
                 <button
@@ -114,7 +115,7 @@ function TrackStripSection({
                       ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10'
                       : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
-                  title={track.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                  title={track.is_favorite ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
                 >
                   <Heart className={`w-4 h-4 ${track.is_favorite ? 'fill-current' : ''}`} />
                 </button>
@@ -150,7 +151,7 @@ export function DiscoveryHomeView({
       const res = await discoveryApi.getHome();
       setData(res);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur chargement tableau de bord Discovery');
+      onError(err instanceof Error ? err.message : tr('Erreur chargement tableau de bord Discovery'));
     } finally {
       setLoading(false);
     }
@@ -163,17 +164,13 @@ export function DiscoveryHomeView({
   if (loading && !data) {
     return (
       <div className="flex items-center justify-center py-16 text-sm text-slate-500 dark:text-slate-400">
-        <RefreshCw className="w-4 h-4 animate-spin mr-2" />
-        Calcul des sélections à partir de vos données locales…
-      </div>
+        <RefreshCw className="w-4 h-4 animate-spin mr-2" />{tr('Calcul des sélections à partir de vos données locales…')}</div>
     );
   }
 
   if (!data) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-8 text-center text-sm text-slate-500">
-        Impossible de charger Discovery pour le moment.
-      </div>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-8 text-center text-sm text-slate-500">{tr('Impossible de charger Discovery pour le moment.')}</div>
     );
   }
 
@@ -186,12 +183,8 @@ export function DiscoveryHomeView({
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Découverte musicale
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Sélections, radios et statistiques calculées hors connexion à partir de vos fichiers locaux et du catalogue Culture Chansonor.
-            </p>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{tr('Découverte musicale')}</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">{tr('Sélections, radios et statistiques calculées hors connexion à partir de vos fichiers locaux et du catalogue Culture Chansonor.')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -199,25 +192,19 @@ export function DiscoveryHomeView({
               onClick={() => onLaunchRadio('smart', {})}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
             >
-              <Radio className="w-4 h-4" />
-              Radio intelligente
-            </button>
+              <Radio className="w-4 h-4" />{tr('Radio intelligente')}</button>
             <button
               type="button"
               onClick={load}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Actualiser
-            </button>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />{tr('Actualiser')}</button>
           </div>
         </div>
 
         <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Titres explorés
-            </div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Titres explorés')}</div>
             <div className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
               {p.explored_tracks} / {s.total_tracks}
             </div>
@@ -230,27 +217,19 @@ export function DiscoveryHomeView({
           </div>
 
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Temps d’écoute
-            </div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('Temps d’écoute')}</div>
             <div className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
               {formatTotalDuration(s.total_listened_seconds)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-              {s.significant_sessions} session{s.significant_sessions > 1 ? 's' : ''} significative{s.significant_sessions > 1 ? 's' : ''}
-            </div>
+            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">{trn(s.significant_sessions, '{significant_sessions} session significative', '{significant_sessions} sessions significatives', { significant_sessions: s.significant_sessions })}</div>
           </div>
 
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              À découvrir
-            </div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{tr('À découvrir')}</div>
             <div className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
               {p.unexplored_tracks}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-              {p.unexplored_artists} artiste{p.unexplored_artists > 1 ? 's' : ''} · {p.unexplored_albums} album{p.unexplored_albums > 1 ? 's' : ''}
-            </div>
+            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">{trn(p.unexplored_artists, '{n} artiste', '{n} artistes', { n: p.unexplored_artists })} · {trn(p.unexplored_albums, '{n} album', '{n} albums', { n: p.unexplored_albums })}</div>
           </div>
 
           <button
@@ -259,13 +238,13 @@ export function DiscoveryHomeView({
             className="text-left rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 hover:border-teal-400/60 p-3.5 transition-colors"
           >
             <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {radio ? 'Radio active' : 'Accès rapide'}
+              {radio ? tr('Radio active') : tr('Accès rapide')}
             </div>
             <div className="mt-1 text-sm font-semibold text-teal-700 dark:text-teal-300 truncate">
-              {radio ? radio.name : 'Playlists intelligentes'}
+              {radio ? trServer(radio.name) : tr('Playlists intelligentes')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              {radio ? `${radio.tracks.length} pistes prêtes à reprendre` : '12 sélections dynamiques'}
+              {radio ? tr('{tracks} pistes prêtes à reprendre', { tracks: radio.tracks.length }) : tr('12 sélections dynamiques')}
             </div>
           </button>
         </div>
@@ -276,12 +255,8 @@ export function DiscoveryHomeView({
             <div className="flex items-center gap-3 min-w-0">
               <Radio className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-teal-900 dark:text-teal-200 truncate">
-                  Reprendre : {radio.name}
-                </div>
-                <div className="text-[11px] text-teal-700 dark:text-teal-400 tabular-nums">
-                  {radio.tracks.length} titres locaux prêts
-                </div>
+                <div className="text-xs font-semibold text-teal-900 dark:text-teal-200 truncate">{tr('Reprendre : {name}', { name: trServer(radio.name) })}</div>
+                <div className="text-[11px] text-teal-700 dark:text-teal-400 tabular-nums">{tr('{tracks} titres locaux prêts', { tracks: radio.tracks.length })}</div>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -290,16 +265,12 @@ export function DiscoveryHomeView({
                 onClick={() => onPlayAll(radio.tracks, false, 'radio')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                Lancer
-              </button>
+                <Play className="w-3.5 h-3.5 fill-current" />{tr('Lancer')}</button>
               <button
                 type="button"
                 onClick={() => onNavigateTab('radios')}
                 className="px-3 py-1.5 rounded-lg border border-teal-300 dark:border-teal-700 text-xs font-medium text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-500/20"
-              >
-                Ouvrir les radios
-              </button>
+              >{tr('Ouvrir les radios')}</button>
             </div>
           </div>
         )}
@@ -309,25 +280,21 @@ export function DiscoveryHomeView({
       {s.total_tracks === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2">
           <Compass className="w-8 h-8 mx-auto text-slate-400" />
-          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            Aucun morceau local indexé pour l’instant
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            Ajoutez vos dossiers musicaux dans Paramètres pour activer les radios locales, les statistiques réelles et les playlists intelligentes. Les jeux et quiz basés sur le catalogue Culture restent accessibles dès son import.
-          </p>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{tr('Aucun morceau local indexé pour l’instant')}</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">{tr('Ajoutez vos dossiers musicaux dans Paramètres pour activer les radios locales, les statistiques réelles et les playlists intelligentes. Les jeux et quiz basés sur le catalogue Culture restent accessibles dès son import.')}</p>
         </div>
       )}
 
       {/* Resume listening */}
       <TrackStripSection
-        title="Reprendre l’écoute"
-        subtitle="Derniers morceaux présents dans votre historique local"
+        title={tr('Reprendre l’écoute')}
+        subtitle={tr('Derniers morceaux présents dans votre historique local')}
         tracks={data.resume_listening}
         source="discovery_home"
         currentTrackId={currentTrackId}
         onPlayTrack={onPlayTrack}
         onToggleFavorite={onToggleFavorite}
-        emptyText="Aucune session d’écoute enregistrée pour le moment. Lancez un morceau pour démarrer votre historique."
+        emptyText={tr('Aucune session d’écoute enregistrée pour le moment. Lancez un morceau pour démarrer votre historique.')}
       />
 
       {/* Recent artists & albums */}
@@ -336,17 +303,13 @@ export function DiscoveryHomeView({
           {data.recent_artists.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Artistes récemment écoutés
-                </h2>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Artistes récemment écoutés')}</h2>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('history')}
                   className="inline-flex items-center gap-1 text-xs text-teal-600 dark:text-teal-400 hover:underline"
                 >
-                  <History className="w-3.5 h-3.5" />
-                  Historique
-                </button>
+                  <History className="w-3.5 h-3.5" />{tr('Historique')}</button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {data.recent_artists.map((artist) => (
@@ -368,9 +331,7 @@ export function DiscoveryHomeView({
 
           {data.recent_albums.length > 0 && (
             <div className="space-y-3">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Albums récemment écoutés
-              </h2>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Albums récemment écoutés')}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {data.recent_albums.map((album) => (
                   <button
@@ -385,7 +346,7 @@ export function DiscoveryHomeView({
                         {album.title}
                       </div>
                       <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {album.artist || 'Artiste inconnu'}{album.year ? ` · ${album.year}` : ''}
+                        {album.artist || tr('Artiste inconnu')}{album.year ? ` · ${album.year}` : ''}
                       </div>
                     </div>
                   </button>
@@ -401,20 +362,14 @@ export function DiscoveryHomeView({
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Suggestions à partir de vos favoris
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Recommandations locales explicables, croisant vos goûts et le catalogue Culture
-              </p>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Suggestions à partir de vos favoris')}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Recommandations locales explicables, croisant vos goûts et le catalogue Culture')}</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigateTab('recommendations')}
               className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline whitespace-nowrap"
-            >
-              Tout voir
-            </button>
+            >{tr('Tout voir')}</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {data.favorite_suggestions.slice(0, 8).map((rec) => {
@@ -441,12 +396,12 @@ export function DiscoveryHomeView({
                         {rec.track.title}
                       </button>
                       <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {rec.track.artist || 'Artiste inconnu'}
+                        {rec.track.artist || tr('Artiste inconnu')}
                       </p>
                     </div>
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
-                    {rec.reason}
+                    {trServer(rec.reason)}
                   </p>
                 </div>
               );
@@ -457,8 +412,8 @@ export function DiscoveryHomeView({
 
       {/* Latest discoveries, Often played, Rediscover */}
       <TrackStripSection
-        title="Vos dernières découvertes"
-        subtitle="Fichiers récemment indexés sur vos disques"
+        title={tr('Vos dernières découvertes')}
+        subtitle={tr('Fichiers récemment indexés sur vos disques')}
         tracks={data.latest_discoveries}
         source="discovery_home"
         currentTrackId={currentTrackId}
@@ -467,8 +422,8 @@ export function DiscoveryHomeView({
       />
 
       <TrackStripSection
-        title="Titres que vous écoutez souvent"
-        subtitle="Classés par nombre d’écoutes locales"
+        title={tr('Titres que vous écoutez souvent')}
+        subtitle={tr('Classés par nombre d’écoutes locales')}
         tracks={data.often_played}
         source="discovery_home"
         currentTrackId={currentTrackId}
@@ -477,8 +432,8 @@ export function DiscoveryHomeView({
       />
 
       <TrackStripSection
-        title="Redécouvrir votre bibliothèque"
-        subtitle="Morceaux jamais écoutés ou délaissés depuis plus de 60 jours"
+        title={tr('Redécouvrir votre bibliothèque')}
+        subtitle={tr('Morceaux jamais écoutés ou délaissés depuis plus de 60 jours')}
         tracks={data.rediscover}
         source="discovery_home"
         currentTrackId={currentTrackId}
@@ -492,9 +447,7 @@ export function DiscoveryHomeView({
           {data.facets.decades.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <Calendar className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                Sélections par décennie
-              </div>
+                <Calendar className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Sélections par décennie')}</div>
               <div className="flex flex-wrap gap-2">
                 {data.facets.decades.map((d) => (
                   <button
@@ -503,7 +456,7 @@ export function DiscoveryHomeView({
                     onClick={() => onLaunchRadio('decade', { decade: d.decade })}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 tabular-nums transition-colors"
                   >
-                    {d.label} ({d.track_count})
+                    {trServer(d.label)} ({d.track_count})
                   </button>
                 ))}
               </div>
@@ -513,9 +466,7 @@ export function DiscoveryHomeView({
           {data.facets.styles.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <ListMusic className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                Sélections par style
-              </div>
+                <ListMusic className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Sélections par style')}</div>
               <div className="flex flex-wrap gap-2">
                 {data.facets.styles.map((st) => (
                   <button
@@ -534,9 +485,7 @@ export function DiscoveryHomeView({
           {activeMoods.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131720] p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                Sélections par ambiance
-              </div>
+                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />{tr('Sélections par ambiance')}</div>
               <div className="flex flex-wrap gap-2">
                 {activeMoods.map((m) => (
                   <button
@@ -545,7 +494,7 @@ export function DiscoveryHomeView({
                     onClick={() => onLaunchRadio('mood', { mood: m.name })}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium capitalize text-slate-700 dark:text-slate-300 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 tabular-nums transition-colors"
                   >
-                    {m.name} ({m.track_count})
+                    {trServer(m.name)} ({m.track_count})
                   </button>
                 ))}
               </div>
@@ -559,9 +508,7 @@ export function DiscoveryHomeView({
         <section className="space-y-4">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Découvertes issues du catalogue Culture
-            </h2>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{tr('Découvertes issues du catalogue Culture')}</h2>
           </div>
 
           {data.culture_picks.length > 0 && (
@@ -583,20 +530,20 @@ export function DiscoveryHomeView({
                           {pick.title}
                         </button>
                         <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                          {pick.artist_name || 'Catalogue Chansonor'}{pick.year ? ` · ${pick.year}` : ''}
+                          {pick.artist_name || tr('Catalogue Chansonor')}{pick.year ? ` · ${pick.year}` : ''}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => onPlayTrack(pick.track, context, 'culture_discovery')}
                         className="shrink-0 p-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white"
-                        title="Lire le fichier local"
+                        title={tr('Lire le fichier local')}
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                       </button>
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {[pick.style, pick.has_analysis ? 'Analyse disponible' : null].filter(Boolean).join(' · ') || 'Fiche Culture reliée'}
+                      {[pick.style, pick.has_analysis ? tr('Analyse disponible') : null].filter(Boolean).join(' · ') || tr('Fiche Culture reliée')}
                     </div>
                   </div>
                 );
@@ -618,7 +565,7 @@ export function DiscoveryHomeView({
                     <span className="truncate">{ca.name}</span>
                   </div>
                   {ca.region && <div className="text-xs text-slate-500">{ca.region}</div>}
-                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{ca.reason}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{trServer(ca.reason)}</p>
                 </button>
               ))}
             </div>

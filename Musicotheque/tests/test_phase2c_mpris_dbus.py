@@ -155,3 +155,94 @@ def test_desktop_commands_drive_the_player(env: dict[str, Any]) -> None:
     assert (saved["volume"], saved["repeat_mode"]) == (42, "all")
     remote.call("stop")
     assert status()["state"] == "stopped"
+
+
+# ---- Phase 3G: track list, window, metadata -------------------------------------------------------------------
+
+
+def track_list(remote: Remote) -> Any:
+    async def connect() -> Any:
+        proxy = remote.bus.get_proxy_object(NAME, PATH, await remote.bus.introspect(NAME, PATH))
+        return proxy.get_interface("org.mpris.MediaPlayer2.TrackList"), proxy.get_interface("org.mpris.MediaPlayer2")
+
+    return remote.run(connect())
+
+
+def test_track_list_is_the_core_queue(env: dict[str, Any]) -> None:
+    client, remote, (a, b, c) = env["client"], env["remote"], env["ids"]
+    tracks, root = track_list(remote)
+    status = lambda: client.get("/api/player/status").json()  # noqa: E731
+    replaced: list[tuple[list[str], str]] = []
+
+    async def listen() -> None:
+        tracks.on_track_list_replaced(lambda paths, current: replaced.append((paths, current)))
+
+    remote.run(listen())
+    assert remote.run(root.get_has_track_list()) is True and remote.run(tracks.get_can_edit_tracks()) is False
+    assert remote.run(tracks.get_tracks()) == []
+
+    client.post("/api/player/play", json={"queue_ids": [a, b, a, c], "start_index": 0})
+    paths = remote.run(tracks.get_tracks())
+    assert paths == [f"/org/musicotekor/track/{x}" for x in (a, b, f"{a}/1", c)]  # one path per entry
+    wait(lambda: replaced and replaced[-1] == (paths, paths[0]))
+    meta = remote.run(tracks.call_get_tracks_metadata([paths[2], "/org/musicotekor/track/999", paths[3]]))
+    assert [(m["mpris:trackid"].value, m["xesam:title"].value) for m in meta] == [(paths[2], "Été 1"), (paths[3], "Été 3")]
+
+    remote.run(tracks.call_go_to(paths[2]))
+    assert (status()["queue_index"], status()["queue_length"]) == (2, 4)
+    wait(lambda: remote.get("metadata")["mpris:trackid"].value == paths[2])
+    remote.run(tracks.call_go_to("/org/musicotekor/track/999"))  # unknown: ignored
+    remote.run(tracks.call_remove_track(paths[0]))  # CanEditTracks is false: ignored
+    assert (status()["queue_index"], status()["queue_length"]) == (2, 4)
+
+    client.delete("/api/player/queue/0")  # the second entry of the track becomes its only one
+    wait(lambda: replaced[-1] == ([paths[1], paths[0], paths[3]], paths[0]))
+    wait(lambda: remote.get("metadata")["mpris:trackid"].value == paths[0])
+
+    client.post("/api/player/shuffle", json={"enabled": True})
+    order = remote.run(tracks.get_tracks())
+    assert order[0] == paths[0] and sorted(order) == sorted([paths[0], paths[1], paths[3]])
+    remote.call("next")  # the announced order is the one that is played
+    wait(lambda: remote.get("metadata")["mpris:trackid"].value == order[1])
+
+
+def test_long_queue_exposes_a_short_list_around_the_current_track(env: dict[str, Any]) -> None:
+    client, remote, ids = env["client"], env["remote"], env["ids"]
+    tracks, _ = track_list(remote)
+    client.post("/api/player/play", json={"queue_ids": ids * 100, "start_index": 150})
+    paths = remote.run(tracks.get_tracks())
+    assert len(paths) == len(set(paths)) == 51
+    assert paths[10] == remote.get("metadata")["mpris:trackid"].value == f"/org/musicotekor/track/{ids[0]}/50"
+
+
+def test_edited_tags_reach_the_desktop(env: dict[str, Any]) -> None:
+    client, remote, ids = env["client"], env["remote"], env["ids"]
+    client.post("/api/player/play", json={"queue_ids": ids, "start_index": 0})
+    wait(lambda: any("Metadata" in c for c in remote.changes))
+    remote.changes.clear()
+    assert client.patch(f"/api/library/tracks/{ids[0]}/metadata", json={"title": "Neuf", "confirm_write": True}).status_code == 200
+    wait(lambda: any(c["Metadata"]["xesam:title"].value == "Neuf" for c in remote.changes if "Metadata" in c))
+
+
+def test_raise_reaches_the_window_through_the_single_instance_channel(
+    env: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+    import socket
+
+    runtime = tmp_path / "run"
+    runtime.mkdir()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    _, root = track_list(env["remote"])
+    run = env["remote"].run
+    assert run(root.get_can_raise()) is False
+    run(root.call_raise())  # no window: nothing happens, nothing breaks
+    with socket.socket(socket.AF_UNIX) as window, open(runtime / "musicotekor-desktop.sock.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # what DesktopInstanceGuard does
+        window.bind(str(runtime / "musicotekor-desktop.sock"))
+        window.listen()
+        window.settimeout(5)
+        with env["client"].websocket_connect("/ws"):  # the window opens its page
+            assert run(root.get_can_raise()) is True
+            run(root.call_raise())
+            assert window.accept()[0].recv(64) == b"activate\n"

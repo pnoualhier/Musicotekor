@@ -85,7 +85,7 @@ def test_consequences_are_announced_and_playlist_tracks_protected(env: dict[str,
     full = client.post("/api/library/missing/preview", json={**both, "include_in_playlists": True}).json()
     assert full["purgeable"] == 2
     assert full["consequences"] == {
-        "playlist_entries": 2, "playlists": ["Route"], "history_entries": 1, "culture_links": 0, "favorites": 1,
+        "playlist_entries": 2, "playlists": ["Route"], "history_entries": 1, "culture_links": 0, "favorites": 1, "personal": 0,
     }
     assert client.get("/api/library/missing?playlists=in_playlist").json()["items"][0]["id"] == ids["a"]
     assert client.get("/api/library/missing").json()["total"] == 2  # a preview changes nothing

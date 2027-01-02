@@ -79,7 +79,7 @@ Les sauvegardes (manuelles et pré-migration) sont limitées aux **20 plus réce
 |---|---|---|
 | « Un autre backend Musicotekor utilise déjà votre bibliothèque » | Le service utilisateur ou une autre session tourne déjà | `systemctl --user status musicotekor` ; fermez l'autre instance |
 | « La base de données n'a pas pu être mise à jour » | Migration en échec (disque plein, droits) | Lire le journal (`musicotekor --paths` → `logs`) ; la base est intacte, une sauvegarde existe |
-| Le port 8765 est occupé | Autre programme | `musicotekor --port 8766` |
+| Le port 8765 est occupé | Autre programme | `musicotekor --port 8770` (8766 sert à l'accès depuis le téléphone) |
 | Pas de son | Aucun moteur audio réel disponible | `sudo apt install python3-vlc vlc-plugin-base`, puis *Paramètres → Lecture audio* |
 | Fenêtre blanche | Pilote graphique / WebEngine | `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu musicotekor`, ou `musicotekor --browser` |
 | Nouveaux fichiers non détectés immédiatement | Limite inotify atteinte | Voir [`DESKTOP_INTEGRATION.md`](DESKTOP_INTEGRATION.md#7-surveillance-des-dossiers-inotify) |

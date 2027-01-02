@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from ..utils.logger import get_logger
+from .equalizer import Bands, compensation_db, ffplay_filter, mpv_filter
 from .audio_player import AudioEngine, AudioEngineError, EngineInfo, NextTrack, PlaybackState
+from .browser_engine import BrowserAudioEngine, browser_engine_details
 
 logger = get_logger("player.engine_factory")
 
@@ -40,7 +42,9 @@ class NullAudioEngine(AudioEngine):
             supports_gapless=True,
             supports_crossfade=True,
             gain_support="full",
+            supports_equalizer=True,
         )
+        self.equalizer: Bands | None = None
         self._next: NextTrack | None = None
         self._transitioned = False
         self.gain_db = 0.0
@@ -91,6 +95,10 @@ class NullAudioEngine(AudioEngine):
     def set_gain(self, gain_db: float) -> None:
         with self._lock:
             self.gain_db = gain_db
+
+    def set_equalizer(self, bands: Bands | None) -> None:
+        with self._lock:
+            self.equalizer = bands
 
     def prepare_next(self, track: NextTrack) -> bool:
         with self._lock:
@@ -188,8 +196,10 @@ class FfplayAudioEngine(AudioEngine):
             supports_live_pause=False,
             notes="Moteur léger basé sur FFmpeg; pause/seek relancent le flux à la position exacte.",
             gain_support="full",
+            supports_equalizer=True,
         )
         self._gain_db = 0.0
+        self._equalizer: Bands | None = None
         self._lock = threading.RLock()
         self._proc: subprocess.Popen[bytes] | None = None
         self._file_path: str | None = None
@@ -232,8 +242,11 @@ class FfplayAudioEngine(AudioEngine):
             "-volume",
             str(self._volume),
         ]
-        if self._gain_db:
-            cmd.extend(["-af", f"volume={self._gain_db:.2f}dB"])
+        filters = [f"volume={self._gain_db:.2f}dB"] if self._gain_db else []
+        if self._equalizer:
+            filters.append(ffplay_filter(self._equalizer))
+        if filters:
+            cmd.extend(["-af", ",".join(filters)])
         if start_pos > 0:
             cmd.extend(["-ss", f"{start_pos:.3f}"])
         cmd.append(self._file_path)
@@ -277,6 +290,13 @@ class FfplayAudioEngine(AudioEngine):
         with self._lock:
             if gain_db != self._gain_db:
                 self._gain_db = gain_db
+                if self._state == PlaybackState.PLAYING:
+                    self.seek(self.get_position())
+
+    def set_equalizer(self, bands: Bands | None) -> None:
+        with self._lock:
+            if bands != self._equalizer:
+                self._equalizer = bands
                 if self._state == PlaybackState.PLAYING:
                     self.seek(self.get_position())
 
@@ -385,7 +405,9 @@ class MpvAudioEngine(AudioEngine):
             notes="Enchaînement sans blanc exact (même format audio). Fondu enchaîné non pris en charge.",
             supports_gapless=True,
             gain_support="full",
+            supports_equalizer=True,
         )
+        self._equalizer: Bands | None = None
         self._lock = threading.RLock()
         self._tmpdir = tempfile.mkdtemp(prefix="musicotheque-mpv-")
         self._socket_path = os.path.join(self._tmpdir, "mpv.sock")
@@ -446,6 +468,8 @@ class MpvAudioEngine(AudioEngine):
             f"--volume={self._volume}",
             f"--input-ipc-server={self._socket_path}",
         ]
+        if self._equalizer:
+            cmd.append(f"--af={mpv_filter(self._equalizer)}")
         self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(75):
             if os.path.exists(self._socket_path):
@@ -476,6 +500,11 @@ class MpvAudioEngine(AudioEngine):
     def set_gain(self, gain_db: float) -> None:
         with self._lock:
             self._ipc_command(["set_property", "volume-gain", gain_db])
+
+    def set_equalizer(self, bands: Bands | None) -> None:
+        with self._lock:
+            self._equalizer = bands
+            self._ipc_command(["af", "set", mpv_filter(bands) if bands else ""])
 
     def prepare_next(self, track: NextTrack) -> bool:
         with self._lock:
@@ -602,6 +631,7 @@ class VlcAudioEngine(AudioEngine):
     DEAF_TAIL_VORBIS_SECONDS = 2.2
     MAX_LEAD_SHARE = 0.6  # fade and lost end never take more than this share of a track
     FADE_STEP_SECONDS = 0.03
+    EQUALIZER_LOSS_DB = 12.0
     # Beyond this disagreement between libVLC and the tags, a duration is not trusted.
     DURATION_TOLERANCE_SECONDS = 0.5
 
@@ -628,7 +658,9 @@ class VlcAudioEngine(AudioEngine):
             supports_gapless=True,
             supports_crossfade=True,
             gain_support="full",
+            supports_equalizer=True,
         )
+        self._equalizer: Any = None  # libVLC equalizer, given to every deck
         self._path = ""  # file of the current deck
         self._duration: float = 0.0
         self._hint: float = 0.0
@@ -670,6 +702,8 @@ class VlcAudioEngine(AudioEngine):
         media = self._instance.media_new(file_path)
         deck.set_media(media)
         media.release()
+        if self._equalizer is not None:
+            deck.set_equalizer(self._equalizer)
         self._set_deck_volume(deck, gain_db, amplitude)
         return deck
 
@@ -691,6 +725,22 @@ class VlcAudioEngine(AudioEngine):
             self._gain_db = gain_db
             if not self._fading:
                 self._set_deck_volume(self._player, gain_db)
+
+    def set_equalizer(self, bands: Bands | None) -> None:
+        with self._lock:
+            equalizer = None
+            if bands:
+                equalizer = self._vlc.AudioEqualizer()
+                # libVLC lowers the sound by 12 dB as soon as its equalizer is on (measured).
+                equalizer.set_preamp(self.EQUALIZER_LOSS_DB + compensation_db(bands))
+                for index, gain in enumerate(bands):
+                    equalizer.set_amp_at_index(gain, index)
+            previous, self._equalizer = self._equalizer, equalizer
+            for deck in (self._player, self._spare):
+                if deck is not None:
+                    deck.set_equalizer(equalizer)
+            if previous is not None:
+                previous.release()
 
     def prepare_next(self, track: NextTrack) -> bool:
         with self._lock:
@@ -985,6 +1035,7 @@ def probe_available_engines() -> list[dict[str, Any]]:
     results.append(
         {
             "name": "vlc",
+            "supports_equalizer": True,
             "supports_gapless": True,
             "supports_crossfade": True,
             "gain_support": "full",
@@ -1012,6 +1063,7 @@ def probe_available_engines() -> list[dict[str, Any]]:
     results.append(
         {
             "name": "qt",
+            "supports_equalizer": False,
             "supports_gapless": False,
             "supports_crossfade": False,
             "gain_support": "attenuation",
@@ -1029,6 +1081,7 @@ def probe_available_engines() -> list[dict[str, Any]]:
     results.append(
         {
             "name": "mpv",
+            "supports_equalizer": True,
             "supports_gapless": True,
             "supports_crossfade": False,
             "gain_support": "full",
@@ -1046,6 +1099,7 @@ def probe_available_engines() -> list[dict[str, Any]]:
     results.append(
         {
             "name": "ffplay",
+            "supports_equalizer": True,
             "supports_gapless": False,
             "supports_crossfade": False,
             "gain_support": "full",
@@ -1058,10 +1112,14 @@ def probe_available_engines() -> list[dict[str, Any]]:
         }
     )
 
-    # 5. Null fallback (always available for headless environments / tests)
+    # 5. A page of the interface
+    results.append({"priority": 5, **browser_engine_details()})
+
+    # 6. Null fallback (always available for headless environments / tests)
     results.append(
         {
             "name": "null",
+            "supports_equalizer": True,
             "supports_gapless": True,
             "supports_crossfade": True,
             "gain_support": "full",
@@ -1085,6 +1143,7 @@ def create_audio_engine(preferred: str = "auto") -> AudioEngine:
         "qt": QtMultimediaAudioEngine,
         "mpv": MpvAudioEngine,
         "ffplay": FfplayAudioEngine,
+        "browser": BrowserAudioEngine,
         "null": NullAudioEngine,
     }
 

@@ -23,6 +23,7 @@ from ..database.models import (
     PlaylistTrack,
     ScanLocation,
     Track,
+    TrackDiscoveryPref,
 )
 from ..utils.logger import get_logger
 from .indexer import assess_location_status
@@ -83,7 +84,7 @@ def list_missing(
             select(Track)
             .options(
                 joinedload(Track.artist), joinedload(Track.album_artist),
-                joinedload(Track.album), joinedload(Track.genre),
+                joinedload(Track.album), joinedload(Track.genre), joinedload(Track.pref),
             )
             .where(*filters)
             .order_by(desc(Track.missing_since), asc(Track.file_path))
@@ -145,7 +146,7 @@ def _classify(db: DatabaseManager, track_ids: list[int], include_in_playlists: b
 
 
 def _consequences(session: Any, ids: list[int]) -> dict[str, Any]:
-    playlist_entries = history = culture_links = favorites = 0
+    playlist_entries = history = culture_links = favorites = personal = 0
     names: set[str] = set()
     for chunk in _chunks(ids):
         playlist_entries += int(
@@ -172,12 +173,25 @@ def _consequences(session: Any, ids: list[int]) -> dict[str, Any]:
                 select(func.count(Track.id)).where(Track.id.in_(chunk), Track.is_favorite.is_(True))
             ).scalar_one()
         )
+        personal += int(
+            session.execute(
+                select(func.count(TrackDiscoveryPref.track_id)).where(
+                    TrackDiscoveryPref.track_id.in_(chunk),
+                    or_(
+                        TrackDiscoveryPref.rating.is_not(None),
+                        TrackDiscoveryPref.notes.is_not(None),
+                        func.coalesce(TrackDiscoveryPref.mood_tags_json, "[]") != "[]",
+                    ),
+                )
+            ).scalar_one()
+        )
     return {
         "playlist_entries": playlist_entries,
         "playlists": sorted(names),
         "history_entries": history,
         "culture_links": culture_links,
         "favorites": favorites,
+        "personal": personal,
     }
 
 

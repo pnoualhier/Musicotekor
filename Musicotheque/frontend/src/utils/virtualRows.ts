@@ -15,7 +15,7 @@ function scrollParent(element: HTMLElement | null): HTMLElement {
 export function useVirtualRows(count: number, wrapper: RefObject<HTMLElement | null>, body: RefObject<HTMLElement | null>) {
   const enabled = count > VIRTUAL_THRESHOLD;
   const rowHeight = useRef(45);
-  const [range, setRange] = useState({ start: 0, end: Math.min(count, 40) });
+  const [range, setRange] = useState({ start: 0, end: Math.min(count, 40), height: 45 });
 
   const measure = useCallback(() => {
     const tbody = body.current;
@@ -34,7 +34,7 @@ export function useVirtualRows(count: number, wrapper: RefObject<HTMLElement | n
       // The focused row is about to leave the document: the table keeps the focus for it.
       if (index < start || index >= end) tbody.closest('table')?.focus({ preventScroll: true });
     }
-    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    setRange((prev) => (prev.start === start && prev.end === end && prev.height === rowHeight.current ? prev : { start, end, height: rowHeight.current }));
   }, [body, count, enabled, wrapper]);
 
   useLayoutEffect(measure, [measure]);
@@ -85,7 +85,7 @@ export function useVirtualRows(count: number, wrapper: RefObject<HTMLElement | n
     enabled,
     start: enabled ? Math.min(range.start, Math.max(0, count - 1)) : 0,
     end: enabled ? Math.min(Math.max(range.end, 1), count) : count,
-    rowHeight: rowHeight.current,
+    rowHeight: range.height,
     scrollToRow,
   };
 }

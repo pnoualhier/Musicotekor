@@ -1,5 +1,8 @@
+import { tr, isPlural, trServer } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { Menu, RefreshCw, WifiOff } from 'lucide-react';
+import { EqualizerDialog } from './components/EqualizerDialog';
+import { PersonalDialog } from './components/PersonalDialog';
 import { GlobalSearchBar } from './components/GlobalSearchBar';
 import { PlayerBar } from './components/PlayerBar';
 import { PlaylistPickerModal } from './components/PlaylistPickerModal';
@@ -8,7 +11,11 @@ import { Sidebar } from './components/Sidebar';
 import { TagEditorModal } from './components/TagEditorModal';
 import { ToastContainer } from './components/ToastContainer';
 import { LyricsPanel } from './components/LyricsPanel';
-import { api, stampStatus } from './services/api';
+import { discoveryApi } from './services/discoveryApi';
+import { effectiveTheme, updateAppearance, useAppearance } from './utils/appearance';
+import { isPhone } from './utils/phone';
+import { useBrowserOutput } from './utils/useBrowserOutput';
+import { api, newerStatus, stampStatus } from './services/api';
 import { wsClient } from './services/websocket';
 import type {
   LibraryStats,
@@ -38,16 +45,8 @@ import { PlaylistsView } from './views/PlaylistsView';
 import { SettingsView } from './views/SettingsView';
 import { SystemView } from './views/SystemView';
 
-const THEME_STORAGE_KEY = 'musicotheque-theme';
-
-function loadInitialTheme(): 'dark' | 'light' {
-  if (typeof window === 'undefined') return 'dark';
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  return stored === 'light' ? 'light' : 'dark';
-}
-
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(loadInitialTheme);
+  const theme = effectiveTheme(useAppearance().theme);
   const [section, setSection] = useState<NavSection>('home');
   const [musicSearchSeed, setMusicSearchSeed] = useState('');
   const [selectedArtistId, setSelectedArtistId] = useState<number | null>(null);
@@ -61,10 +60,15 @@ export default function App() {
   const [recentAdded, setRecentAdded] = useState<Track[]>([]);
   const [recentPlayed, setRecentPlayed] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
-  const [playerStatus, setPlayerStatus] = useState<PlayerStatus | null>(null);
+  const [playerStatus, setLatestStatus] = useState<PlayerStatus | null>(null);
+  const setPlayerStatus = useCallback((next: PlayerStatus | null | ((shown: PlayerStatus | null) => PlayerStatus | null)) =>
+    setLatestStatus((shown) => newerStatus(shown, typeof next === 'function' ? next(shown) : next)), []);
   const [queue, setQueue] = useState<QueueSnapshot | null>(null);
   const queueVersionRef = useRef<number | undefined>(undefined);
+  const [menuOpen, setMenuOpen] = useState(false); // narrow screens only
   const [sidePanel, setSidePanel] = useState<'queue' | 'lyrics' | null>(null);
+  const [equalizerOpen, setEqualizerOpen] = useState(false);
+  const [personal, setPersonal] = useState<{ ids: number[]; title: string } | null>(null);
   const [scannerProgress, setScannerProgress] = useState<ScannerProgress | null>(null);
   const [watcherStatus, setWatcherStatus] = useState<WatcherStatus | null>(null);
   const [picker, setPicker] = useState<{ ids: number[]; label: string } | null>(null);
@@ -75,19 +79,9 @@ export default function App() {
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [listenToken, setListenToken] = useState(0);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
-
-  // Sync dark/light class on <html>
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-  }, [theme]);
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);
@@ -112,7 +106,7 @@ export default function App() {
 
   const handleError = useCallback(
     (msg: string) => {
-      notify('error', 'Erreur', msg);
+      notify('error', tr('Erreur'), msg);
     },
     [notify]
   );
@@ -190,9 +184,9 @@ export default function App() {
 
     const unsubStatus = wsClient.onStatusChange((connected) => {
       setWsConnected(connected);
-      if (connected) {
-        setBackendReachable(true);
-      }
+      if (connected) setBackendReachable(true);
+      // Was the access taken back? The answer 401 brings the pairing page (see services/api.ts).
+      else if (isPhone) void api.health().catch(() => undefined);
     });
 
     const unsubEvents = wsClient.subscribe((envelope: WsEnvelope) => {
@@ -220,6 +214,11 @@ export default function App() {
         return;
       }
 
+      if (event === 'track_played') {
+        setListenToken((n) => n + 1);
+        return;
+      }
+
       if (event === 'scan_progress' && data) {
         setScannerProgress(data as ScannerProgress);
         return;
@@ -232,8 +231,8 @@ export default function App() {
         refreshLibraryData();
         notify(
           completed.phase === 'cancelled' ? 'warning' : 'success',
-          completed.phase === 'cancelled' ? 'Analyse annulée' : 'Analyse terminée',
-          `${completed.added} ajouté(s) · ${completed.updated} mis à jour · ${completed.missing} absent(s)`
+          completed.phase === 'cancelled' ? tr('Analyse annulée') : tr('Analyse terminée'),
+          tr('{added} ajouté(s) · {updated} mis à jour · {missing} absent(s)', { added: completed.added, updated: completed.updated, missing: completed.missing })
         );
         return;
       }
@@ -242,21 +241,21 @@ export default function App() {
         const ev = data as { type?: string; count?: number; path?: string; dest_path?: string; error?: string; outcome?: string };
         const shortName = (ev.dest_path || ev.path || '').split('/').pop() || undefined;
         if (ev.type === 'batch') {
-          notify('info', `${ev.count} fichiers modifiés dans vos dossiers`);
+          notify('info', tr('{count} fichiers modifiés dans vos dossiers', { count: ev.count }));
         } else if (ev.type === 'created' && ev.outcome === 'added') {
-          notify('info', 'Nouveau morceau détecté', shortName);
+          notify('info', tr('Nouveau morceau détecté'), shortName);
         } else if (ev.type === 'modified' && ev.outcome === 'updated') {
-          notify('info', 'Morceau modifié', shortName);
+          notify('info', tr('Morceau modifié'), shortName);
         } else if (ev.type === 'deleted' && ev.outcome === 'missing') {
-          notify('warning', 'Morceau supprimé ou déplacé', shortName);
+          notify('warning', tr('Morceau supprimé ou déplacé'), shortName);
         } else if (ev.type === 'moved') {
-          notify('info', 'Morceau renommé ou déplacé', shortName);
+          notify('info', tr('Morceau renommé ou déplacé'), shortName);
         } else if (ev.type === 'location_disconnected' || ev.type === 'location_unavailable') {
-          notify('warning', 'Disque déconnecté ou inaccessible', ev.error || ev.path);
+          notify('warning', tr('Disque déconnecté ou inaccessible'), trServer(ev.error) || ev.path);
         } else if (ev.type === 'location_reconnected') {
-          notify('success', 'Disque reconnecté', ev.path);
+          notify('success', tr('Disque reconnecté'), ev.path);
         } else if (ev.type === 'inotify_limit' || ev.type === 'watcher_error') {
-          notify('error', 'Erreur de surveillance', ev.error);
+          notify('error', tr('Erreur de surveillance'), trServer(ev.error) ?? undefined);
         }
         api
           .getScannerStatus()
@@ -266,6 +265,9 @@ export default function App() {
       }
 
       if (event === 'library_notification') {
+        const note = data as { action?: string; keys?: string[] } | null;
+        // Changing the theme, the columns or the language has nothing to do with the library.
+        if (note?.action === 'settings_updated' && note.keys?.every((key) => key === 'appearance' || key === 'general')) return;
         // Several notifications in a row (files copied, tags edited) lead to one refresh.
         window.clearTimeout(libraryTimer);
         libraryTimer = window.setTimeout(() => {
@@ -301,7 +303,7 @@ export default function App() {
         storeQueue(q);
         refreshLibraryData();
       } catch (err) {
-        notify('error', 'Lecture impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Lecture impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [notify, refreshLibraryData, storeQueue]
@@ -317,7 +319,7 @@ export default function App() {
         storeQueue(await api.getQueue());
         refreshLibraryData();
       } catch (err) {
-        notify('error', 'Lecture impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Lecture impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [notify, refreshLibraryData, storeQueue]
@@ -336,7 +338,7 @@ export default function App() {
         const st = await api.play({ track_id: track.id, queue_ids: items, start_index: index });
         setPlayerStatus(st);
       } catch (err) {
-        notify('error', 'Lecture impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Lecture impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [queue, notify]
@@ -348,7 +350,7 @@ export default function App() {
       const st = playerStatus.state === 'playing' ? await api.pause() : await api.play();
       setPlayerStatus(st);
     } catch (err) {
-      notify('error', 'Erreur lecteur', err instanceof Error ? err.message : undefined);
+      notify('error', tr('Erreur lecteur'), err instanceof Error ? err.message : undefined);
     }
   }, [playerStatus, notify]);
 
@@ -356,7 +358,7 @@ export default function App() {
     try {
       setPlayerStatus(await api.stop());
     } catch (err) {
-      notify('error', 'Erreur arrêt', err instanceof Error ? err.message : undefined);
+      notify('error', tr('Erreur arrêt'), err instanceof Error ? err.message : undefined);
     }
   }, [notify]);
 
@@ -364,7 +366,7 @@ export default function App() {
     try {
       setPlayerStatus(await api.next());
     } catch (err) {
-      notify('error', 'Piste suivante impossible', err instanceof Error ? err.message : undefined);
+      notify('error', tr('Piste suivante impossible'), err instanceof Error ? err.message : undefined);
     }
   }, [notify]);
 
@@ -372,7 +374,7 @@ export default function App() {
     try {
       setPlayerStatus(await api.previous());
     } catch (err) {
-      notify('error', 'Piste précédente impossible', err instanceof Error ? err.message : undefined);
+      notify('error', tr('Piste précédente impossible'), err instanceof Error ? err.message : undefined);
     }
   }, [notify]);
 
@@ -394,11 +396,19 @@ export default function App() {
     }
   }, [refreshPlayerAndQueue]);
 
+  const { elsewhere, listenHere } = useBrowserOutput(playerStatus, setPlayerStatus, {
+    onPlayPause: handlePlayPause,
+    onStop: handleStop,
+    onNext: handleNext,
+    onPrevious: handlePrevious,
+    onSeek: handleSeek,
+  });
+
   const handleToggleMute = useCallback(async () => {
     try {
       setPlayerStatus(await api.setMute());
     } catch (err) {
-      notify('error', 'Erreur lecteur', err instanceof Error ? err.message : undefined);
+      notify('error', tr('Erreur lecteur'), err instanceof Error ? err.message : undefined);
     }
   }, [notify]);
 
@@ -446,14 +456,14 @@ export default function App() {
   }, []);
 
   const addIdsToQueue = useCallback(
-    async (ids: number[], label = `${ids.length} morceaux`) => {
+    async (ids: number[], label = tr('{ids} morceaux', { ids: ids.length })) => {
       try {
         const updatedQueue = await api.addToQueue(ids);
         storeQueue(updatedQueue);
         setPlayerStatus((prev) => (prev ? { ...prev, queue_length: updatedQueue.length } : prev));
-        notify('success', 'Ajouté à la file d’attente', label);
+        notify('success', tr('Ajouté à la file d’attente'), label);
       } catch (err) {
-        notify('error', 'Ajout à la file impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Ajout à la file impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [notify, storeQueue]
@@ -464,9 +474,15 @@ export default function App() {
     () => ({
       playIds: (ids, start) => void playIds(ids, start),
       addIdsToQueue: (ids) => void addIdsToQueue(ids),
-      pickPlaylistForIds: (ids) => setPicker({ ids, label: ids.length > 1 ? `${ids.length} morceaux` : '1 morceau' }),
+      pickPlaylistForIds: (ids) => setPicker({ ids, label: isPlural(ids.length) ? tr('{ids} morceaux', { ids: ids.length }) : tr('1 morceau') }),
+      editPersonal: (ids, title) => setPersonal({ ids, title }),
+      // The lists refresh by themselves: the server announces the change.
+      rate: (trackId, rating) =>
+        void discoveryApi
+          .updateTrackPrefs(trackId, rating === null ? { clear_rating: true } : { rating })
+          .catch((err) => notify('error', tr('Note non enregistrée'), err instanceof Error ? err.message : undefined)),
     }),
-    [playIds, addIdsToQueue]
+    [playIds, addIdsToQueue, notify]
   );
 
   const handleRemoveFromQueue = useCallback(async (index: number) => {
@@ -503,11 +519,11 @@ export default function App() {
         refreshLibraryData();
         notify(
           'info',
-          updated.is_favorite ? 'Ajouté aux favoris' : 'Retiré des favoris',
+          updated.is_favorite ? tr('Ajouté aux favoris') : tr('Retiré des favoris'),
           updated.title
         );
       } catch (err) {
-        notify('error', 'Favori non enregistré', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Favori non enregistré'), err instanceof Error ? err.message : undefined);
       }
     },
     [notify, refreshLibraryData]
@@ -520,9 +536,9 @@ export default function App() {
         const pl = playlists.find((p) => p.id === playlistId);
         setRefreshToken((n) => n + 1);
         refreshLibraryData();
-        notify('success', 'Ajouté à la playlist', pl?.name);
+        notify('success', tr('Ajouté à la playlist'), pl?.name);
       } catch (err) {
-        notify('error', 'Ajout playlist impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Ajout playlist impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [playlists, notify, refreshLibraryData]
@@ -535,9 +551,9 @@ export default function App() {
         await api.addTracksToPlaylist(created.id, trackIds);
         setRefreshToken((n) => n + 1);
         refreshLibraryData();
-        notify('success', trackIds.length > 1 ? 'Playlist créée et morceaux ajoutés' : 'Playlist créée et morceau ajouté', created.name);
+        notify('success', isPlural(trackIds.length) ? tr('Playlist créée et morceaux ajoutés') : tr('Playlist créée et morceau ajouté'), created.name);
       } catch (err) {
-        notify('error', 'Création playlist impossible', err instanceof Error ? err.message : undefined);
+        notify('error', tr('Création playlist impossible'), err instanceof Error ? err.message : undefined);
       }
     },
     [notify, refreshLibraryData]
@@ -546,9 +562,9 @@ export default function App() {
   const handleStartQuickScan = useCallback(async () => {
     try {
       await api.startScan({ full_rebuild: false });
-      notify('info', 'Analyse incrémentale lancée');
+      notify('info', tr('Analyse incrémentale lancée'));
     } catch (err) {
-      notify('warning', 'Scan indisponible', err instanceof Error ? err.message : undefined);
+      notify('warning', tr('Scan indisponible'), err instanceof Error ? err.message : undefined);
     }
   }, [notify]);
 
@@ -556,16 +572,22 @@ export default function App() {
   const isPlaying = playerStatus?.state === 'playing';
 
   return (
-    <div className="h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 overflow-hidden">
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="h-dvh flex flex-col bg-[#F7F8FA] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 overflow-hidden">
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
         <Sidebar
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
           activeSection={section}
           onSelect={(next) => {
             setSection(next);
+            setMenuOpen(false);
+            setSidePanel((shown) => (window.innerWidth < 768 ? null : shown)); // it covers the page there
             if (next === 'music') setMusicSearchSeed('');
           }}
           theme={theme}
-          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          onToggleTheme={() =>
+            void updateAppearance({ theme: theme === 'dark' ? 'light' : 'dark' }).catch(() => notify('error', tr('Thème non enregistré')))
+          }
           wsConnected={wsConnected}
           watcherStatus={watcherStatus}
           favoritesCount={stats?.total_favorites ?? 0}
@@ -575,7 +597,16 @@ export default function App() {
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Clean global search header */}
-          <header className="h-16 shrink-0 px-6 flex items-center justify-between gap-6 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/80 dark:bg-[#0F1218]/90 backdrop-blur">
+          <header className="h-14 md:h-16 shrink-0 px-3 md:px-6 flex items-center justify-between gap-2 md:gap-6 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/80 dark:bg-[#0F1218]/90 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label={tr('Ouvrir le menu')}
+              aria-expanded={menuOpen}
+              className="md:hidden shrink-0 p-2.5 rounded-md text-slate-700 dark:text-slate-200"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
             <GlobalSearchBar
               onPlayTrack={handlePlayTrack}
               onSelectArtist={(artistId) => {
@@ -610,7 +641,7 @@ export default function App() {
             {scannerProgress?.running && (
               <div className="hidden sm:flex items-center gap-2 text-xs text-teal-700 dark:text-teal-300 font-medium whitespace-nowrap">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span className="tabular-nums">Analyse : {scannerProgress.discovered} fichiers</span>
+                <span className="tabular-nums">{tr('Analyse : {discovered} fichiers', { discovered: scannerProgress.discovered })}</span>
               </div>
             )}
           </header>
@@ -619,9 +650,7 @@ export default function App() {
           {backendReachable === false && (
             <div className="shrink-0 mx-6 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
               <span className="flex items-center gap-2 font-medium">
-                <WifiOff className="w-4 h-4 shrink-0" />
-                Backend local Musicothèque inaccessible (http://127.0.0.1:8765). Démarrez-le pour afficher votre bibliothèque.
-              </span>
+                <WifiOff className="w-4 h-4 shrink-0" />{tr('Backend local Musicothèque inaccessible (http://127.0.0.1:8765). Démarrez-le pour afficher votre bibliothèque.')}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -629,9 +658,7 @@ export default function App() {
                   wsClient.connect();
                 }}
                 className="px-3 py-1 rounded-md border border-amber-400/70 dark:border-amber-700 font-semibold hover:bg-amber-100 dark:hover:bg-amber-500/20 whitespace-nowrap"
-              >
-                Réessayer
-              </button>
+              >{tr('Réessayer')}</button>
             </div>
           )}
 
@@ -643,7 +670,7 @@ export default function App() {
 
           {/* Main scrollable view area */}
           <TrackActionsContext.Provider value={trackActions}>
-          <main className="flex-1 overflow-y-auto px-6 py-6">
+          <main className="flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
             {section === 'home' && (
               <HomeView
                 stats={stats}
@@ -775,6 +802,7 @@ export default function App() {
             {section === 'discovery' && (
               <DiscoveryView
                 refreshToken={refreshToken}
+                listenToken={listenToken}
                 currentTrackId={currentTrackId}
                 onPlayTrack={handlePlayTrack}
                 onPlayAll={handlePlayAll}
@@ -808,6 +836,7 @@ export default function App() {
                 watcherStatus={watcherStatus}
                 activeEngine={playerStatus?.engine.name ?? 'auto'}
                 playerStatus={playerStatus}
+                onOpenEqualizer={() => setEqualizerOpen(true)}
                 refreshToken={refreshToken}
                 onLibraryChanged={() => {
                   setRefreshToken((n) => n + 1);
@@ -844,10 +873,13 @@ export default function App() {
 
       <PlayerBar
         status={playerStatus}
+        soundElsewhere={elsewhere}
+        onListenHere={listenHere}
         queueOpen={sidePanel === 'queue'}
         onToggleQueue={() => setSidePanel((prev) => (prev === 'queue' ? null : 'queue'))}
         lyricsOpen={sidePanel === 'lyrics'}
         onToggleLyrics={() => setSidePanel((prev) => (prev === 'lyrics' ? null : 'lyrics'))}
+        onOpenEqualizer={() => setEqualizerOpen(true)}
         onPlayPause={handlePlayPause}
         onStop={handleStop}
         onNext={handleNext}
@@ -868,13 +900,27 @@ export default function App() {
         onCreateAndAdd={handleCreatePlaylistAndAdd}
       />
 
+      {personal && (
+        <PersonalDialog
+          trackIds={personal.ids}
+          title={personal.title}
+          onClose={() => setPersonal(null)}
+          onSaved={(message) => {
+            setPersonal(null);
+            notify('success', message);
+          }}
+        />
+      )}
+
+      {equalizerOpen && <EqualizerDialog onClose={() => setEqualizerOpen(false)} />}
+
       <TagEditorModal
         track={editingTrack}
         onClose={() => setEditingTrack(null)}
         onSaved={(updated, fields) => {
           setRefreshToken((n) => n + 1);
           refreshLibraryData();
-          notify('success', 'Tags enregistrés', `${updated.title} (${fields.length} champ(s))`);
+          notify('success', tr('Tags enregistrés'), tr('{title} ({fields} champ(s))', { title: updated.title, fields: fields.length }));
         }}
         onError={handleError}
       />

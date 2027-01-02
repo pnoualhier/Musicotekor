@@ -20,10 +20,12 @@ from ..database.models import (
     ScanHistory,
     ScanLocation,
     Track,
+    TrackDiscoveryPref,
     utcnow,
 )
 from ..utils.config import ConfigManager
 from ..utils.logger import get_logger
+from ..utils.text_fold import fold_text
 from ..utils.security import (
     SecurityValidationError,
     find_mount_point,
@@ -40,6 +42,8 @@ from .metadata import write_track_tags
 from .missing_tracks import list_missing, preview_purge, purge_missing
 from . import search_index
 from .search_index import FTS, build_match
+from .file_facts import FileFacts
+from .personal import has_tag, parse_tags
 from .replaygain import GainDecision, ReplayGainService
 from .scanner import MusicScanner
 from .watcher import LibraryWatcher
@@ -61,6 +65,7 @@ ALLOWED_TRACK_SORT_COLUMNS = {
 
 
 def serialize_track(track: Track) -> dict[str, Any]:
+    pref = track.pref
     return {
         "id": track.id,
         "location_id": track.location_id,
@@ -104,6 +109,9 @@ def serialize_track(track: Track) -> dict[str, Any]:
         "indexed_at": track.indexed_at.isoformat() if track.indexed_at else None,
         "updated_at": track.updated_at.isoformat() if track.updated_at else None,
         "missing_since": track.missing_since.isoformat() if track.missing_since else None,
+        "rating": pref.rating if pref else None,
+        "personal_tags": parse_tags(pref.mood_tags_json) if pref else [],
+        "has_note": bool(pref and pref.notes),
     }
 
 
@@ -143,6 +151,10 @@ class LibraryManager:
         self.duplicates = DuplicateDetector(db)
         self.cover_cache = CoverCache()
         self.replaygain = ReplayGainService(db, self.is_track_path_authorized)
+        self.file_facts = FileFacts(
+            db, self.replaygain, self.is_track_path_authorized,
+            on_change=lambda: self._emit("library_notification", {"action": "file_facts_ready"}),
+        )
         self.artist_images = ArtistImages(
             db, is_authorized=self.is_track_path_authorized, album_cover=self.get_album_cover
         )
@@ -188,6 +200,7 @@ class LibraryManager:
             else payload.get("action") in ("track_metadata_updated", "missing_tracks_purged", "location_removed")
         )
         if changed:
+            self.file_facts.refresh_soon()
             try:
                 self.artist_images.forget_deduced()
             except Exception as exc:  # a cache must never break indexing
@@ -217,6 +230,7 @@ class LibraryManager:
         """Gracefully cancel any running scan and stop watchers."""
         self.stop_scan()
         self.watcher.stop()
+        self.file_facts.close()
         self.db.dispose()
 
     def _sync_config_locations_to_db(self) -> None:
@@ -657,6 +671,9 @@ class LibraryManager:
         has_cover: bool | None = None,
         favorite_only: bool = False,
         played_only: bool = False,
+        rating_min: int | None = None,
+        unrated: bool = False,
+        personal_tag: str | None = None,
         sort_by: str = "title",
         sort_dir: str = "asc",
     ) -> tuple[Any, Any]:
@@ -690,6 +707,13 @@ class LibraryManager:
             filters.append(Track.is_favorite.is_(True))
         if played_only:
             filters.append(Track.last_played_at.is_not(None))
+        if rating_min is not None:
+            filters.append(Track.id.in_(select(TrackDiscoveryPref.track_id).where(TrackDiscoveryPref.rating >= int(rating_min))))
+        if unrated:
+            filters.append(Track.id.not_in(select(TrackDiscoveryPref.track_id).where(TrackDiscoveryPref.rating.is_not(None))))
+        if personal_tag:
+            wanted = fold_text(personal_tag.strip())
+            filters.append(has_tag(lambda tag: func.mq_fold(tag) == wanted))
 
         ranked = False
         if search and search.strip():
@@ -703,6 +727,11 @@ class LibraryManager:
                 ids.join(FTS, FTS.c.rowid == Track.id)
                 .where(FTS.c.tracks_fts.op("MATCH")(build_match(search.strip())))
                 .order_by(FTS.c.rank, asc(Track.title), asc(Track.id))
+            )
+        elif sort_by == "rating":  # not rated: always last
+            rating = TrackDiscoveryPref.rating
+            ids = ids.outerjoin(TrackDiscoveryPref, TrackDiscoveryPref.track_id == Track.id).order_by(
+                rating.is_(None), desc(rating) if sort_dir.lower() == "desc" else asc(rating), asc(Track.title), asc(Track.id)
             )
         else:
             sort_col = ALLOWED_TRACK_SORT_COLUMNS.get(sort_by, Track.title)
@@ -748,6 +777,7 @@ class LibraryManager:
                     joinedload(Track.album_artist),
                     joinedload(Track.album),
                     joinedload(Track.genre),
+                    joinedload(Track.pref),
                 )
                 .where(Track.id == track_id)
             ).scalar_one_or_none()
@@ -767,6 +797,7 @@ class LibraryManager:
                         joinedload(Track.album_artist),
                         joinedload(Track.album),
                         joinedload(Track.genre),
+                        joinedload(Track.pref),
                     )
                     .where(Track.id.in_(unique_ids[start : start + 1000]))
                 ).scalars().unique()
@@ -782,6 +813,7 @@ class LibraryManager:
                     joinedload(Track.album_artist),
                     joinedload(Track.album),
                     joinedload(Track.genre),
+                    joinedload(Track.pref),
                 )
                 .where(Track.id == track_id)
             ).scalar_one_or_none()
@@ -922,6 +954,7 @@ class LibraryManager:
                     joinedload(Track.album_artist),
                     joinedload(Track.album),
                     joinedload(Track.genre),
+                    joinedload(Track.pref),
                 )
                 .where(Track.album_id == album_id)
                 .order_by(asc(Track.disc_number), asc(Track.track_number), asc(Track.title))
@@ -1100,6 +1133,8 @@ class LibraryManager:
             if track is not None:
                 track.play_count += 1
                 track.last_played_at = utcnow()
+        # A separate, light event: a listen must not reload the whole library on screen.
+        self._emit("track_played", {"track_id": track_id})
 
     def sync_setting_to_db(self, key: str, value: Any, description: str | None = None) -> None:
         import json

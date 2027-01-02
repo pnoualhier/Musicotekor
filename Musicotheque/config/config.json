@@ -47,7 +47,11 @@
     "crossfade_seconds": 4.0,
     "normalization": "off",
     "preamp_db": 0.0,
-    "prevent_clipping": true
+    "prevent_clipping": true,
+    "eq_enabled": false,
+    "eq_profile": "flat",
+    "eq_bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "eq_profiles": []
   },
   "server": {
     "host": "127.0.0.1",

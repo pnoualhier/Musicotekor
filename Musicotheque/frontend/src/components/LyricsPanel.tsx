@@ -1,3 +1,4 @@
+import { tr, trServer } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../services/api';
@@ -5,10 +6,10 @@ import type { LyricsResponse, PlayerStatus } from '../types/musicotheque';
 import { usePlaybackPosition } from '../utils/playbackPosition';
 
 const SOURCES: Record<string, string> = {
-  lrc: 'fichier .lrc',
-  txt: 'fichier texte',
-  tag: 'tags du morceau',
-  tag_synced: 'tags du morceau',
+  lrc: tr('fichier .lrc'),
+  txt: tr('fichier texte'),
+  tag: tr('tags du morceau'),
+  tag_synced: tr('tags du morceau'),
 };
 const RESYNC_MS = 10_000;
 
@@ -49,7 +50,7 @@ export function LyricsPanel({ status, onClose, onSeek, onResync }: LyricsPanelPr
     api
       .getLyrics(trackId)
       .then((res) => !cancelled && setLyrics(res))
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : 'Paroles illisibles.'));
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : tr('Paroles illisibles.')));
     return () => {
       cancelled = true;
     };
@@ -70,39 +71,37 @@ export function LyricsPanel({ status, onClose, onSeek, onResync }: LyricsPanelPr
 
   return (
     <aside
-      className="w-80 max-w-[90vw] shrink-0 border-l border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#11141C] flex flex-col"
-      aria-label="Paroles"
+      className="w-80 max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full shrink-0 border-l border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#11141C] flex flex-col"
+      aria-label={tr('Paroles')}
     >
       <div className="h-14 shrink-0 px-4 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Paroles</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{tr('Paroles')}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            {track ? track.title : 'Aucune lecture en cours'}
+            {track ? track.title : tr('Aucune lecture en cours')}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fermer les paroles"
+          aria-label={tr('Fermer les paroles')}
           className="p-1.5 rounded text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4" tabIndex={0} aria-label="Texte des paroles" role="region">
+      <div className="flex-1 overflow-y-auto px-4 py-4" tabIndex={0} aria-label={tr('Texte des paroles')} role="region">
         {error ? (
           <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
         ) : !track ? (
-          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Lancez un morceau pour voir ses paroles.</p>
+          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">{tr('Lancez un morceau pour voir ses paroles.')}</p>
         ) : !lyrics ? (
-          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Chargement…</p>
+          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">{tr('Chargement…')}</p>
         ) : !lyrics.found ? (
           <div className="py-8 text-center">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Pas de paroles pour ce morceau</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Ajoutez un fichier .lrc ou .txt du même nom à côté du morceau.
-            </p>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{tr('Pas de paroles pour ce morceau')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{tr('Ajoutez un fichier .lrc ou .txt du même nom à côté du morceau.')}</p>
           </div>
         ) : lyrics.synced ? (
           <ol className="space-y-1">
@@ -135,11 +134,11 @@ export function LyricsPanel({ status, onClose, onSeek, onResync }: LyricsPanelPr
         <div className="shrink-0 px-4 py-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
           {lyrics.found && (
             <p>
-              {lyrics.synced ? 'Synchronisées' : 'Non synchronisées'} · {SOURCES[lyrics.source ?? ''] ?? lyrics.source}
+              {lyrics.synced ? tr('Synchronisées') : tr('Non synchronisées')} · {SOURCES[lyrics.source ?? ''] ?? lyrics.source}
             </p>
           )}
           {lyrics.warnings.map((w) => (
-            <p key={w}>{w}</p>
+            <p key={w}>{trServer(w)}</p>
           ))}
         </div>
       )}
